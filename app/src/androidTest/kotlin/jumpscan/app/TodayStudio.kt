@@ -74,7 +74,11 @@ internal fun todayChecks(test: Instrumentation) {
         var shown = emptyList<String>()
         test.runOnMainSync { shown = texts(host.page) }
         test.runOnMainSync { check(host.page.findViewWithTag<View>("card-readiness").contentDescription.contains(host.getString(R.string.rd_good))) }
-        for (expected in listOf("Recovered well", "18", "Back squat", host.short(64.3),
+        test.runOnMainSync {
+            val cards = host.page.findViewWithTag<LinearLayout>("today-cards")
+            check(cards.indexOfChild(cards.findViewWithTag<View>("today-briefing")) == 1)
+        }
+        for (expected in listOf("Recovered well", host.wellbeingAverage(18.0), "Back squat", host.short(64.3),
                 host.getString(R.string.today_messages_unread, 2), host.getString(R.string.today_quick_photo)))
             check(shown.any { expected in it }) { "missing $expected in $shown" }
         // Hide and reorder are stored on the phone and survive a restart of the screen.

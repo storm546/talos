@@ -27,10 +27,17 @@ internal fun isoWeek(day: LocalDate) = "%d-W%02d".format(day.get(IsoFields.WEEK_
 
 private fun mondayOf(day: LocalDate) = day.minusDays(day.dayOfWeek.value - 1L)
 
+internal fun MainActivity.weeklyTraining(streak: JSONObject): String {
+    val done = streak.getInt("done")
+    val target = streak.getInt("target")
+    return getString(R.string.workout_streak,
+        getString(if (done > target) R.string.streak_above_goal else R.string.streak_this_week, done, target))
+}
+
 /** The two consistency habits as a percentage with the plain count beside it. */
 internal fun MainActivity.consistencyRows(consistency: JSONObject?, parent: LinearLayout) {
     consistency?.optJSONObject("streak")?.let { s ->
-        text(getString(R.string.streak_line, s.getInt("weeks"), s.getInt("done"), s.getInt("target")), 15, green, parent)
+        text(getString(R.string.streak_line, s.getInt("weeks"), weeklyTraining(s)), 15, green, parent)
     }
     val line = row(parent)
     for ((index, entry) in listOf("checkin" to R.string.week_checkin, "training" to R.string.week_training_days).withIndex()) {

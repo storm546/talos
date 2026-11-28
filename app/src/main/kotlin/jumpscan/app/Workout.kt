@@ -126,7 +126,7 @@ private fun MainActivity.workoutChoices(templates: List<JSONObject>, plans: List
         line.addView(words, LinearLayout.LayoutParams(0, -2, 1f))
         text(resources.getQuantityString(R.plurals.workout_streak_weeks, streak.getInt("weeks"), streak.getInt("weeks")), 20,
             getColor(R.color.ink), words).setPadding(0, 0, 0, 0)
-        text(getString(R.string.workout_streak, streak.getInt("done"), streak.getInt("target")), 13, parent = words).setPadding(0, dp(2), 0, 0)
+        text(weeklyTraining(streak), 13, parent = words).setPadding(0, dp(2), 0, 0)
         streak.optJSONArray("days")?.takeIf { it.length() == 7 }?.let { days ->
             panel.addView(WeekStrip(this, (0 until 7).map { days.getBoolean(it) }, today.dayOfWeek.value - 1),
                 LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(10) })

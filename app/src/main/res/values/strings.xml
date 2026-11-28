@@ -212,9 +212,9 @@
     <string name="checkin_day">Day: %1$s</string>
     <string name="checkin_scale">Choose 1–5. 5 is best.</string>
     <string name="checkin_sleep">Sleep · 1 poor / 5 good</string>
-    <string name="checkin_fatigue">Freshness · 1 tired / 5 fresh</string>
+    <string name="checkin_fatigue">Energy · 1 – exhaustion / 5 – freshness</string>
     <string name="checkin_soreness">Muscle soreness · 1 much / 5 none</string>
-    <string name="checkin_stress">Tension · 1 tense / 5 calm</string>
+    <string name="checkin_stress">Tension · 1 – high / 5 – none</string>
     <string name="checkin_mood">Mood · 1 low / 5 good</string>
     <string name="checkin_minutes">Training minutes (0–600)</string>
     <string name="checkin_rpe">Effort, RPE (0 easy – 10 hardest)</string>

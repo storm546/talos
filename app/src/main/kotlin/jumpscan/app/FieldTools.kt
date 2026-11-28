@@ -190,7 +190,7 @@ internal fun MainActivity.fieldResult(run: FieldRun, error: String? = null) {
             if ("low_visibility" in warnings) notice(getString(R.string.low_visibility), caution = true)
         }
         "balance" -> {
-            text(getString(R.string.ft_balance_leg, getString(if (body.getString("leg") == "L") R.string.ft_left else R.string.ft_right)),
+            text(getString(R.string.ft_balance_leg, getString(if (body.getString("leg") == "L") R.string.ft_leg_left else R.string.ft_leg_right)),
                 20, getColor(R.color.on_hero), panel).instrumentType(display = true)
             big(seconds(body.getLong("stance_ms"), 1), getString(R.string.ui_seconds))
             caption(getString(R.string.ft_ended_by, getString(when (body.getString("ended_by")) {

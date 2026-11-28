@@ -38,7 +38,7 @@
     <string name="workout_title">Workout</string>
     <string name="workout_default_title">Workout</string>
     <string name="workout_start">Start</string>
-    <string name="workout_streak">This week: %1$d of %2$d workouts</string>
+    <string name="workout_streak">This week: %1$s</string>
     <string name="workout_empty">Empty workout</string>
     <string name="workout_empty_note">Add exercises as you go</string>
     <string name="workout_today_plan">Today\'s plan: %1$s</string>
@@ -192,6 +192,7 @@
     <string name="today_quick_photo">Meal photo</string>
     <string name="today_factors_count">%1$d of %2$d</string>
     <string name="today_v_wellbeing">Wellbeing</string>
+    <string name="today_wellbeing_average">%1$s out of 5</string>
     <string name="today_v_rhr">Resting HR</string>
     <string name="today_v_hrv">HRV</string>
     <string name="today_v_jump">Jump</string>

@@ -19,7 +19,7 @@
     <string name="ft_rom_error_other">За таза и рамото още няма еталонно измерване. Очаквайте поне грешката на коляното (±10°) и сравнявайте само със себе си.</string>
     <string name="ft_open_camera">Отворете камерата</string>
     <string name="ft_balance_setup">Телефонът на височината на таза, на 2–3 м, с лице към Вас. Застанете на един крак, двете стъпала в кадър.</string>
-    <string name="ft_balance_how">Вдигнете ясно единия крак. Часовникът тръгва след 0,3 s и спира при стъпване, при силно люлеене на таза или ако излезете от кадър; най-много 60 s.</string>
+    <string name="ft_balance_how">Вдигнете ясно единия крак. Часовникът тръгва след 0,3 сек и спира при стъпване, при силно люлеене на таза или ако излезете от кадър; най-много 60 сек.</string>
     <string name="ft_balance_limits">Люлеенето е средното движение на таза в % от дължината на крака; скоростта на люлеене е пътят на таза в секунда над шума, измерен докато стоите неподвижно. И двете включват собствения шум на модела, затова сравнявайте със себе си при същия телефон и разстояние.</string>
     <string name="ft_balance_other_leg">Повторете на другия крак, за да сравните ляво и дясно.</string>
     <string name="ft_sprint">Спринт</string>
@@ -67,15 +67,17 @@
     <string name="ft_result">Полеви тест</string>
     <string name="ft_left">Ляво</string>
     <string name="ft_right">Дясно</string>
+    <string name="ft_leg_left">ляв крак</string>
+    <string name="ft_leg_right">десен крак</string>
     <string name="ft_error_line">Типична грешка ±%1$s за всяка страна</string>
     <string name="ft_diff_within">Разлика ляво–дясно %1$s: в рамките на грешката</string>
     <string name="ft_diff_outside">Разлика ляво–дясно %1$s: по-голяма от грешката</string>
     <string name="ft_one_side">Само едната страна е задържана; повторете, за да сравните ляво и дясно.</string>
-    <string name="ft_balance_leg">Опорен крак: %1$s</string>
+    <string name="ft_balance_leg">Опора: %1$s</string>
     <string name="ft_ended_by">Край: %1$s</string>
     <string name="ft_end_touch">стъпване</string>
     <string name="ft_end_sway">силно люлеене</string>
-    <string name="ft_end_limit">граница 60 s</string>
+    <string name="ft_end_limit">граница 60 сек</string>
     <string name="ft_end_lost">загубена поза</string>
     <string name="ft_end_stopped">спрян</string>
     <string name="ft_sway_line">Люлеене %1$s%% от дължината на крака</string>
@@ -89,7 +91,7 @@
     <string name="ft_again">Измери отново</string>
     <string name="ft_route_stays">Записва се само обобщение: разстояние, време, темпо и километри. Маршрутът остава на този телефон.</string>
     <string name="ft_records">Полеви тестове</string>
-    <string name="ft_record_balance">Баланс, %1$s крак</string>
+    <string name="ft_record_balance">Баланс, %1$s</string>
     <string name="ft_run">Бягане</string>
     <string name="ft_walk">Ходене</string>
     <string name="ft_cycle">Колело</string>
