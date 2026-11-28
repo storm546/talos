@@ -244,7 +244,7 @@ internal fun MainActivity.dayRings(data: JSONObject?, notes: (String) -> List<JS
             if (goal != null) getString(R.string.today_ring_kcal, metricNumber(goal, "kcal", locale)) else getString(R.string.unit_kcal), kcal)
         val protein = eaten.getDouble("protein_g"); val proteinGoal = target?.optDouble("protein_g")?.takeIf { it > 0 }
         ring("nutrition", null, proteinGoal?.let { protein / it }, false, metricNumber(protein, "kcal", locale),
-            if (proteinGoal != null) getString(R.string.today_ring_protein, metricNumber(proteinGoal, "kcal", locale)) else getString(R.string.macro_protein), protein)
+            if (proteinGoal != null) getString(R.string.today_ring_protein, metricNumber(proteinGoal, "kcal", locale)) else getString(R.string.macro_protein_short), protein)
     }
     if (load != null) {
         val acute = load.optJSONObject("acute_load")?.optDouble("load") ?: load.optJSONArray("daily").doubles().sum()

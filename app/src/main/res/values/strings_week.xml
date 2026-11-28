@@ -27,7 +27,7 @@
     <string name="week_wellbeing">Average wellbeing</string>
     <string name="week_food">Food</string>
     <string name="week_food_days">Days logged</string>
-    <string name="week_kcal">Average kcal</string>
+    <string name="week_kcal">Average energy intake</string>
     <string name="week_protein">Average protein</string>
     <string name="week_of_target">%1$s of %2$s</string>
     <string name="week_grams">%1$s g</string>

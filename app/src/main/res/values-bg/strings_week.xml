@@ -26,8 +26,8 @@
     <string name="week_wellbeing">Средно самочувствие</string>
     <string name="week_food">Храна</string>
     <string name="week_food_days">Дни със записи</string>
-    <string name="week_kcal">Средно ккал</string>
-    <string name="week_protein">Средно белтъчини</string>
+    <string name="week_kcal">Среден енергиен прием</string>
+    <string name="week_protein">Среден прием на белтъчини</string>
     <string name="week_of_target">%1$s от %2$s</string>
     <string name="week_grams">%1$s г</string>
     <string name="week_weight">Тренд на теглото</string>

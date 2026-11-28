@@ -119,7 +119,7 @@ internal fun MainActivity.drawWeek(data: JSONObject, refresh: (() -> JSONObject)
         section(R.string.week_body, this)
         valueRow(getString(R.string.week_checkin_days), "${checkins.getInt("days")} / 7", this)
         valueRow(getString(R.string.week_wellbeing), if (checkins.isNull("wellbeing_avg")) "—"
-            else metricNumber(checkins.getDouble("wellbeing_avg"), "hours", locale) + " / 25", this)
+            else wellbeingAverage(checkins.getDouble("wellbeing_avg")), this)
         val counts = data.getJSONObject("readiness")
         val strip = row(this)
         listOf("good", "normal", "take_care", "still_learning").filter { counts.optInt(it) > 0 }.forEach { status ->
@@ -135,10 +135,15 @@ internal fun MainActivity.drawWeek(data: JSONObject, refresh: (() -> JSONObject)
     card().apply {
         section(R.string.week_food, this)
         valueRow(getString(R.string.week_food_days), "${food.getInt("days_logged")} / 7", this)
-        fun ofTarget(value: String, target: String) = if (food.isNull(value)) "—" else metricNumber(food.getDouble(value), "kcal", locale)
-            .let { if (food.isNull(target)) it else getString(R.string.week_of_target, it, metricNumber(food.getDouble(target), "kcal", locale)) }
-        valueRow(getString(R.string.week_kcal), ofTarget("kcal_avg", "kcal_target"), this)
-        valueRow(getString(R.string.week_protein), getString(R.string.week_grams, ofTarget("protein_avg", "protein_target")), this)
+        fun ofTarget(value: String, target: String, unit: Int): String {
+            if (food.isNull(value)) return "—"
+            val average = metricNumber(food.getDouble(value), "kcal", locale)
+            val reading = if (food.isNull(target)) average
+                else getString(R.string.week_of_target, average, metricNumber(food.getDouble(target), "kcal", locale))
+            return "$reading ${getString(unit)}"
+        }
+        valueRow(getString(R.string.week_kcal), ofTarget("kcal_avg", "kcal_target", R.string.unit_kcal), this)
+        valueRow(getString(R.string.week_protein), ofTarget("protein_avg", "protein_target", R.string.unit_grams), this)
         val weight = data.getJSONObject("weight")
         valueRow(getString(R.string.week_weight), if (weight.isNull("end_trend")) "—"
             else getString(R.string.week_weight_change, short(weight.getDouble("start_trend")), short(weight.getDouble("end_trend"))), this)
