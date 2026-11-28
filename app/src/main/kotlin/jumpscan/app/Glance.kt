@@ -340,28 +340,29 @@ internal fun MainActivity.metricRows(keys: List<String>, data: JSONObject?, note
     if (first) parent.removeView(group)
 }
 
-/** Compact one-tap actions in a scrolling row; the first is the primary one. */
 internal fun MainActivity.actionChips(vararg entries: UiTile, parent: LinearLayout = page) {
-    val scroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; setFadingEdgeLength(dp(40)) }
-    parent.addView(scroll, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
-    val line = LinearLayout(this).apply { setPadding(dp(2), dp(4), dp(2), dp(10)) } // room for the glow
-    scroll.addView(line)
-    entries.forEachIndexed { index, tile ->
-        val primary = index == 0
-        val ink = getColor(if (primary) R.color.on_action else R.color.ink)
-        line.addView(TextView(this).apply {
-            text = getString(tile.label); textSize = 14f; setTextColor(ink); instrumentType(display = true)
-            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), 0, dp(16), 0)
-            compoundDrawablePadding = dp(8)
-            setCompoundDrawablesRelativeWithIntrinsicBounds(lineIcon(tile.icon, ink).apply { setBounds(0, 0, dp(18), dp(18)) }, null, null, null)
-            background = getColor(if (primary) R.color.accent else R.color.hover).let { c ->
-                android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(lighter(c, .22f), c))
-                    .apply { cornerRadius = dp(22).toFloat(); setStroke(dp(1), Color.argb(40, 255, 255, 255)) } }
-            if (primary) { elevation = dp(4).toFloat(); if (android.os.Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = getColor(R.color.accent); outlineAmbientShadowColor = getColor(R.color.accent) } }
-            isClickable = true; isFocusable = true
-            foreground = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(getColor(R.color.accent_pressed)), null, shape(Color.WHITE, 22))
-            setOnClickListener { tile.action() }
-            pressFeedback()
-        }, LinearLayout.LayoutParams(-2, dp(44)).apply { if (index > 0) marginStart = dp(8) })
+    entries.toList().chunked(2).forEachIndexed { rowIndex, pair ->
+        val line = row(parent).apply {
+            clipChildren = false
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(if (rowIndex == 0) 14 else 8) }
+        }
+        pair.forEachIndexed { index, tile ->
+            val primary = rowIndex == 0 && index == 0
+            val ink = getColor(if (primary) R.color.on_action else R.color.ink)
+            line.addView(TextView(this).apply {
+                text = getString(tile.label); textSize = 14f; setTextColor(ink); instrumentType(display = true)
+                minHeight = dp(48); gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(6), dp(12), dp(6))
+                compoundDrawablePadding = dp(8)
+                setCompoundDrawablesRelativeWithIntrinsicBounds(lineIcon(tile.icon, ink).apply { setBounds(0, 0, dp(18), dp(18)) }, null, null, null)
+                background = getColor(if (primary) R.color.accent else R.color.hover).let { color ->
+                    android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(lighter(color, .22f), color))
+                        .apply { cornerRadius = dp(22).toFloat(); setStroke(dp(1), Color.argb(40, 255, 255, 255)) } }
+                if (primary) { elevation = dp(4).toFloat(); if (android.os.Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = getColor(R.color.accent); outlineAmbientShadowColor = getColor(R.color.accent) } }
+                isClickable = true; isFocusable = true
+                foreground = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(getColor(R.color.accent_pressed)), null, shape(Color.WHITE, 22))
+                setOnClickListener { tile.action() }
+                pressFeedback()
+            }, LinearLayout.LayoutParams(0, -1, 1f).apply { if (index > 0) marginStart = dp(8) })
+        }
     }
 }
