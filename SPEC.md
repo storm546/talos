@@ -1126,7 +1126,8 @@ the phone and is not stored.
 - `POST /api/me/nutrition/pantry` `{image_jpeg_base64}`: the model lists visible ingredients; returns
   `{ingredients:[{label, food|catalog_id|null}]}` for the user to edit.
 - `POST /api/me/nutrition/recipe-ideas` `{ingredients:[labels], goal?: "high_protein"|"light"|"any", servings?}`:
-  the model proposes up to 3 recipes using mainly those ingredients (steps in the user's language); the server matches
+  the model proposes up to 3 recipes using mainly those ingredients (steps in the user's language), considering the
+  athlete's remaining kcal and protein for today and nutrition goal when available; the server matches
   every ingredient to the catalogue and computes kcal and macros per serving itself. Returns recipes with
   `uses_from_pantry`, `missing` ingredients and per-serving nutrition. "Save as recipe" uses the existing recipes route.
 - `GET /api/stores/nearby?lat=&lon=` (lat/lon rounded to 2 decimals): supermarkets and greengrocers within 2 km from
