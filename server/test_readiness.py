@@ -3,7 +3,7 @@
 The pure-function tests use numbers worked out by hand; the derivation is in the comments.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 import json
 import sqlite3
 from threading import Event
@@ -15,7 +15,8 @@ from fastapi.testclient import TestClient
 import pytest
 
 from server import main, readiness as r, readiness_api
-from server.seed import seed
+import server.seed as seed_module
+from server.seed import SOFIA, seed
 from server.test_server import METRICS, api, auth, template, temporary_directory, user_id
 from server.test_training_nutrition_api import audit_actions, day, make_athlete
 
@@ -476,6 +477,24 @@ def test_seeded_board_shows_every_state():
             assert {"good", "normal", "take_care", "still_learning"} <= statuses, statuses
             assert any(not row["checked_in"] for row in rows)
             assert any(row["load_ready"] for row in rows) and any(row["jump"]["value"] is not None for row in rows)
+
+
+def test_seeded_readiness_jumps_keep_a_morning_time_even_if_seeded_before_dawn(monkeypatch, tmp_path):
+    class BeforeDawn(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            instant = cls(2026, 11, 29, 0, 5, tzinfo=timezone.utc)
+            return instant.astimezone(tz) if tz else instant.replace(tzinfo=None)
+
+    monkeypatch.setattr(seed_module, "datetime", BeforeDawn)
+    path = tmp_path / "seeded.db"
+    seed(path, readiness=True)
+    with main.database(path) as db:
+        dates = [datetime.fromisoformat(row[0]).astimezone(SOFIA) for row in db.execute(
+            "SELECT created_at FROM jumps WHERE json_extract(metrics, '$.test') = 'readiness'")]
+    assert dates and all(time(7) <= when.time() <= time(9, 30) for when in dates)
+    assert {when.time() for when in dates if when.date() == BeforeDawn.now(SOFIA).date()} == {
+        time(7, 10), time(7, 12), time(7, 14)}
 
 
 def test_external_model_never_receives_a_minors_digest_facts(api, auth, monkeypatch):
