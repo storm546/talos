@@ -10,7 +10,7 @@ from server import insights, main
 from server.seed import seed
 from server.test_readiness import mock_phrase_transport, model_reply
 from server.test_server import api, auth, template, temporary_directory, user_id  # noqa: F401 (fixtures)
-from server.test_training_nutrition_api import day, make_athlete
+from server.test_training_nutrition_api import day, make_athlete, put_target
 
 CARDS = {"readiness", "sleep", "nutrition", "weight", "training", "week", "records", "body", "form"}
 
@@ -47,6 +47,16 @@ def test_fresh_athlete_findings_say_what_is_missing(api, auth):
     assert {"card": "nutrition", "tone": "info", "title": "Nothing logged today",
             "text": "A photo of the plate or a barcode is the quickest way."} in found
     assert any(f["card"] == "readiness" and f["title"] == "Learning your usual values" for f in found)
+
+
+def test_today_shows_energy_finding_without_a_protein_target(api, auth):
+    client, _ = api
+    athlete, headers = make_athlete(client, auth)
+    assert put_target(client, auth("coach"), athlete, 2400).status_code == 200
+    assert client.post("/api/food-logs", headers=headers, json={"day": day(), "meal": "lunch", "label": "Обяд",
+                                                               "kcal": 1750}).status_code == 201
+    findings = client.get("/api/me/today", headers=headers).json()["findings"]
+    assert {"card": "nutrition", "tone": "info", "title": "Дневна енергийна цел", "text": "Остават 650 ккал."} in findings
 
 
 def test_rules_for_sleep_weight_and_load():

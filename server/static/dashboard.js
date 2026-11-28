@@ -210,7 +210,7 @@ Object.assign(dictionary.bg, {
   tdReadiness_take_care:'Два или повече показателя са по-неблагоприятни от обичайното. Обсъдете тренировката с треньора.',
   tdReadiness_still_learning:'Нужни са поне 7 дни собствени стойности преди сравнение.',
   tdReadiness_no_data:'Отбележете как се чувствате или направете сутрешен скок.', tdNoData:'Още няма данни.',
-  tdLogged:'Записана днес', tdFoodLogs:'записи: ', tdLoad:'Натоварване днес', tdLoadUnit:'AU', tdSessions:'тренировки: ',
+  tdLogged:'Записана днес', tdFoodLogs:'записи: ', tdLoad:'Натоварване днес', tdLoadUnit:'RPE × мин', tdSessions:'тренировки: ',
   tdSleep:'Сън', tdBody:'Тяло', tdForm:'Техника', tdWeek:'Постоянство',
   tdWeight:'Тегло', tdTrend:'тенденция ', tdWeightEmpty:'Още няма претегляне.', tdRecords:'Нови рекорди (7 дни)',
   tdRecordsEmpty:'Тази седмица няма нови рекорди.', tdNextSession:'Следваща тренировка', tdNoSession:'Няма планирана тренировка в клуба.',
@@ -236,7 +236,7 @@ Object.assign(dictionary.en, {
   tdReadiness_take_care:'Two or more measures are less favourable than usual. Talk with your coach about today’s session.',
   tdReadiness_still_learning:'Needs at least 7 days of your own values before comparing.',
   tdReadiness_no_data:'Check in or do a morning jump to see today’s readiness.', tdNoData:'Nothing loaded yet.',
-  tdLogged:'Logged today', tdFoodLogs:'entries: ', tdLoad:'Load today', tdLoadUnit:'AU', tdSessions:'sessions: ',
+  tdLogged:'Logged today', tdFoodLogs:'entries: ', tdLoad:'Load today', tdLoadUnit:'RPE × min', tdSessions:'sessions: ',
   tdSleep:'Sleep', tdBody:'Body', tdForm:'Technique', tdWeek:'Consistency',
   tdWeight:'Weight', tdTrend:'trend ', tdWeightEmpty:'No weigh-in yet.', tdRecords:'New records (7 days)',
   tdRecordsEmpty:'No new records this week.', tdNextSession:'Next session', tdNoSession:'No club session planned.',
@@ -296,6 +296,19 @@ async function api(path, options={}) {
   }
   if (options.download) return response.blob();
   return response.status === 204 ? null : response.json();
+}
+function pollPhrasing(path, section, done) {
+  const interval = 4000, deadline = Date.now() + 60000;
+  const poll = async () => {
+    if (!section.isConnected) return;
+    let result;
+    try { result = await api(path, {signal:AbortSignal.timeout(Math.max(1, deadline - Date.now()))}); }
+    catch { result = null; }
+    if (!section.isConnected) return;
+    if (result?.phrasing && !result.text && Date.now() + interval <= deadline) setTimeout(poll, interval);
+    else done(result);
+  };
+  setTimeout(poll, interval);
 }
 async function allPages(path) {
   const result = [];
@@ -434,8 +447,9 @@ async function load(view=state.view) {
     const [summary, jumps, todayData] = await Promise.all([
       api('/api/athletes/' + id + '/summary'), api('/api/jumps?athlete_id=' + id + '&limit=1'),
       api('/api/me/today?day=' + day + '&language=' + state.language)]);
-    const weekData = await api('/api/me/week?language=' + state.language + (state.week ? '&week=' + state.week : '')).catch(() => null);
-    data = {summary, jumps, todayData, weekData};
+    const weekPath = '/api/me/week?language=' + state.language + (state.week ? '&week=' + state.week : '');
+    const weekData = await api(weekPath).catch(() => null);
+    data = {summary, jumps, todayData, weekData, weekPath};
   }
   if (view === 'history') {
     const id = state.user.role === 'athlete' ? state.user.id : state.selected.id;
@@ -1936,5 +1950,10 @@ $('accent').addEventListener('change', event => {
   try { localStorage.setItem('jumpscan-accent', event.target.value); } catch {}
 });
 systemTheme.addEventListener('change', updateThemeLabel);
-$('language').addEventListener('change',event=>{state.language=event.target.value;message('');if(state.view==='today'&&state.user?.role==='athlete')load('today');else render();});
+$('language').addEventListener('change', event => {
+  state.language = event.target.value;
+  message('');
+  if (state.user && ['today', 'board'].includes(state.view)) run(() => load(state.view));
+  else render();
+});
 render();

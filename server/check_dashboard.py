@@ -333,6 +333,22 @@ def check():
         # SPEC 10.3: the athlete's week under Today, and "not feeling 100%" (set through the API, as the phone does).
         login('athlete1')
         page.locator('#week').wait_for()
+        assert page.locator('#week').get_by_text('Среден прием на протеин (г)', exact=True).count() == 1
+        week_polls = []
+
+        def simulate_pending_week(route):
+            response = route.fetch()
+            week_polls.append(route.request.url)
+            pending = len(week_polls) == 1
+            route.fulfill(response=response, json={**response.json(), 'phrasing': pending,
+                                                   'text': None if pending else 'Обобщение на седмицата.'})
+
+        page.route('**/api/me/week?*', simulate_pending_week)
+        page.evaluate("load('today')")
+        expect(page.locator('#week [role=status]')).to_have_text('Обобщението се подготвя…')
+        expect(page.locator('#week .week-text')).to_have_text('Обобщение на седмицата.')
+        assert len(week_polls) == 2
+        page.unroute('**/api/me/week?*')
         assert page.evaluate("""async () => (await fetch('/api/me/days/' + apiDay() + '/adjustment', {method: 'PUT',
             headers: {'Authorization': 'Bearer ' + state.token, 'Content-Type': 'application/json'},
             body: JSON.stringify({reason: 'tired', mode: 'lighter'})})).status""") == 200
@@ -402,6 +418,7 @@ def check():
             page.evaluate(f'document.documentElement.dataset.theme = "{theme}"')
             for language in ['bg', 'en']:
                 page.locator('#language').select_option(language)
+                expect(page.locator('.rd-digest h2')).to_have_text('Сутрешен преглед' if language == 'bg' else 'Morning digest')
                 for width in [1280, 390]:
                     page.set_viewport_size({'width': width, 'height': 960})
                     screenshot(f'coach-board-{language}-{width}-{theme}', full_page=True)

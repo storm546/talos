@@ -7,7 +7,7 @@ Object.assign(dictionary.bg, {
   wkConsistency:'Постоянство', wkCheckin:'Ежедневен отчет', wkTrainingDays:'Тренировъчни дни',
   wkOfDays:(done, days) => done + ' от последните ' + days + ' дни', wkLearning:'Започва с първия Ви запис.',
   wkBody:'Самочувствие и храна', wkCheckins:'Дни с отчет', wkWellbeing:'Средно самочувствие', wkReadiness:'Готовност по дни',
-  wkFoodDays:'Дни с храна', wkKcal:'Средно ккал', wkProtein:'Средно протеин', wkWeight:'Тегло (тренд)',
+  wkFoodDays:'Дни с хранителни записи', wkKcal:'Средна енергия (ккал)', wkProtein:'Среден прием на протеин (г)', wkWeight:'Тегло (тенденция)',
   wkRecords:'Рекорди', wkNoRecords:'Няма нови рекорди тази седмица.', wkText:'Обобщение от езиковия модел само от фактите.',
   rd_adjustment:'Не сте на 100%', adj_ill:'неразположение', adj_aches:'болежки', adj_tired:'умора', adj_busy:'натоварен ден',
   adjMode_rest:'почивка днес', adjMode_lighter:'по-леко днес', adjRestDay:'Ден за почивка',
@@ -20,7 +20,7 @@ Object.assign(dictionary.en, {
   wkConsistency:'Consistency', wkCheckin:'Daily check-in', wkTrainingDays:'Training days',
   wkOfDays:(done, days) => done + ' of the last ' + days + ' days', wkLearning:'Starts with your first entry.',
   wkBody:'Wellbeing and food', wkCheckins:'Check-in days', wkWellbeing:'Average wellbeing', wkReadiness:'Readiness by day',
-  wkFoodDays:'Days with food', wkKcal:'Average kcal', wkProtein:'Average protein', wkWeight:'Weight (trend)',
+  wkFoodDays:'Days with food entries', wkKcal:'Average energy (kcal)', wkProtein:'Average protein (g)', wkWeight:'Weight (trend)',
   wkRecords:'Records', wkNoRecords:'No new records this week.', wkText:'Summary by the language model, from the facts only.',
   rd_adjustment:'Not feeling 100%', adj_ill:'unwell', adj_aches:'aches', adj_tired:'tired', adj_busy:'busy day',
   adjMode_rest:'rest today', adjMode_lighter:'lighter today', adjRestDay:'Rest day',
@@ -53,12 +53,22 @@ function weekSection(content) {
   head.append(nav);
   section.append(node('p', t('wkEyebrow'), 'eyebrow'), head);
   if (w.text) section.append(node('p', w.text, 'week-text'), node('small', t('wkText')));
+  else if (w.phrasing) {
+    const status = node('p', t('rdPreparing'), 'muted');
+    status.setAttribute('role', 'status');
+    section.append(status);
+    pollPhrasing(state.weekPath, section, result => {
+      state.weekData = {...(result || w), phrasing:false};
+      if (result?.text) status.replaceWith(node('p', result.text, 'week-text'), node('small', t('wkText')));
+      else status.remove();
+    });
+  }
   const grid = node('div', null, 'overview-grid week-grid');
   const line = (label, value) => { const row = node('div', null, 'stat-line'); row.append(node('span', label), node('strong', value)); return row; };
   const tr = w.training;
   const training = overviewCard(t('wkTraining'), formatNumber(tr.days) + ' / 7', t('wkDays'), 'training');
   training.append(line(t('wkSessions'), formatNumber(tr.sessions)), line(t('wkMinutes'), formatNumber(tr.minutes)),
-    line(t('wkLoad'), formatNumber(tr.load) + ' ' + t('tdLoadUnit') + ' · ' + t('wkPrevLoad') + formatNumber(tr.load_previous_week)),
+    line(t('wkLoad'), formatNumber(tr.load) + ' ' + t('tdLoadUnit') + ' · ' + t('wkPrevLoad') + formatNumber(tr.load_previous_week) + ' ' + t('tdLoadUnit')),
     line(t('wkSets'), formatNumber(tr.sets)), line(t('wkVolume'), formatNumber(tr.volume_kg) + ' ' + t('recKg')));
   for (const e of tr.top_exercises.slice(0, 3)) training.append(line(t('wkTop') + ' · ' + e.exercise, e.sets + ' × · ' + formatNumber(e.volume_kg) + ' ' + t('recKg')));
   const habits = overviewCard(t('wkConsistency'), null, '', 'checkin');
@@ -76,7 +86,7 @@ function weekSection(content) {
     line(t('wkReadiness'), ['good', 'normal', 'take_care', 'still_learning'].filter(k => r[k]).map(k => t('rd_' + k) + ' ' + r[k]).join(' · ') || '—'),
     line(t('wkFoodDays'), formatNumber(w.nutrition.days_logged) + ' / 7'),
     line(t('wkKcal'), w.nutrition.kcal_avg == null ? '—' : formatNumber(w.nutrition.kcal_avg) + (w.nutrition.kcal_target ? ' / ' + formatNumber(w.nutrition.kcal_target) : '')),
-    line(t('wkProtein'), w.nutrition.protein_avg == null ? '—' : formatNumber(w.nutrition.protein_avg) + (w.nutrition.protein_target ? ' / ' + formatNumber(w.nutrition.protein_target) : '') + ' g'),
+    line(t('wkProtein'), w.nutrition.protein_avg == null ? '—' : formatNumber(w.nutrition.protein_avg) + (w.nutrition.protein_target != null ? ' / ' + formatNumber(w.nutrition.protein_target) : '')),
     line(t('wkWeight'), w.weight.end_trend == null ? '—' : format(w.weight.start_trend) + ' → ' + format(w.weight.end_trend) + ' ' + t('recKg')));
   const records = overviewCard(t('wkRecords'), null, w.records.length ? '' : t('wkNoRecords'), 'index');
   for (const rec of w.records.slice(0, 5)) records.append(line(t(REC_LABEL[rec.measure] || 'recTitle') + (rec.exercise ? ' · ' + rec.exercise : ''), recValue(rec)));

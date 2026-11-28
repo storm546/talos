@@ -946,7 +946,8 @@ consistency: {checkin, training}, text, phrasing}`. Facts come from the existing
 two or three sentences phrased by the assistant model from those facts only (prompt forbids new numbers and medical
 advice), cached per athlete and week until the facts change. Facts return immediately; poll while `text` is `null`
 and `phrasing` is `true`. The model sees a date range in words instead of the ISO week code. App: a "This
-week" card on Today (opens a week screen with previous/next week); dashboard: a Week section on the athlete's own page.
+week" card on Today (opens a week screen with previous/next week); dashboard: a Week section on the athlete's own page
+that polls for the summary without hiding the facts.
 
 **"Not feeling 100%".** The athlete flags today with a reason (`ill`, `aches`, `tired`, `busy`) and a choice of
 "rest today" or "lighter today". `PUT /api/me/days/{day}/adjustment` `{reason, mode}` and `DELETE` (today and

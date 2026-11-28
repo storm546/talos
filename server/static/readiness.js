@@ -4,9 +4,9 @@ Object.assign(dictionary.bg, {
   readiness:'Сутрешна проверка (скок от място)',
   rdBoard:'Готовност', rdEyebrow:'Табло на отбора', rdCheckedIn:'Направили отчет днес: ',
   rdAthlete:'Спортист', rdCheckin:'Отчет', rdStatus:'Готовност', rdWellbeing:'Самочувствие', rdJump:'Скок спрямо нормата',
-  rdLoad:'Натоварване: 7 дни / обичайна седмица', rdAction:'Напомняне',
+  rdLoad:'Натоварване (RPE × мин): 7 дни / обичайна седмица', rdAction:'Напомняне',
   rd_good:'Добре', rd_normal:'Нормално', rd_take_care:'Внимание', rd_still_learning:'Още се учи', rd_no_data:'Няма данни',
-  rdDone:'Направен', rdMissing:'Няма отчет', rdNudged:'Напомнено днес', rdNudge:'Напомни', rdNudgeAll:'Напомни на всички без отчет',
+  rdDone:'Направен', rdMissing:'Няма отчет', rdNudged:'Напомнено днес', rdNudge:'Напомнете', rdNudgeAll:'Напомнете на всички без отчет',
   rdNudgeSent:'Напомнянето е изпратено.', rdNudgeNone:'Няма на кого да се напомни.',
   rd_wellbeing:'самочувствие', rd_resting_hr:'пулс в покой', rd_hrv:'вариабилност на пулса', rd_jump:'скок', rd_sleep:'сън',
   rdWorse:'По-неблагоприятно от обичайното: ', rdBetter:'По-добре от обичайното: ', rdLearning:'Още се събират данни: ',
@@ -15,7 +15,7 @@ Object.assign(dictionary.bg, {
   rdGroup:'Група', rdAllGroups:'Целият клуб', rdSort:'Подреждане', rdSortStatus:'По готовност', rdSortName:'По име',
   rdSortLoad:'По натоварване', rdSortJump:'По скок',
   rdDigest:'Сутрешен преглед', rdDigestEmpty:'Няма какво да се отбележи тази сутрин.',
-  rdPhrase:'Оформи с езиковия модел', rdPhrased:'Оформено от езиковия модел само от фактите по-долу.',
+  rdPhrase:'Обобщете с езиковия модел', rdPhrased:'Обобщението използва само фактите по-долу.',
   rdPreparing:'Обобщението се подготвя…', rdNoModel:'Няма готово обобщение. Вижте фактите по-долу.', rdFacts:'Факти',
   rdNot100:'Не е на 100%', rdFact_missing_checkin:'Няма отчет: ', rdFact_below_usual:'Под обичайното: ', rdFact_load_spike:'Натоварване над обичайното: ',
   rdNote:'Информация за спортиста и треньора, не медицински съвет. Всеки показател се сравнява с последните 28 дни на самия спортист (поне 7 стойности); промяна се отчита само над 0,5 × стандартното отклонение и типичната грешка. За пулса в покой и вариабилността на пулса се сравнява средното за последните 7 дни (днешната стойност и поне 3 общо), за да не решава една сутрин. Сънят се сравнява с нужните часове за възрастта и с редовността. Натоварването е RPE × минути за всяка тренировка; показани са сборът за последните 7 дни и обичайната седмица за последните 28 дни. Съотношението 7/28 дни е второстепенно: само сравнение с обичайното, не прогноза и не оценка на риск, а ползата му е спорна в литературата.'
@@ -24,7 +24,7 @@ Object.assign(dictionary.en, {
   readiness:'Morning readiness check (countermovement jump)',
   rdBoard:'Readiness', rdEyebrow:'Team board', rdCheckedIn:'Checked in today: ',
   rdAthlete:'Athlete', rdCheckin:'Check-in', rdStatus:'Readiness', rdWellbeing:'Wellbeing', rdJump:'Jump vs usual',
-  rdLoad:'Load: 7 days / usual week', rdAction:'Reminder',
+  rdLoad:'Load (RPE × min): 7 days / usual week', rdAction:'Reminder',
   rd_good:'Good', rd_normal:'Normal', rd_take_care:'Take care', rd_still_learning:'Still learning', rd_no_data:'No data',
   rdDone:'Done', rdMissing:'Not checked in', rdNudged:'Nudged today', rdNudge:'Nudge', rdNudgeAll:'Nudge everyone not checked in',
   rdNudgeSent:'Reminder sent.', rdNudgeNone:'Nobody to remind.',
@@ -113,19 +113,10 @@ function digestPanel(digest) {
   }
   panel.append(digest.text ? details('rdFacts', list) : list);
   if (digest.phrasing) {
-    const path = state.digestPath;
-    const deadline = Date.now() + 60000;
-    const poll = async () => {
-      if (!panel.isConnected) return;
-      let result;
-      try { result = await api(path, {signal:AbortSignal.timeout(Math.max(1, deadline - Date.now()))}); }
-      catch { result = {...digest, phrasing:false}; }
-      if (!panel.isConnected) return;
-      if (result.phrasing && Date.now() + 4000 <= deadline) { setTimeout(poll, 4000); return; }
-      state.digest = {...result, phrasing:false};
+    pollPhrasing(state.digestPath, panel, result => {
+      state.digest = {...(result || digest), phrasing:false};
       panel.replaceWith(digestPanel(state.digest));
-    };
-    setTimeout(poll, 4000);
+    });
   } else if (!digest.text) {
     const phrase = button('rdPhrase', async () => { state.readiness.phrased = true; await load('board'); });
     phrase.id = 'digest-phrase'; panel.append(phrase);

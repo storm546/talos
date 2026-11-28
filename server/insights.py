@@ -133,7 +133,7 @@ def nutrition_today(t, food):
     eaten, target = food["eaten"], food["target"]
     if not food["logs"]:
         return finding("nutrition", INFO, t("Нищо не е записано днес", "Nothing logged today"),
-                       t("Снимка на чинията или баркод са най-бързият начин.", "A photo of the plate or a barcode is the quickest way."))
+                       t("Най-бързо е да снимате храната или да сканирате баркода.", "A photo of the plate or a barcode is the quickest way."))
     if target is None:
         return finding("nutrition", INFO, t("Без цел", "No target"),
                        t(f"{t.num(eaten['kcal'], 0)} kcal и {t.num(eaten['protein_g'], 0)} g протеин днес. "
@@ -141,11 +141,13 @@ def nutrition_today(t, food):
                          f"{t.num(eaten['kcal'], 0)} kcal and {t.num(eaten['protein_g'], 0)} g protein today. "
                          "Set a target to see what is left."))
     kcal_left = target["kcal"] - eaten["kcal"]
-    protein_left = target["protein_g"] - eaten["protein_g"]
     kcal_text = (t(f"Остават {t.num(kcal_left, 0)} kcal", f"{t.num(kcal_left, 0)} kcal left") if kcal_left >= 0
                  else t(f"{t.num(-kcal_left, 0)} kcal над целта", f"{t.num(-kcal_left, 0)} kcal over the target"))
+    if target["protein_g"] is None:
+        return finding("nutrition", INFO, t("Дневна енергийна цел", "Daily energy target"), kcal_text + ".")
+    protein_left = target["protein_g"] - eaten["protein_g"]
     if protein_left <= 0:
-        return finding("nutrition", GOOD, t("Протеинът е изпълнен", "Protein target reached"),
+        return finding("nutrition", GOOD, t("Целта за протеин е постигната", "Protein target reached"),
                        f"{kcal_text}; " + t(f"протеин {t.num(eaten['protein_g'], 0)} от {t.num(target['protein_g'], 0)} g.",
                                              f"protein {t.num(eaten['protein_g'], 0)} of {t.num(target['protein_g'], 0)} g."))
     return finding("nutrition", INFO, t(f"Още {t.num(protein_left, 0)} g протеин", f"{t.num(protein_left, 0)} g protein to go"),
