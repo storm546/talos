@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="bg" data-theme="dark">
+<html lang="bg">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,7 +14,7 @@
 <script src="/static/week.js" defer></script>
 </head>
 <body>
-<header class="masthead"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>Talos</a><label id="language-label" for="language">Език</label><select id="language"><option value="bg">Български</option><option value="en">English</option></select><button id="theme" class="secondary" type="button">◐</button></header>
+<header class="masthead"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>Talos</a><label id="language-label" for="language">Език</label><select id="language"><option value="bg">Български</option><option value="en">English</option></select><div class="appearance"><button id="theme" class="secondary" type="button" aria-label="Сменете темата">◐</button><select id="accent" aria-label="Акцентен цвят"><option value="ember">Жар</option><option value="ocean">Океан</option><option value="forest">Гора</option><option value="lavender">Лавандула</option><option value="ruby">Рубин</option></select></div></header>
 <main>
 <div id="workspace" hidden><span id="identity"></span><span id="live" class="live" role="status" hidden></span></div>
 <div id="session"></div>

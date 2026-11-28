@@ -11,7 +11,7 @@ def check():
     output = Path(os.getenv('JUMPSCAN_DASH_SCREENSHOTS', 'logs/uiv2/dashboard'))
     output.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True,
+        browser = playwright.chromium.launch(executable_path=os.getenv('CHROME', '/usr/bin/google-chrome'), headless=True,
                                              args=['--no-sandbox', '--disable-dev-shm-usage'])
         page = browser.new_page(viewport={'width': 1440, 'height': 1000}, device_scale_factor=1)
         page.set_default_timeout(60000)
@@ -40,6 +40,31 @@ def check():
             for chart in page.locator('figure svg').all():
                 labels = chart.locator('.axis-tick').all_text_contents()
                 assert len(labels) == len(set(labels)), labels
+
+        page.emulate_media(color_scheme='light')
+        page.goto(url)
+        assert page.locator('html').get_attribute('data-theme') is None
+        assert page.evaluate('getComputedStyle(document.documentElement).colorScheme') == 'light'
+        page.emulate_media(color_scheme='dark')
+        assert page.evaluate('getComputedStyle(document.documentElement).colorScheme') == 'dark'
+        accents = {'ember': ('#ff965b', '#9f4114'), 'ocean': ('#5eb8ff', '#1f5fa8'), 'forest': ('#7fd88f', '#2e6b3a'),
+                   'lavender': ('#b9a6f0', '#5b44a8'), 'ruby': ('#ff7a8a', '#a3263a')}
+        for theme, index in (('dark', 0), ('light', 1)):
+            page.emulate_media(color_scheme=theme)
+            ok = page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--ok')")
+            for variant, colors in accents.items():
+                page.locator('#accent').select_option(variant)
+                assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()") == colors[index]
+                assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--ok')") == ok
+        page.get_by_role('button', name='Тъмна тема', exact=True).click()
+        page.reload()
+        assert page.locator('html').get_attribute('data-theme') == 'dark'
+        assert page.locator('html').get_attribute('data-accent') == 'ruby'
+        assert page.locator('#accent').input_value() == 'ruby'
+        page.locator('#language').select_option('en')
+        assert page.get_by_label('Accent colour').locator('option:checked').inner_text() == 'Ruby'
+        page.evaluate("localStorage.removeItem('jumpscan-appearance'); localStorage.removeItem('jumpscan-accent')")
+        page.reload()
 
         for role, account in [('coach', 'coach'), ('athlete', 'athlete1'), ('admin', 'admin')]:
             login(account)
@@ -78,6 +103,11 @@ def check():
 
         login('coach')
         assert page.locator('table tbody tr').count() == 6
+        name = page.locator('.flight-board .flight-lane > span:last-child').filter(has_text='Александра Иванова')
+        assert name.evaluate("el => getComputedStyle(el).whiteSpace === 'normal' && getComputedStyle(el).webkitLineClamp === '2'")
+        readiness_icon = page.get_by_role('button', name='Готовност', exact=True).locator('.nav-glyph').get_attribute('class')
+        wellbeing_icon = page.get_by_role('button', name='Самочувствие', exact=True).locator('.nav-glyph').get_attribute('class')
+        assert readiness_icon != wellbeing_icon
         page.screenshot(path=str(output / 'team-desktop.png'), full_page=True)
         first_name = page.locator('.roster-link').first.inner_text()
         page.locator('thead button').first.click()
@@ -349,8 +379,19 @@ def check():
         assert page.locator('.rd-table .rd-not-100').all_text_contents() == ['Не е на 100%']  # neutral, no reason
         assert page.locator('.rd-digest').get_by_text('Няма отчет: Мартин Колев', exact=True).is_visible()
         assert page.locator('.rd-digest').get_by_text('Под обичайното: Борис Петров', exact=True).is_visible()
+        digest_polls = []
+
+        def simulate_pending_digest(route):
+            response = route.fetch()
+            digest_polls.append(route.request.url)
+            route.fulfill(response=response, json={**response.json(), 'phrasing': len(digest_polls) == 1})
+
+        page.route('**/api/team/digest?*phrased=true*', simulate_pending_digest)
         page.locator('#digest-phrase').click()
-        page.locator('.rd-digest').get_by_text('Езиковият модел не е наличен; показан е списъкът с факти.').wait_for()
+        expect(page.locator('.rd-digest [role=status]')).to_have_text('Обобщението се подготвя…')
+        expect(page.locator('.rd-digest [role=status]')).to_have_text('Няма готово обобщение. Вижте фактите по-долу.')
+        assert len(digest_polls) == 2
+        page.unroute('**/api/team/digest?*phrased=true*')
         page.locator('#rd-group').select_option(label='Състезатели')
         expect(page.locator('.rd-table tbody tr')).to_have_count(3)
         page.locator('#rd-group').select_option(label='Целият клуб')

@@ -202,6 +202,7 @@ Object.assign(dictionary.bg, {
   todayPlan:'Днешен план', todayRest:'Няма планирани упражнения за днес.', latestJump:'Последен скок',
   dashboardIntro:'Проследявайте скоковете, техниката и тренировките на едно място.', theme:'Сменете темата',
   themeDark:'Тъмна тема', themeLight:'Светла тема', holdTime:'Време на задържане (сек)', inBand:'Време в диапазона (сек)',
+  accent:'Акцентен цвят', ember:'Жар', ocean:'Океан', forest:'Гора', lavender:'Лавандула', ruby:'Рубин',
   sourceLive:'На живо', sourceVideo:'Запис', sideLeft:'Ляво', sideRight:'Дясно',
   noTargetShort:'Няма зададена цел', openAppCheckin:'Отбележете как се чувствате в приложението Talos.',
   mealBreakdown:'Подробности за храненията', kcalUnit:'ккал', gramUnit:'г', descentMs:'Спускане (мс)', ascentMs:'Изправяне (мс)',
@@ -227,6 +228,7 @@ Object.assign(dictionary.en, {
   todayPlan:'Today’s plan', todayRest:'Nothing scheduled for today.', latestJump:'Latest jump',
   dashboardIntro:'Track jumps, technique and training in one place.', theme:'Switch theme',
   themeDark:'Dark theme', themeLight:'Light theme', holdTime:'Hold time (s)', inBand:'Time in range (s)',
+  accent:'Accent colour', ember:'Ember', ocean:'Ocean', forest:'Forest', lavender:'Lavender', ruby:'Ruby',
   sourceLive:'Live', sourceVideo:'Video', sideLeft:'Left', sideRight:'Right',
   noTargetShort:'No target set', openAppCheckin:'Use the Talos app to check in.',
   mealBreakdown:'Meal breakdown', kcalUnit:'kcal', gramUnit:'g', descentMs:'Descent (ms)', ascentMs:'Ascent (ms)',
@@ -1872,6 +1874,8 @@ function renderAssistant() {
 function render(focusSelector=null) {
   document.documentElement.lang=state.language;document.title='Talos · '+t('title');$('language-label').textContent=t('language');$('language').value=state.language;
   updateThemeLabel();
+  $('accent').setAttribute('aria-label', t('accent'));
+  for (const option of $('accent').options) option.textContent = t(option.value);
   const content=$('content');content.replaceChildren();$('session').replaceChildren();const jumpView=['today','team','history','sessions','sessionsMine','records','leaderboard'].includes(state.view);$('guide').hidden=!jumpView;$('guide').replaceChildren(...(jumpView?[node('h2',t('guideTitle')),node('p',t('guide'))]:[]));
   $('workspace').hidden = !state.user;
   document.body.classList.toggle('authenticated', Boolean(state.user));
@@ -1886,7 +1890,7 @@ function render(focusSelector=null) {
   const nav=node('nav', null, 'main-nav');nav.setAttribute('aria-label',t('overview'));
   const own = state.user.role === 'athlete';
   const views=own?[['today','overview','index'],['sessionsMine','mySessions','club'],['checkins','myCheckins','checkin'],['leaderboard','recBoard','history']]:[
-    ['team','team','index'],['board','rdBoard','checkin'],['plans','plans','training'],['groups','groups','home'],['sessions','sessions','club'],['wellbeing','wellbeingView','checkin'],['leaderboard','recBoard','history'],
+    ['team','team','index'],['board','rdBoard','checkin'],['plans','plans','training'],['groups','groups','home'],['sessions','sessions','club'],['wellbeing','wellbeingView','profile'],['leaderboard','recBoard','history'],
     ['users','users','profile'],...(state.user.role==='admin'?[['clubs','clubs','club'],['audit','audit','more']]:[])];
   const athleteTab = ['history','training','nutrition','form','records','fieldtests'].includes(state.view);
   for (const [view,key,icon] of views) {
@@ -1907,9 +1911,14 @@ function render(focusSelector=null) {
   if(focusSelector)content.querySelector(focusSelector)?.focus();
 }
 try {
-  const saved = sessionStorage.getItem('jumpscan-appearance');
-  document.documentElement.dataset.theme = saved === 'light' ? 'light' : 'dark';
-} catch { document.documentElement.dataset.theme = 'dark'; }
+  const saved = localStorage.getItem('jumpscan-appearance');
+  if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;
+  const accent = localStorage.getItem('jumpscan-accent');
+  if ([...$('accent').options].some(option => option.value === accent)) {
+    document.documentElement.dataset.accent = accent;
+    $('accent').value = accent;
+  }
+} catch {}
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
 function updateThemeLabel() {
   const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : systemTheme.matches;
@@ -1919,8 +1928,12 @@ function updateThemeLabel() {
 $('theme').addEventListener('click', () => {
   const root = document.documentElement;
   root.dataset.theme = (root.dataset.theme || (systemTheme.matches ? 'dark' : 'light')) === 'dark' ? 'light' : 'dark';
-  try { sessionStorage.setItem('jumpscan-appearance', root.dataset.theme); } catch {}
+  try { localStorage.setItem('jumpscan-appearance', root.dataset.theme); } catch {}
   updateThemeLabel();
+});
+$('accent').addEventListener('change', event => {
+  document.documentElement.dataset.accent = event.target.value;
+  try { localStorage.setItem('jumpscan-accent', event.target.value); } catch {}
 });
 systemTheme.addEventListener('change', updateThemeLabel);
 $('language').addEventListener('change',event=>{state.language=event.target.value;message('');if(state.view==='today'&&state.user?.role==='athlete')load('today');else render();});
