@@ -1322,10 +1322,10 @@ def install(app, h):
 
     def log_food(body: FoodLog, user, db, emit):
         result = save_food_log(body, user, db, emit)
-        return None if result is None else JSONResponse(status_code=result[0], content=result[1])
+        return result if emit is None else JSONResponse(status_code=result[0], content=result[1])
 
     def save_food_log(body, user, db, emit):
-        """Validate (emit None) or write one entry; (status, row) with 200 for a client_id replay."""
+        """Return resolved food details on validation, or write one entry and return (status, row)."""
         require_role(user, "athlete")
         need_consent(user, "meals")
         entry = body if isinstance(body, FoodEntry) else FoodEntry.model_validate(body.model_dump())
@@ -1339,7 +1339,7 @@ def install(app, h):
         food = None if quick else resolve_food(db, user, entry.food_id, entry.catalog_id, emit is not None)
         grams = None if quick else serving_grams(food, entry.serving_label, entry.quantity, entry.grams)
         if emit is None:
-            return None
+            return None if quick else {"name_bg": food["name_bg"], "name_en": food["name_en"], "grams": grams}
         created_at = h.now_iso()
         cursor = db.execute(
             "INSERT INTO food_logs(athlete_id, day, meal, food_id, grams, client_id, created_at, serving_label, quantity, "

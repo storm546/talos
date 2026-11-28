@@ -598,7 +598,7 @@ measurements remain null for other exercises. Holds have empty `repetitions`, ze
 
 ### 6.4 Assistant ("AI помощник")
 
-- `POST /api/assistant` accepts `{message, conversation_id?}` and returns `{conversation_id, reply, proposal}`.
+- `POST /api/assistant` accepts `{message, conversation_id?, language?}` and returns `{conversation_id, reply, proposal}`.
   Any logged-in user can chat without recording consent. `GET /api/assistant/conversations` lists the
   caller's conversations; `GET /api/assistant/conversations/{conversation_id}` returns its turns, newest
   first. Both reads accept `limit` and `offset`; conversations cannot be opened by other users.
@@ -614,7 +614,9 @@ measurements remain null for other exercises. Holds have empty `repetitions`, ze
   Tools use the same scoped operations and input validation as REST, running as the caller. Comments and
   plans assigned to individual athletes require those athletes' recorded consent in both REST and assistant
   operations. The assistant rejects a program proposal if its recommended target would not pass the guardrails.
-- A proposal is `{proposal_id, expires_at, actions: [{tool, args, human_summary}]}` (otherwise `null`).
+- A proposal is `{proposal_id, expires_at, actions: [{tool, args, human_summary}]}` (otherwise `null`). The summary
+  uses names rather than IDs, relevant quantities with units, and dates with month names. The optional chat
+  `language` (`bg` or `en`) selects the summary language; otherwise it follows the message.
   No domain writes occur before `POST /api/assistant/confirm {proposal_id}`. Confirmation does not call
   the model. It revalidates against current permissions and data, then applies all actions in order in
   one transaction, or none if any action fails. A committed proposal is single-use and expires after ten

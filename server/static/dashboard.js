@@ -1827,7 +1827,7 @@ function proposalView(p) {
 async function askAssistant(msg, control) {
   const a = state.assistant; a.error = null; a.note = null; control.disabled = true;
   try {
-    const body = {message: msg}; if (a.conversationId) body.conversation_id = a.conversationId;
+    const body = {message: msg, language: state.language}; if (a.conversationId) body.conversation_id = a.conversationId;
     const res = await api('/api/assistant', {method:'POST', body:JSON.stringify(body)});
     a.conversationId = res.conversation_id; a.reply = res.reply; a.proposal = res.proposal || null;
   } catch (err) {
