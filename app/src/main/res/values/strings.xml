@@ -224,6 +224,7 @@
     <string name="checkin_saved">Today’s check-in is saved.</string>
     <string name="checkin_queued">Saved on device. Use Send pending when connected.</string>
     <string name="checkin_invalid">Choose five scores from 1–5. Minutes must be 0–600 and RPE 0–10; fill in both or neither.</string>
+    <string name="checkin_choose_scores">Choose a score from 1 to 5 for each of the five questions before saving.</string>
     <string name="feedback_title">Coach feedback</string>
     <string name="feedback_unread">%1$d unread</string>
     <string name="feedback_unknown">Status unavailable</string>

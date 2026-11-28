@@ -634,7 +634,7 @@ class MainActivity : Activity() {
                     minHeight = dp(48); setPadding(0, 0, 0, 0)
                     segment()
                     contentDescription = getString(label) + ": " + score
-                    isChecked = score == (saved?.optInt(keys[index], 3) ?: 3)
+                    isChecked = score == saved?.optInt(keys[index], 0)
                 }, RadioGroup.LayoutParams(0, -2, 1f))
                 page.addView(this)
             }
@@ -654,17 +654,27 @@ class MainActivity : Activity() {
         val wakeTime = field(getString(R.string.rd_wake_field), optional("wake_time"), clock, LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; sleepTimes.addView(this, LinearLayout.LayoutParams(0, -2, 1f)) })
         healthCheckinButton(healthSlot, restingHr, hrv, bedtime, wakeTime)
+        val validation = text("", 14, getColor(R.color.error)).apply {
+            visibility = View.GONE
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        fun showValidation(message: String) {
+            validation.text = message
+            validation.visibility = View.VISIBLE
+        }
         button(getString(R.string.checkin_save), primary = true) {
+            val unanswered = groups.firstOrNull { it.checkedRadioButtonId == View.NO_ID }
+            if (unanswered != null) {
+                showValidation(getString(R.string.checkin_choose_scores))
+                return@button
+            }
             val body = try { checkinBody(
                 groups.map { group ->
-                    // A group can be empty when nothing is selected; the validator reports it, no crash.
-                    val id = group.checkedRadioButtonId
-                    if (id == -1) throw AppError(R.string.checkin_invalid)
-                    group.findViewById<RadioButton>(id).tag as Int
+                    group.findViewById<RadioButton>(group.checkedRadioButtonId).tag as Int
                 },
                 minutes.text.toString(), rpe.text.toString(), restingHr.text.toString(), hrv.text.toString(),
                 bedtime.text.toString(), wakeTime.text.toString()) } catch (e: AppError) {
-                snack(errorMessage(e)); return@button
+                showValidation(errorMessage(e)); return@button
             }
             val queue = pending(); val savedToken = token(); val savedBase = base()
             work(getString(R.string.checkin_saving), {

@@ -223,7 +223,8 @@
     <string name="checkin_saving">Запазване на самочувствието…</string>
     <string name="checkin_saved">Самочувствието за днес е запазено.</string>
     <string name="checkin_queued">Запазено на устройството. При връзка използвайте „Изпратете чакащите записи“.</string>
-    <string name="checkin_invalid">Изберете пет оценки от 1–5. Минутите са 0–600, а усилие 0–10; попълнете и двете или нито едно.</string>
+    <string name="checkin_invalid">Изберете пет оценки от 1 до 5. Тренировката е от 0 до 600 мин, а усилието – от 0 до 10. Попълнете и двете полета или ги оставете празни.</string>
+    <string name="checkin_choose_scores">Преди да запазите, изберете оценка от 1 до 5 за всеки от петте въпроса.</string>
     <string name="feedback_title">Бележки от треньора</string>
     <string name="feedback_unread">Непрочетени: %1$d</string>
     <string name="feedback_unknown">Статусът е недостъпен</string>
