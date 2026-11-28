@@ -95,6 +95,8 @@
     <string name="ai_entry_proposal">Предложени записи</string>
     <string name="ai_entry_nothing">Не са разпознати храни. Опитайте с по-прости думи.</string>
     <string name="ai_entry_no_match">Няма съвпадаща храна; потърсете я.</string>
+    <string name="ai_entry_estimate_only">Няма съвпадаща храна. Ако я изберете, ще бъде записана с приблизителни стойности за енергия и хранителни вещества.</string>
+    <string name="ai_entry_invalid_estimate">Това количество не може да се запише по приблизителната оценка. Проверете грамовете или потърсете храната.</string>
     <string name="ai_entry_confirm">Запишете избраните</string>
     <string name="ai_entry_logged">Записани храни: %1$d.</string>
     <string name="insight_days">%1$d дни</string>
