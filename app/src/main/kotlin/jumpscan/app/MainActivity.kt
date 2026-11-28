@@ -1443,9 +1443,11 @@ class MainActivity : Activity() {
                 if (hasFlight(metrics)) metrics.optDouble("jump_height_cm").takeIf { it.isFinite() }?.let(heights::add)
             }
             rows.objects().firstOrNull()?.let { newest -> (newest.optJSONObject("metrics") ?: newest).getString("test") }?.let { kind ->
-                heightTrace(rows.objects().asReversed().mapNotNull { item ->
+                heightTrace(rows.objects().mapNotNull { item ->
                     val metrics = item.optJSONObject("metrics") ?: item
-                    metrics.optDouble("jump_height_cm").takeIf { metrics.getString("test") == kind && hasFlight(metrics) && it.isFinite() }?.let { item.getLong("id") to it }
+                    val height = metrics.optDouble("jump_height_cm")
+                    if (metrics.getString("test") != kind || !hasFlight(metrics) || !height.isFinite()) return@mapNotNull null
+                    runCatching { java.time.OffsetDateTime.parse(item.getString("created_at")).toInstant() to height }.getOrNull()
                 }, getString(testLabel(kind)), startingHeights[0]?.takeIf { (rows.getJSONObject(0).optJSONObject("metrics") ?: rows.getJSONObject(0)).getString("test") == kind })
             }
             button(getString(R.string.ui_form_history), look = ActionTone.TEXT) { techniqueHistory() }.apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }

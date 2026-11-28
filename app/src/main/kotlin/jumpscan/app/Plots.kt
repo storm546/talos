@@ -6,6 +6,9 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.view.View
 import android.widget.LinearLayout
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -69,10 +72,12 @@ internal class Dial(context: Context) : View(context) {
 }
 
 /** One ruler per jump on a shared scale, oldest on the left, so heights compare at a glance. */
-internal class RulerWall(context: Context, private val jumps: List<Pair<Long, Double>>, private val baseline: Double?) : View(context) {
+internal class RulerWall(context: Context, private val jumps: List<Pair<Instant, Double>>, private val baseline: Double?) : View(context) {
     private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = resources.getFont(R.font.jetbrainsmono_regular) }
     private val dashes = android.graphics.DashPathEffect(floatArrayOf(5f, 5f), 0f)
     private val locale = resources.configuration.locales[0]
+    private val date = DateTimeFormatter.ofPattern(if (locale.language == "bg") "dd.MM" else "MM/dd", locale)
+        .withZone(ZoneId.systemDefault())
     private var time = 1f
     private var rise: ValueAnimator? = null
     init {
@@ -98,7 +103,7 @@ internal class RulerWall(context: Context, private val jumps: List<Pair<Long, Do
             pen.color = muted; pen.alpha = 255; canvas.drawText(mark.toString(), gutter - 6f, at(mark.toFloat()) + 3.5f, pen)
         }
         val column = (w - gutter) / jumps.size
-        jumps.forEachIndexed { index, (id, cm) ->
+        jumps.forEachIndexed { index, (recordedAt, cm) ->
             val newest = index == jumps.lastIndex
             val shown = cm.toFloat() * settle.getInterpolation(((time - index * .5f / jumps.size) / .5f).coerceIn(0f, 1f))
             val x = gutter + column * (index + .5f); val y = at(shown)
@@ -111,7 +116,10 @@ internal class RulerWall(context: Context, private val jumps: List<Pair<Long, Do
             val half = minOf(14f, column * .38f); canvas.drawLine(x - half, y, x + half, y, pen)
             pen.color = if (newest) ink else muted; pen.alpha = 255; pen.textSize = (if (newest) 13f else 10.5f) * type
             canvas.drawText(String.format(locale, "%.1f", cm), x, y - 8f, pen)
-            pen.color = muted; pen.textSize = 10f * type; canvas.drawText("#$id", x, bottom + 16f, pen)
+            val day = date.format(recordedAt)
+            pen.color = muted; pen.textSize = 10f * type
+            pen.textSize *= minOf(1f, (column - 2f).coerceAtLeast(1f) / pen.measureText(day))
+            canvas.drawText(day, x, bottom + 16f, pen)
         }
         baseline?.let { cm ->
             pen.color = ink; pen.alpha = 140; pen.pathEffect = dashes; pen.strokeWidth = 1f
@@ -121,11 +129,11 @@ internal class RulerWall(context: Context, private val jumps: List<Pair<Long, Do
     }
 }
 
-internal fun MainActivity.heightTrace(jumps: List<Pair<Long, Double>>, label: String, baseline: Double?) {
+internal fun MainActivity.heightTrace(jumps: List<Pair<Instant, Double>>, label: String, baseline: Double?) {
     if (jumps.size < 2) return
-    text(getString(R.string.height_trace) + " · " + label, 14).setPadding(0, dp(18), 0, 0)
+    text(getString(R.string.height_trace) + " · " + label + " (${getString(R.string.ui_cm)})", 14).setPadding(0, dp(18), 0, 0)
     baseline?.let { text(getString(R.string.flight_reference, String.format(resources.configuration.locales[0], "%.1f", it), getString(R.string.ui_cm)), 12) }
-    page.addView(RulerWall(this, jumps.takeLast(10), baseline), LinearLayout.LayoutParams(-1, dp(250)))
+    page.addView(RulerWall(this, jumps.sortedBy { it.first }.takeLast(10), baseline), LinearLayout.LayoutParams(-1, dp(250)))
 }
 
 /**
