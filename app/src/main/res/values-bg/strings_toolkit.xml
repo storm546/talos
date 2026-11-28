@@ -168,12 +168,13 @@
     <string name="tool_photo_note">Калории по снимка</string>
     <string name="tool_cook_note">Рецепти по снимка на хладилника</string>
     <string name="tool_body_note">Обиколки, мазнини, снимки</string>
-    <string name="today_briefing">Обобщение за деня</string>
-    <string name="today_briefing_loading">Подготвяме обобщението…</string>
+    <string name="today_briefing">Съвет за деня</string>
+    <string name="today_briefing_loading">Talos подготвя съвета…</string>
+    <string name="today_briefing_unavailable">Съветът не е наличен в момента.</string>
     <string name="today_briefing_note">Написано от езиковия модел по изводите по-долу; всяко число е от Вашите данни.</string>
     <string name="today_ask">Попитайте за това</string>
     <string name="today_sleep">Сън</string>
-    <string name="today_ask_draft">Според обобщението, на какво да наблегна днес?</string>
+    <string name="today_ask_draft">На какво да наблегна според съвета за деня?</string>
     <string name="ask_assistant">Попитайте помощника</string>
     <string name="ask_form_draft">Обяснете анализа на техниката от камерата за серията ми %1$s от %2$s и върху какво да работя.</string>
     <string name="ask_food_draft">Вижте храненето ми на %1$s: какво да ям до края на деня, за да достигна целите?</string>
