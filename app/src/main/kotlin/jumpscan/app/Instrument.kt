@@ -5,13 +5,43 @@ import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
 import android.widget.TextView
 
+/** Colour themes: (bright accent for dark mode and filled buttons, deep accent for light mode); ember is colors.xml. */
+internal val COLOUR_THEMES = linkedMapOf(
+    "ember" to (0xFFFF965B.toInt() to 0xFF9F4114.toInt()),
+    "ocean" to (0xFF5EB8FF.toInt() to 0xFF1F5FA8.toInt()),
+    "forest" to (0xFF7FD88F.toInt() to 0xFF2E6B3A.toInt()),
+    "lavender" to (0xFFB9A6F0.toInt() to 0xFF5B44A8.toInt()),
+    "ruby" to (0xFFFF7A8A.toInt() to 0xFFA3263A.toInt()),
+)
+
 internal fun Context.instrumentTheme(): Context {
-    val choice = getSharedPreferences("instrument", Context.MODE_PRIVATE).getString("appearance", "dark")
-    if (choice == "system") return this
-    return createConfigurationContext(Configuration(resources.configuration).apply {
+    val settings = getSharedPreferences("instrument", Context.MODE_PRIVATE)
+    val choice = settings.getString("appearance", "dark")
+    val moded = if (choice == "system") this else createConfigurationContext(Configuration(resources.configuration).apply {
         uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
             if (choice == "light") Configuration.UI_MODE_NIGHT_NO else Configuration.UI_MODE_NIGHT_YES
     })
+    val (bright, deep) = COLOUR_THEMES[settings.getString("colour", "ember")]?.takeIf { settings.getString("colour", "ember") != "ember" }
+        ?: return moded
+    val night = moded.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    val accent = if (night) bright else deep
+    val tones = mapOf(
+        R.color.accent to accent, R.color.signal to bright,
+        R.color.accent_pressed to (accent and 0xFFFFFF or 0x33000000),
+        R.color.tonal to blend(accent, moded.getColor(R.color.paper), if (night) .78f else .82f),
+    )
+    // Every screen reads colours through Resources.getColor, so swapping these four recolours the whole app.
+    @Suppress("DEPRECATION")
+    val toned = object : android.content.res.Resources(moded.resources.assets, moded.resources.displayMetrics, moded.resources.configuration) {
+        override fun getColor(id: Int, theme: Theme?) = tones[id] ?: super.getColor(id, theme)
+        @Deprecated("Deprecated in Java") override fun getColor(id: Int) = tones[id] ?: super.getColor(id)
+    }
+    return object : android.content.ContextWrapper(moded) { override fun getResources() = toned }
+}
+
+private fun blend(color: Int, toward: Int, amount: Float): Int {
+    fun ch(shift: Int) = ((color shr shift and 255) * (1 - amount) + (toward shr shift and 255) * amount).toInt() shl shift
+    return (0xFF shl 24) or ch(16) or ch(8) or ch(0)
 }
 
 internal fun TextView.instrumentType(display: Boolean = false, numeric: Boolean = false) {

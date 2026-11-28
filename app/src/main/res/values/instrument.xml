@@ -12,4 +12,10 @@
     <string name="armed_hint">Move into frame. The countdown starts automatically.</string>
     <string name="manual_start">Switch to manual start</string>
     <string name="ready_explainer">Set down the phone and step back. The countdown starts when your whole body is in frame.</string>
+    <string name="colour_theme">Colour</string>
+    <string name="colour_ember">Ember</string>
+    <string name="colour_ocean">Ocean</string>
+    <string name="colour_forest">Forest</string>
+    <string name="colour_lavender">Lavender</string>
+    <string name="colour_ruby">Ruby</string>
 </resources>
