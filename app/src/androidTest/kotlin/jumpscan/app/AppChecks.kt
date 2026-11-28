@@ -409,6 +409,11 @@ class AppChecks : Instrumentation() {
             val invalidMetricsName = queue.enqueue(metrics, sessionId = 999)
             attempts = 0
             val invalid = ApiError(422, """{"detail":[{"loc":["body","fps"],"type":"less_than_equal"}]}""")
+            check(invalid.detail == null)
+            val forbidden = ApiError(403, """{"code":"cloud_blocked","detail":"Not available. Не е достъпно."}""")
+            check(forbidden.code == "cloud_blocked" && forbidden.detail == "Not available. Не е достъпно.")
+            check(plainReply("## Advice\n- **Rest**\n1. Hydrate\n| Day | Load |\n| --- | ---: |\n| Mon | 12 |") ==
+                "Advice\nRest\nHydrate\nDay · Load\nMon · 12")
             check(runCatching { queue.sendJump(invalidMetricsName) {
                 attempts++
                 throw invalid

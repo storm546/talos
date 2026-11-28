@@ -24,8 +24,10 @@ internal fun MainActivity.assistantScreen(message: String? = null, draft: String
         val prompt = card()
         text(getString(R.string.assistant_you), 14, green, prompt)
         text(question, parent = prompt)
-        text(getString(R.string.assistant_title), 14, green)
-        lastAnswer = text(plainReply(answer))
+        lastAnswer = card().apply {
+            text(getString(R.string.assistant_title), 14, green, this)
+            text(plainReply(answer), parent = this)
+        }
     }
     if (message != null) notice(message, caution = true)
     val api = featureApi()
@@ -33,15 +35,10 @@ internal fun MainActivity.assistantScreen(message: String? = null, draft: String
         text(getString(R.string.assistant_proposal), 18, green)
         // The server summary carries consequential details (audience, cancellation, notes) the app cannot rebuild.
         val reviewed = proposal.getJSONArray("actions").objects().map { action ->
-            val local = runCatching { describeAction(action) }.getOrNull()
-            val server = action.optString("human_summary").takeIf { it.isNotBlank() }
-            val panel = card()
-            text(local ?: server ?: getString(R.string.assistant_unknown_action), parent = panel)
-            if (local != null && server != null) {
-                text(getString(R.string.ui_server_summary), 13, parent = panel).setPadding(0, dp(10), 0, 0)
-                text(server, 14, parent = panel)
-            }
-            local != null || server != null
+            val summary = (action.opt("human_summary") as? String)?.takeIf { it.isNotBlank() }
+                ?: runCatching { describeAction(action) }.getOrNull()
+            text(summary ?: getString(R.string.assistant_unknown_action), parent = card())
+            summary != null
         }
         if (reviewed.isNotEmpty() && reviewed.all { it }) {
             button(getString(R.string.assistant_confirm), primary = true) {
@@ -140,4 +137,9 @@ private fun MainActivity.describeAction(action: JSONObject): String? {
 }
 
 /** Models sometimes answer in Markdown even when asked not to; the phone shows plain text. */
-internal fun plainReply(text: String) = text.replace("**", "").replace(Regex("(?m)^#{1,6} "), "").replace(Regex("(?m)^\\|[-| :]+\\|$\\n?"), "")
+internal fun plainReply(text: String) = text.replace("**", "")
+    .replace(Regex("(?m)^[ \\t]*(?:#{1,6}|[-+*]|\\d+[.)])[ \\t]+"), "")
+    .replace(Regex("(?m)^[ \\t]*\\|? *:?-{3,}:?(?: *\\| *:?-{3,}:?)* *\\|?[ \\t]*$\\n?"), "")
+    .lineSequence().joinToString("\n") { line ->
+        if ('|' in line) line.trim().trim('|').split('|').joinToString(" · ") { it.trim() } else line
+    }.trim()

@@ -299,14 +299,17 @@ private fun MainActivity.briefingCard(cards: LinearLayout) {
     val host = page
     val path = "/api/me/briefing?day=${todayLocal()}&language=${language()}"
     briefingWork.submit {
-        val answer = runCatching { api.obj(path, readTimeoutMs = 75_000) }.getOrNull()
+        val result = runCatching { api.obj(path, readTimeoutMs = 75_000) }
+        val answer = result.getOrNull()
+        val forbidden = (result.exceptionOrNull() as? ApiError)?.takeIf { it.status == 403 }
         val said = answer?.optString("text")?.takeIf { !answer.isNull("text") && it.isNotBlank() }
         runOnUiThread {
             if (isDestroyed || page !== host || !panel.isAttachedToWindow) return@runOnUiThread
             if (said != null) cache.edit().clear().putString(key, said).apply()
-            val advice = if (answer == null) cached else said
+            val advice = if (answer == null && forbidden == null) cached else said
             showAdvice(advice)
-            if (advice == null) status.setText(R.string.today_briefing_unavailable) else status.visibility = View.GONE
+            if (advice == null) status.text = forbidden?.detail ?: getString(R.string.today_briefing_unavailable)
+            else status.visibility = View.GONE
         }
     }
 }

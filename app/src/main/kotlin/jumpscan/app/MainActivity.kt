@@ -1530,7 +1530,7 @@ class MainActivity : Activity() {
         } else failure(errorMessage(error))
     }
 
-    private fun errorMessage(e: Exception): String = getString(when (e) {
+    private fun errorMessage(e: Exception): String = (e as? ApiError)?.takeIf { it.status == 403 }?.detail ?: getString(when (e) {
         is AppError -> e.resource
         is ApiError -> when (e.status) {
             401 -> R.string.unauthorized
