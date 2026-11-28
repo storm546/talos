@@ -4,12 +4,16 @@
 module (auth, scope, consent, audit and event helpers are reused). The numbers come from `readiness.py`.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 import hashlib
 import json
+import logging
 import os
 import re
 from statistics import fmean
+import threading
+from time import monotonic
 from typing import Annotated, Literal
 
 import httpx
@@ -249,6 +253,46 @@ def load_summary(db, athlete_id, last, days):
                     "acute:chronic ratio is secondary: a comparison of recent and usual load only, not a forecast or "
                     "a risk score, and its use is disputed (Impellizzeri 2020). It needs 28 days of history. "
                     "Monotony is undefined when every day has the same load."}
+
+
+_phrase_workers = ThreadPoolExecutor(max_workers=2, thread_name_prefix="report-phrasing")
+
+
+class PhraseCache:
+    def __init__(self, capacity):
+        self.capacity = capacity
+        self.cache = {}
+        self.pending = set()
+        self.lock = threading.Lock()
+
+    def get(self, owner, key, run, admit=None):
+        with self.lock:
+            text, retry_at = self.cache.get(key, (None, 0))
+            if text is not None or monotonic() < retry_at:
+                return text, False
+            if owner not in self.pending:
+                try:
+                    assistant_api.model_client()
+                except HTTPException:
+                    return None, False
+                if admit is not None:
+                    admit()
+                self.pending.add(owner)
+                _phrase_workers.submit(self._run, owner, key, run)
+            return None, True
+
+    def _run(self, owner, key, run):
+        text = None
+        try:
+            text = run()
+        except Exception:
+            logging.exception("Report phrasing failed")
+        finally:
+            with self.lock:
+                if len(self.cache) >= self.capacity and key not in self.cache:
+                    self.cache.pop(next(iter(self.cache)))
+                self.cache[key] = (text, monotonic() + 60 if text is None else 0)
+                self.pending.remove(owner)
 
 
 def phrase(system, facts):

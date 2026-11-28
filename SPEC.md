@@ -939,9 +939,10 @@ test values.
 `{week, from, to, training: {days, sessions, minutes, load, load_previous_week, sets, volume_kg, top_exercises[≤5]},
 records[≤10], checkins: {days, wellbeing_avg}, readiness: {good, normal, take_care, still_learning},
 nutrition: {days_logged, kcal_avg, protein_avg, kcal_target, protein_target}, weight: {start_trend, end_trend},
-consistency: {checkin, training}, text}`. Facts come from the existing functions (same scope and numbers); `text` is
+consistency: {checkin, training}, text, phrasing}`. Facts come from the existing functions (same scope and numbers); `text` is
 two or three sentences phrased by the assistant model from those facts only (prompt forbids new numbers and medical
-advice), cached per athlete and week until the facts change, and `null` when no model is configured. App: a "This
+advice), cached per athlete and week until the facts change. Facts return immediately; poll while `text` is `null`
+and `phrasing` is `true`. The model sees a date range in words instead of the ISO week code. App: a "This
 week" card on Today (opens a week screen with previous/next week); dashboard: a Week section on the athlete's own page.
 
 **"Not feeling 100%".** The athlete flags today with a reason (`ill`, `aches`, `tired`, `busy`) and a choice of
