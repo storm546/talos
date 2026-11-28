@@ -295,29 +295,25 @@ class PhraseCache:
                 self.pending.remove(owner)
 
 
-def phrase(system, facts):
-    """The local model phrases the facts; any failure returns None and the plain facts are shown."""
-    try:
-        url, model, headers = assistant_api.model_client()
-    except HTTPException:
-        return None
+def phrase(system, facts, *, local_only=False):
+    """Return text and model source, or None to keep the plain facts."""
     messages = [{"role": "system", "content": system},
                 {"role": "user", "content": json.dumps(facts, ensure_ascii=False)}]
     try:
-        # Reasoning models spend tokens before the answer: a small max_tokens cut the text off.
+        chain = assistant_api.model_chain()
+        if local_only:
+            chain = [model for model in chain if not assistant_api.model_is_external(model[0])]
         timeout = float(os.environ.get("JUMPSCAN_LLM_TIMEOUT", 60))
         with httpx.Client(timeout=httpx.Timeout(timeout, connect=2.0), trust_env=False) as client:
-            response = client.post(url, headers=headers, json={"model": model, "messages": messages, "max_tokens": 4096,
-                                                                 "temperature": 0.2})
-            response.raise_for_status()
-            if len(response.content) > 64 * 1024:
-                return None
-            text = response.json()["choices"][0]["message"]["content"]
-    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+            reply, active = assistant_api.call_chain(client, chain, 0, messages, None, allow_tools=False)
+            text = reply.get("content") if isinstance(reply, dict) else None
+    except (HTTPException, ValueError):
         return None
-    if isinstance(text, str):
-        text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
-    return text[:2000] if isinstance(text, str) and text else None
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip() if isinstance(text, str) else ""
+    if text:
+        source = "external_model" if assistant_api.model_is_external(chain[active][0]) else "local_model"
+        return text[:2000], source
+    return None
 
 
 def readiness_range(db, athlete, last, days):
@@ -517,9 +513,9 @@ def install(app, h):
         order = {"below_usual": 0, "load_spike": 1, "missing_checkin": 2}
         return sorted(facts, key=lambda fact: order[fact["kind"]])
 
-    def phrase_digest(facts, language):
+    def phrase_digest(facts, language, local_only):
         return phrase(DIGEST_PROMPT.format(language="in Bulgarian" if language == "bg" else "in English",
-                                           style=DIGEST_BG_STYLE if language == "bg" else ""), facts)
+                                           style=DIGEST_BG_STYLE if language == "bg" else ""), facts, local_only=local_only)
 
     @app.get("/api/team/digest")
     def digest(day: Annotated[str | None, Query(max_length=10)] = None,
@@ -533,15 +529,17 @@ def install(app, h):
                   "phrased_by": None, "phrasing": False}
         if phrased and facts:
             external = assistant_api.model_is_external()
-            minors = assistant_api.minor_ids(db) if external else set()
-            sent = [fact for fact in facts if fact["athlete_id"] not in minors]
+            minors = assistant_api.minor_ids(db)
+            sent = [fact for fact in facts if fact["athlete_id"] not in minors] if external else facts
             if sent:
-                key = hashlib.sha256(json.dumps([club, parsed.isoformat(), language, external, sent]).encode()).hexdigest()
-                text, pending = digest_cache.get(club, key, lambda: phrase_digest(sent, language),
-                                                 lambda: assistant_api.count_request(db, user["id"]))
-                result.update(text=text, phrasing=pending)
-                if text is not None:
-                    result["phrased_by"] = "external_model" if external else "local_model"
+                local_only = any(fact["athlete_id"] in minors for fact in sent)
+                key = hashlib.sha256(json.dumps([club, parsed.isoformat(), language, external, local_only, sent])
+                                     .encode()).hexdigest()
+                phrase_result, pending = digest_cache.get(club, key, lambda: phrase_digest(sent, language, local_only),
+                                                          lambda: assistant_api.count_request(db, user["id"]))
+                result["phrasing"] = pending
+                if phrase_result is not None:
+                    result["text"], result["phrased_by"] = phrase_result
         return result
 
     return {"list_training_sessions": list_sessions, "readiness": readiness, "training_load": load,

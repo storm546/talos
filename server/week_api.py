@@ -231,15 +231,16 @@ def install(app, h):
         monday = parse_week(week)
         facts = week_facts(Context(app, user, db, datetime.now(timezone.utc).date()), monday)
         external = assistant_api.model_is_external()
-        if user["under_18"] and external:  # minors' data never goes to a cloud model
+        local_only = bool(user["under_18"])
+        if local_only and external:  # minors' data never goes to a cloud model
             return {**facts, "text": None, "phrasing": False}
-        key = hashlib.sha256(json.dumps([user["id"], language, external, facts], sort_keys=True).encode()).hexdigest()
+        key = hashlib.sha256(json.dumps([user["id"], language, external, local_only, facts], sort_keys=True).encode()).hexdigest()
         prompt = WEEK_PROMPT.format(language="in Bulgarian, addressing the athlete formally (Вие)"
                                     if language == "bg" else "in English, addressing the athlete as you")
         sent = {name: value for name, value in facts.items() if name not in {"week", "from", "to"}}
         sent["date_range"] = display_date_range(monday, monday + timedelta(days=6), language)
-        text, phrasing = texts.get(user["id"], key, lambda: readiness_api.phrase(prompt, sent))
-        return {**facts, "text": text, "phrasing": phrasing}
+        result, phrasing = texts.get(user["id"], key, lambda: readiness_api.phrase(prompt, sent, local_only=local_only))
+        return {**facts, "text": result[0] if result else None, "phrasing": phrasing}
 
     @app.put("/api/me/days/{day}/adjustment", dependencies=[Depends(h.current_user)])
     def set_adjustment(day: str, body: AdjustmentBody, request: Request, db=Depends(h.get_db)):

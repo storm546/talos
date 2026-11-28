@@ -131,10 +131,10 @@ def test_week_text_comes_from_the_model_once_per_set_of_facts(api, auth, monkeyp
     calls = []
     started, release = Event(), Event()
 
-    def phrase(prompt, facts):
+    def phrase(prompt, facts, *, local_only):
         calls.append((prompt, facts))
         started.set()
-        return "A steady week." if release.wait(5) else None
+        return ("A steady week.", "local_model") if release.wait(5) else None
 
     def finished(language):
         deadline = monotonic() + 5

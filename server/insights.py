@@ -435,20 +435,22 @@ _work = ThreadPoolExecutor(max_workers=2, thread_name_prefix="briefing")
 def _job(user, result, language):
     """(cache key, facts, owner key) or None when this athlete gets no briefing."""
     found = result.get("findings") or []
-    if not found or (user["under_18"] and assistant_api.model_is_external()):
+    local_only, external = bool(user["under_18"]), assistant_api.model_is_external()
+    if not found or (local_only and external):
         return None
     plan = [i["exercise"] for i in (result.get("plan") or {}).get("items", [])][:8]
     facts = {"findings": [{k: f[k] for k in ("card", "tone", "title", "text")} for f in found], "plan_today": plan}
-    key = hashlib.sha256(json.dumps([user["id"], result["day"], language, facts], ensure_ascii=False).encode()).hexdigest()
-    return key, facts, (user["id"], result["day"], language)
+    owner = (user["id"], result["day"], language, local_only, external)
+    key = hashlib.sha256(json.dumps([owner, facts], ensure_ascii=False).encode()).hexdigest()
+    return key, facts, owner
 
 
-def _phrase(key, facts, owner, language):
+def _phrase(key, facts, owner, language, local_only):
     try:
         text = phrase(BRIEFING_PROMPT.format(
             language="in Bulgarian" if language == "bg" else "in English",
             address="Address the person formally with Вие." if language == "bg" else "Address the person as you.",
-            style=BG_STYLE if language == "bg" else ""), facts)
+            style=BG_STYLE if language == "bg" else ""), facts, local_only=local_only)
         with _lock:
             if text is not None:
                 if len(_cache) >= 256:
@@ -471,7 +473,7 @@ def warm(user, result, language):
         if key in _cache:
             return None
         if key not in _pending:
-            _pending[key] = _work.submit(_phrase, key, facts, owner, language)
+            _pending[key] = _work.submit(_phrase, key, facts, owner, language, bool(user["under_18"]))
         return _pending[key]
 
 
@@ -483,16 +485,15 @@ def briefing(user, db, result, language):
     if job is None:
         return None, None, False
     key, facts, owner = job
-    by = "external_model" if assistant_api.model_is_external() else "local_model"
     with _lock:
         if key in _cache:
-            return _cache[key], by, False
+            return (*_cache[key], False)
         previous = _latest.get(owner)
     future = warm(user, result, language)
     if previous is not None:
-        return previous, by, True
+        return (*previous, True)
     try:
         text = future.result(timeout=90) if future else _cache.get(key)
     except Exception:
         text = None
-    return (text, by, False) if text else (None, None, False)
+    return (*text, False) if text else (None, None, False)

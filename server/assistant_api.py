@@ -242,11 +242,11 @@ def fallback_models():
 
 
 def call_model(client, url, model, headers, messages, tools, *, allow_tools):
+    payload = {"model": model, "messages": messages, "temperature": TEMPERATURE, "max_tokens": 4096}
+    if tools is not None:
+        payload.update(tools=tools, tool_choice="auto" if allow_tools else "none")
     try:
-        with client.stream("POST", url, headers=headers, json={
-            "model": model, "messages": messages, "tools": tools, "temperature": TEMPERATURE,
-            "tool_choice": "auto" if allow_tools else "none", "max_tokens": 4096,
-        }) as response:
+        with client.stream("POST", url, headers=headers, json=payload) as response:
             if response.status_code == 429 or response.status_code >= 500:
                 raise ModelBusy()
             response.raise_for_status()
