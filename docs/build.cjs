@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
 const dir = __dirname;
 const out = join(dir, 'out');
 // The three jury documents are also kept at the repository root under their Bulgarian names (linked from README.md).
-const rootCopies = { dokumentacia: 'Talos-документация.pdf', slides: 'Talos-презентация.pdf', 'listovka-a4': 'Talos-диплянка.pdf' };
+const rootCopies = { dokumentacia: 'Talos-документация.pdf', slides: 'Talos-презентация.pdf', 'listovka-a4': 'Talos-листовка.pdf' };
 mkdirSync(out, { recursive: true });
 // Markdown files get the shared print style; .html files (the flyer) carry their own layout.
 const files = process.argv.slice(2).length ? process.argv.slice(2)

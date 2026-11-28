@@ -2,7 +2,7 @@
 
 <img src="docs/img/banner.png" alt="Talos – Тренировка, храна, сън и здраве. Всичко на едно място." width="100%">
 
-**[Опитайте на живо](https://talos.stormlabs.cloud)**  ·  [Документация](Talos-документация.pdf)  ·  [Презентация](Talos-презентация.pdf)  ·  [Диплянка](Talos-диплянка.pdf)  ·  [Изтеглете APK](https://github.com/storm546/talos/releases/latest)
+**[Опитайте на живо](https://talos.stormlabs.cloud)**  ·  [Документация](Talos-документация.pdf)  ·  [Презентация](Talos-презентация.pdf)  ·  [Листовка](Talos-листовка.pdf)  ·  [Изтеглете APK](https://github.com/storm546/talos/releases/latest)
 
 ![license](https://img.shields.io/badge/license-GPL--3.0-ff965b?style=flat-square)
 ![kotlin](https://img.shields.io/badge/Kotlin-Android-212428?style=flat-square&logo=kotlin&logoColor=white)
@@ -142,7 +142,7 @@ docs/       документацията за турнира, проверкат
 |---|---|
 | [Документация](Talos-документация.pdf) | описанието на проекта по Приложение 1 на регламента, пет страници |
 | [Презентация](Talos-презентация.pdf) | защитата, 14 слайда |
-| [Диплянка](Talos-диплянка.pdf) | A4, за печат |
+| [Листовка](Talos-листовка.pdf) | A4, за печат |
 | [Ръководство](docs/rakovodstvo.md) · [Проверка](docs/validacia.md) · [Формули](docs/formuli.md) | как се използва, колко е точно, как се смята |
 | [Тестови акаунти](docs/testovi-akaunti.md) · [Лицензи](LICENSES-AUDIT.md) | акаунт за всяка роля; лицензите на всички зависимости |
 
