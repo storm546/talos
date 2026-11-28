@@ -1535,7 +1535,10 @@ class MainActivity : Activity() {
         } else failure(errorMessage(error))
     }
 
-    private fun errorMessage(e: Exception): String = (e as? ApiError)?.takeIf { it.status == 403 }?.detail ?: getString(when (e) {
+    // Most 403 details are English developer text; only the under-18 cloud-model refusal gets its own message.
+    private fun errorMessage(e: Exception): String = getString(when {
+        e is ApiError && e.status == 403 && e.detail?.contains("under 18") == true -> R.string.minor_cloud_blocked
+        else -> when (e) {
         is AppError -> e.resource
         is ApiError -> when (e.status) {
             401 -> R.string.unauthorized
@@ -1547,6 +1550,7 @@ class MainActivity : Activity() {
         is IOException -> R.string.unreachable
         is SecurityException -> R.string.video_permission
         else -> R.string.action_failed
+        }
     })
 
     private fun cancelWork() { generation++; task?.cancel(true) }

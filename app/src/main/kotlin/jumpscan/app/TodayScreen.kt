@@ -308,7 +308,7 @@ private fun MainActivity.briefingCard(cards: LinearLayout) {
             if (said != null) cache.edit().clear().putString(key, said).apply()
             val advice = if (answer == null && forbidden == null) cached else said
             showAdvice(advice)
-            if (advice == null) status.text = forbidden?.detail ?: getString(R.string.today_briefing_unavailable)
+            if (advice == null) status.text = getString(if (forbidden?.detail?.contains("under 18") == true) R.string.minor_cloud_blocked else R.string.today_briefing_unavailable)
             else status.visibility = View.GONE
         }
     }

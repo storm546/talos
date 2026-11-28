@@ -413,4 +413,5 @@
     <string name="goal_short_maintain">Задържане</string>
     <string name="goal_short_lose">Отслабване</string>
     <string name="goal_short_gain">Качване</string>
+    <string name="minor_cloud_blocked">Тази функция използва облачен езиков модел и не е достъпна за спортисти под 18 години.</string>
 </resources>

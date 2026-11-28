@@ -413,4 +413,5 @@
     <string name="goal_short_maintain">Maintain</string>
     <string name="goal_short_lose">Lose</string>
     <string name="goal_short_gain">Gain</string>
+    <string name="minor_cloud_blocked">This feature uses a cloud language model and is not available to athletes under 18.</string>
 </resources>
