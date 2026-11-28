@@ -181,7 +181,7 @@ internal fun MainActivity.timerRunning() {
     val panel = card(hero = true).apply { gravity = Gravity.CENTER_HORIZONTAL; (layoutParams as LinearLayout.LayoutParams).topMargin = dp(16) }
     val phase = text("", 16, getColor(R.color.signal), panel).apply { gravity = Gravity.CENTER; letterSpacing = .14f; instrumentType(display = true) }
     val big = TextView(this).apply {
-        textSize = 92f; gravity = Gravity.CENTER; instrumentType(numeric = true); setTextColor(android.graphics.Color.WHITE)
+        textSize = 92f; gravity = Gravity.CENTER; instrumentType(numeric = true); setTextColor(getColor(R.color.on_hero))
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
         panel.addView(this, LinearLayout.LayoutParams(-1, -2))
     }
@@ -207,7 +207,7 @@ internal fun MainActivity.timerRunning() {
             phase.text = state.labels.getOrNull(state.index)?.uppercase(locale)
             phase.setTextColor(getColor(if (work) R.color.signal else R.color.on_hero))
             big.text = clock(state.remainingMs(now))
-            big.setTextColor(if (work) getColor(R.color.signal) else android.graphics.Color.WHITE)
+            big.setTextColor(getColor(if (work) R.color.signal else R.color.on_hero))
             detail.text = state.details.getOrNull(state.index)
             strip?.position = (state.seconds.take(state.index + 1).sum() * 1000L - state.remainingMs(now)) / 1000f
         }

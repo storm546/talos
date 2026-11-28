@@ -148,8 +148,9 @@ private fun MainActivity.nutritionDay(day: String, message: String?, summary: JS
     val eaten = totals.optDouble("kcal", 0.0)
     // The day at a glance (MacroFactor, Lose It): a gauge with calories outside and the macros inside, counting up as it sweeps.
     val glance = card()
-    val macros = listOf(Triple("protein_g", R.string.macro_protein, 0xFF98D7C8.toInt()),
-        Triple("carbs_g", R.string.macro_carbs, 0xFFF2C46D.toInt()), Triple("fat_g", R.string.macro_fat, 0xFFB9A6F0.toInt()))
+    val macros = listOf(Triple("protein_g", R.string.macro_protein, getColor(R.color.macro_protein)),
+        Triple("carbs_g", R.string.macro_carbs, getColor(R.color.macro_carbs)),
+        Triple("fat_g", R.string.macro_fat, getColor(R.color.macro_fat)))
     val left = goal - eaten
     val arcs = listOf((if (goal > 0) eaten / goal else null) to getColor(R.color.accent)) +
         macros.map { (key, _, color) -> target.optDouble(key).takeIf { it > 0 }?.let { totals.optDouble(key, 0.0) / it } to color }

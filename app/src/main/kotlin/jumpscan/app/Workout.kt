@@ -159,7 +159,7 @@ private fun MainActivity.workoutChoices(templates: List<JSONObject>, plans: List
 private fun MainActivity.startCard(title: String, items: List<JSONObject>, start: () -> Unit) {
     val panel = card().apply { isClickable = true; isFocusable = true; setOnClickListener { start() }; pressFeedback()
         foreground = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(getColor(R.color.accent_pressed)), null,
-            shape(android.graphics.Color.WHITE, 16)) }
+            shape(getColor(R.color.ink), 16)) }
     val line = row(panel, center = true)
     val words = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     line.addView(words, LinearLayout.LayoutParams(0, -2, 1f))
@@ -207,7 +207,7 @@ internal fun MainActivity.workoutActive(scrollTo: Int = 0) {
     layout(draft.title, "workout", headline = false)
     val head = card(hero = true)
     val line = row(head, center = true)
-    text(draft.title, 22, android.graphics.Color.WHITE, line).apply {
+    text(draft.title, 22, getColor(R.color.on_hero), line).apply {
         instrumentType(display = true); layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
     }
     val clockView = TextView(this).apply {
@@ -352,7 +352,7 @@ private fun MainActivity.restBar() {
     fun key(label: String, description: Int, action: () -> Unit) = styleButton(android.widget.Button(this), false, ActionTone.SECONDARY).apply {
         text = label; contentDescription = getString(description); textSize = 15f; minWidth = dp(56); minimumWidth = dp(56)
         setPadding(dp(12), 0, dp(12), 0)
-        background = shape(getColor(R.color.hero_top), 10, getColor(R.color.on_hero)); setTextColor(android.graphics.Color.WHITE)
+        background = shape(getColor(R.color.hero_top), 10, getColor(R.color.on_hero)); setTextColor(getColor(R.color.on_hero))
         setOnClickListener { action() }
         bar.addView(this, LinearLayout.LayoutParams(-2, dp(48)).apply { marginStart = dp(6) })
     }

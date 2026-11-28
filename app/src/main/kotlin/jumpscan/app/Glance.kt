@@ -54,7 +54,7 @@ internal class FactorGauge(context: Context, private val states: List<String>, p
             canvas.drawArc(box, 150f + i * (each + gap), each * time, false, pen)
         }
         pen.style = Paint.Style.FILL; pen.textAlign = Paint.Align.CENTER; pen.alpha = 255
-        pen.typeface = resources.getFont(R.font.spacegrotesk_bold); pen.color = Color.WHITE
+        pen.typeface = resources.getFont(R.font.spacegrotesk_bold); pen.color = context.getColor(R.color.on_hero)
         // The status word fits inside the arc whatever the language: shrink it until it does.
         pen.textSize = r * .34f
         while (pen.measureText(word) > r * 1.55f && pen.textSize > 9 * d) pen.textSize -= d
@@ -158,7 +158,7 @@ private fun JSONArray?.doubles() = this?.let { a -> List(a.length()) { a.getDoub
 
 private fun View.tappable(ctx: MainActivity, radius: Int, action: () -> Unit) {
     isClickable = true; isFocusable = true
-    foreground = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(ctx.getColor(R.color.hover)), null, ctx.shape(Color.WHITE, radius))
+    foreground = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(ctx.getColor(R.color.hover)), null, ctx.shape(ctx.getColor(R.color.ink), radius))
     setOnClickListener { action() }
 }
 
@@ -354,12 +354,12 @@ internal fun MainActivity.actionChips(vararg entries: UiTile, parent: LinearLayo
                 minHeight = dp(48); gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(6), dp(12), dp(6))
                 compoundDrawablePadding = dp(8)
                 setCompoundDrawablesRelativeWithIntrinsicBounds(lineIcon(tile.icon, ink).apply { setBounds(0, 0, dp(18), dp(18)) }, null, null, null)
-                background = getColor(if (primary) R.color.accent else R.color.hover).let { color ->
+                background = getColor(if (primary) R.color.signal else R.color.hover).let { color ->
                     android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(lighter(color, .22f), color))
-                        .apply { cornerRadius = dp(22).toFloat(); setStroke(dp(1), Color.argb(40, 255, 255, 255)) } }
+                        .apply { cornerRadius = dp(22).toFloat(); setStroke(dp(1), getColor(R.color.on_hero) and 0xFFFFFF or 0x28000000) } }
                 if (primary) { elevation = dp(4).toFloat(); if (android.os.Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = getColor(R.color.accent); outlineAmbientShadowColor = getColor(R.color.accent) } }
                 isClickable = true; isFocusable = true
-                foreground = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(getColor(R.color.accent_pressed)), null, shape(Color.WHITE, 22))
+                foreground = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(getColor(R.color.accent_pressed)), null, shape(ink, 22))
                 setOnClickListener { tile.action() }
                 pressFeedback()
             }, LinearLayout.LayoutParams(0, -1, 1f).apply { if (index > 0) marginStart = dp(8) })

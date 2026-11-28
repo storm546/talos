@@ -197,7 +197,7 @@ private fun MainActivity.drawToday(cards: LinearLayout, data: JSONObject?) {
 private fun MainActivity.adjustment(panel: LinearLayout, data: JSONObject?) {
     val flag = data?.optJSONObject("adjustment")
     if (flag != null) text(getString(R.string.adj_flag, adjustLabel(flag.getString("reason")).lowercase(locale),
-        adjustLabel(flag.getString("mode")).lowercase(locale)), 13, Color.WHITE, panel).setPadding(0, dp(8), 0, 0)
+        adjustLabel(flag.getString("mode")).lowercase(locale)), 13, getColor(R.color.on_hero), panel).setPadding(0, dp(8), 0, 0)
     button(getString(if (flag == null) R.string.adj_question else R.string.adj_change), parent = panel, look = ActionTone.TEXT) { adjustmentSheet(flag) }.apply {
         setTextColor(getColor(R.color.signal)); gravity = Gravity.START or Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, 0)
         (layoutParams as LinearLayout.LayoutParams).topMargin = dp(2)

@@ -44,7 +44,7 @@ internal fun Context.styleButton(button: Button, primary: Boolean, tone: ActionT
     fun raised(color: Int, border: Int? = null) = if (tone == ActionTone.TEXT) fill(color) else LayerDrawable(arrayOf(
         GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(lighter(color, .22f), color)).apply {
             cornerRadius = px(12).toFloat(); border?.let { setStroke(px(2), it) } },
-        GradientDrawable().apply { cornerRadius = px(12).toFloat(); setStroke(px(1), Color.argb(46, 255, 255, 255)) }))
+        GradientDrawable().apply { cornerRadius = px(12).toFloat(); setStroke(px(1), getColor(R.color.on_hero) and 0xFFFFFF or 0x2E000000) }))
     val states = StateListDrawable().apply {
         addState(intArrayOf(-android.R.attr.state_enabled), fill(getColor(R.color.hover)))
         addState(intArrayOf(android.R.attr.state_focused), raised(normal, getColor(if (primary) R.color.ink else R.color.accent)))
@@ -113,7 +113,7 @@ internal fun MainActivity.hero(title: Int, subtitle: Int, eyebrow: String? = nul
 internal fun MainActivity.hero(title: String, subtitle: String, eyebrow: String? = null): LinearLayout = card(hero = true).also { panel ->
     val signal = getColor(R.color.signal)
     if (eyebrow != null) text(eyebrow, 12, signal, panel).apply { letterSpacing = .09f }
-    text(title, 29, android.graphics.Color.WHITE, panel).apply { instrumentType(display = true) }
+    text(title, 29, getColor(R.color.on_hero), panel).apply { instrumentType(display = true) }
     text(subtitle, 14, getColor(R.color.on_hero), panel)
 }
 
@@ -343,7 +343,7 @@ internal fun MainActivity.toolRow(vararg entries: UiTile, parent: LinearLayout =
             setPadding(0, dp(4), 0, dp(4))
             isClickable = true; isFocusable = true
             contentDescription = getString(tile.label)
-            background = RippleDrawable(ColorStateList.valueOf(getColor(R.color.hover)), null, shape(Color.WHITE, 14))
+            background = RippleDrawable(ColorStateList.valueOf(getColor(R.color.hover)), null, shape(getColor(R.color.ink), 14))
             setOnClickListener { tile.action() }
             pressFeedback()
             arrive(120L + index * 30L)
