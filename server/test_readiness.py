@@ -6,6 +6,8 @@ The pure-function tests use numbers worked out by hand; the derivation is in the
 from datetime import datetime, timedelta, timezone
 import json
 import sqlite3
+from threading import Event
+from time import monotonic, sleep
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
@@ -378,14 +380,29 @@ def test_digest_lists_facts_and_falls_back_without_a_model(api, auth, monkeypatc
     with main.database(path) as db:
         db.execute("DELETE FROM checkins WHERE athlete_id = ? AND day = ?", (athlete7, day()))
     digest = client.get("/api/team/digest?phrased=true&language=en", headers=auth("coach")).json()
-    assert digest["text"] is None and digest["phrased_by"] is None
+    assert digest["text"] is None and digest["phrased_by"] is None and digest["phrasing"] is False
     assert {"kind": "missing_checkin", "athlete_id": athlete7, "name": "Мартин Колев", "nudged": False} in digest["facts"]
     assert client.get("/api/team/digest", headers=auth("athlete1")).status_code == 403
+
+
+DIGEST_URL = "/api/team/digest?phrased=true&language=en"
+
+
+def finished_digest(client, headers):
+    deadline = monotonic() + 5
+    while monotonic() < deadline:
+        response = client.get(DIGEST_URL, headers=headers)
+        assert response.status_code == 200, response.text
+        if not response.json()["phrasing"]:
+            return response.json()
+        sleep(0.02)
+    pytest.fail("Digest phrasing did not finish")
 
 
 def test_digest_phrasing_uses_the_local_model_and_is_cached(api, auth, monkeypatch):
     client, path = api
     calls = []
+    started, release = Event(), Event()
 
     class Reply:
         content = b"{}"
@@ -398,6 +415,8 @@ def test_digest_phrasing_uses_the_local_model_and_is_cached(api, auth, monkeypat
         def __exit__(self, *error): return False
         def post(self, url, headers=None, json=None):
             calls.append(json)
+            started.set()
+            assert release.wait(5)
             return Reply()
 
     monkeypatch.setenv("JUMPSCAN_LLM_URL", "http://127.0.0.1:9")
@@ -406,10 +425,25 @@ def test_digest_phrasing_uses_the_local_model_and_is_cached(api, auth, monkeypat
         Client=Client, Timeout=readiness_api.httpx.Timeout, HTTPError=readiness_api.httpx.HTTPError))
     with main.database(path) as db:
         db.execute("DELETE FROM checkins WHERE athlete_id = ? AND day = ?", (user_id(path, "athlete7"), day()))
-    first = client.get("/api/team/digest?phrased=true&language=en", headers=auth("coach")).json()
-    second = client.get("/api/team/digest?phrased=true&language=en", headers=auth("coach")).json()
-    assert first["text"] == "Two athletes have not checked in." == second["text"] and first["phrased_by"] == "local_model"
+    headers = auth("coach")
+    try:
+        first = client.get(DIGEST_URL, headers=headers).json()
+        assert first["text"] is None and first["phrasing"] is True and first["facts"]
+        assert started.wait(2)
+        assert client.get(DIGEST_URL, headers=headers).json()["phrasing"] is True
+    finally:
+        release.set()
+    second = finished_digest(client, headers)
+    assert second["text"] == "Two athletes have not checked in." and second["phrased_by"] == "local_model"
+    assert client.get(DIGEST_URL, headers=headers).json() == second
     assert len(calls) == 1 and "never mention injury" in calls[0]["messages"][0]["content"]
+    coach = user_id(path, "coach")
+    with main.database(path) as db:
+        assert db.execute("SELECT COUNT(*) FROM assistant_requests WHERE user_id = ?", (coach,)).fetchone()[0] == 1
+        for _ in range(19):
+            readiness_api.assistant_api.count_request(db, coach)
+    assert client.get(DIGEST_URL, headers=headers).status_code == 200
+    assert client.get(DIGEST_URL.replace("en", "bg"), headers=headers).status_code == 429
 
 
 def test_seeded_board_shows_every_state():
@@ -451,7 +485,7 @@ def test_external_model_never_receives_a_minors_digest_facts(api, auth, monkeypa
         db.execute("UPDATE users SET under_18 = 1 WHERE id = ?", (minor,))
         db.execute("DELETE FROM checkins WHERE athlete_id = ? AND day = ?", (minor, day()))
         db.commit()
-    result = client.get("/api/team/digest?phrased=true&language=en", headers=auth("coach")).json()
+    result = finished_digest(client, auth("coach"))
     assert any(fact["athlete_id"] == minor for fact in result["facts"])  # the coach still sees every fact
     payload = json.dumps(sent)
     assert sent and f'"athlete_id": {minor}' not in payload and f'"athlete_id": {minor},' not in payload

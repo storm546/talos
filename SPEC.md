@@ -774,7 +774,8 @@ enough data, explains what shaped it, and is framed as information for athlete a
   load ratio and a "not checked in" mark; sort and filter by group; a "nudge" button sends a reminder event
   to athletes who have not checked in (audited, at most once a day per athlete).
 - **Coach morning digest:** the server collects the facts for the coach's club (who is below normal and why,
-  missing check-ins, load spikes); the local LLM only phrases them; with no LLM a plain list is shown.
+  missing check-ins, load spikes). `GET /api/team/digest?phrased=true` returns the facts immediately;
+  the dashboard shows the list and polls while `phrasing` is true. Phrasing shares the assistant rate limit.
 - **App:** readiness card on the hub, readiness jump test entry, check-in fields for RHR/HRV/sleep times,
   sessions list per day, load chart, reminder notifications at the athlete's chosen time.
 - Kept from the first draft for later (done in 10.7 and 10.5): body measurements (Navy formula), progress photos on the phone only,

@@ -337,7 +337,7 @@ def readiness_range(db, athlete, last, days):
 
 def install(app, h):
     current_user, get_db = h.current_user, h.get_db
-    digest_cache = {}
+    digest_cache = PhraseCache(64)
 
     def target_athlete(db, user, athlete_id):
         if user["role"] == "athlete" and athlete_id is None:
@@ -530,22 +530,18 @@ def install(app, h):
         club, rows = board_rows(db, user, parsed, club_id)
         facts = digest_facts(rows)
         result = {"day": parsed.isoformat(), "club_id": club, "athletes": len(rows), "facts": facts, "text": None,
-                  "phrased_by": None}
+                  "phrased_by": None, "phrasing": False}
         if phrased and facts:
-            key = hashlib.sha256(json.dumps([club, parsed.isoformat(), language, facts]).encode()).hexdigest()
-            if key not in digest_cache:  # regenerate only when the facts change; keep the cache small
-                if len(digest_cache) >= 64:
-                    digest_cache.pop(next(iter(digest_cache)))
-                # Privacy: an external model never receives facts about athletes under 18.
-                sent = facts
-                if assistant_api.model_is_external():
-                    minors = assistant_api.minor_ids(db)
-                    sent = [fact for fact in facts if fact["athlete_id"] not in minors]
-                text = phrase_digest(sent, language) if sent else None
-                if text is None:
-                    return result
-                digest_cache[key] = text
-            result["text"], result["phrased_by"] = digest_cache[key], "external_model" if assistant_api.model_is_external() else "local_model"
+            external = assistant_api.model_is_external()
+            minors = assistant_api.minor_ids(db) if external else set()
+            sent = [fact for fact in facts if fact["athlete_id"] not in minors]
+            if sent:
+                key = hashlib.sha256(json.dumps([club, parsed.isoformat(), language, external, sent]).encode()).hexdigest()
+                text, pending = digest_cache.get(club, key, lambda: phrase_digest(sent, language),
+                                                 lambda: assistant_api.count_request(db, user["id"]))
+                result.update(text=text, phrasing=pending)
+                if text is not None:
+                    result["phrased_by"] = "external_model" if external else "local_model"
         return result
 
     return {"list_training_sessions": list_sessions, "readiness": readiness, "training_load": load,
