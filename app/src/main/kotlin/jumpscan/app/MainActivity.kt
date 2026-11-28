@@ -30,6 +30,7 @@ class MainActivity : Activity() {
 
     private val executor = Executors.newSingleThreadExecutor()
     private val clubExecutor = Executors.newSingleThreadExecutor()
+    private val inlineExecutor = Executors.newFixedThreadPool(3)
     private var task: Future<*>? = null
     private var generation = 0
     private val prefs by lazy { getSharedPreferences("account", MODE_PRIVATE) }
@@ -1503,13 +1504,30 @@ class MainActivity : Activity() {
                 Thread.currentThread().interrupt()
             } catch (e: Exception) {
                 runOnUiThread { if (!isDestroyed && currentGeneration == generation) {
-                    if (e is ApiError && e.status == 401 && token().isNotEmpty()) {
-                        prefs.edit().remove("token").apply()
-                        login(getString(R.string.session_expired))
-                    } else failure(errorMessage(e))
+                    workFailure(e, failure)
                 } }
             }
         }
+    }
+
+    internal fun <T> workInline(action: () -> T, success: (T) -> Unit, failure: (String) -> Unit) {
+        val host = page
+        inlineExecutor.submit {
+            val result = runCatching(action)
+            runOnUiThread {
+                if (isDestroyed || page !== host) return@runOnUiThread
+                result.fold({ value ->
+                    try { success(value) } catch (_: Exception) { failure(getString(R.string.unexpected_response)) }
+                }, { error -> if (error is Exception) workFailure(error, failure) else throw error })
+            }
+        }
+    }
+
+    private fun workFailure(error: Exception, failure: (String) -> Unit) {
+        if (error is ApiError && error.status == 401 && token().isNotEmpty()) {
+            prefs.edit().remove("token").apply()
+            login(getString(R.string.session_expired))
+        } else failure(errorMessage(error))
     }
 
     private fun errorMessage(e: Exception): String = getString(when (e) {
@@ -1561,6 +1579,7 @@ class MainActivity : Activity() {
         cancelWork()
         executor.shutdownNow()
         clubExecutor.shutdownNow()
+        inlineExecutor.shutdownNow()
         super.onDestroy()
     }
 }

@@ -339,7 +339,7 @@
     <string name="assistant_you">You</string>
     <string name="assistant_message">Your message</string>
     <string name="assistant_send">Send</string>
-    <string name="assistant_sending">Waiting for the assistant…</string>
+    <string name="assistant_sending">The assistant is thinking…</string>
     <string name="assistant_required">Enter a message.</string>
     <string name="assistant_unavailable">The assistant model is unavailable. Try again later.</string>
     <string name="assistant_proposal">Proposed changes</string>

@@ -33,6 +33,8 @@
     <string name="week_weight">Тренд на теглото</string>
     <string name="week_weight_change">%1$s → %2$s кг</string>
     <string name="week_summary_note">Обобщено от локалния модел на помощника само по числата по-долу.</string>
+    <string name="week_summary_pending">Обобщението се подготвя…</string>
+    <string name="week_summary_unavailable">Обобщението не е налично в момента.</string>
     <string name="week_no_data">Тази седмица още няма записи. Направете отчет, запишете тренировка или храна и седмицата ще се попълни.</string>
     <string name="week_failed">Седмицата не можа да се зареди. Проверете връзката и опитайте отново.</string>
     <string name="week_card_line">%1$s %2$d%% · %3$s</string>

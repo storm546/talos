@@ -339,7 +339,7 @@
     <string name="assistant_you">Вие</string>
     <string name="assistant_message">Вашето съобщение</string>
     <string name="assistant_send">Изпратете</string>
-    <string name="assistant_sending">Изчакване на помощника…</string>
+    <string name="assistant_sending">Помощникът мисли…</string>
     <string name="assistant_required">Въведете съобщение.</string>
     <string name="assistant_unavailable">Моделът на помощника не е достъпен. Опитайте по-късно.</string>
     <string name="assistant_proposal">Предложени промени</string>
