@@ -334,8 +334,8 @@ internal fun android.widget.Switch.instrumentSwitch() {
 
 /** A row of instrument keys: a round icon well over a short label, for secondary destinations. */
 internal fun MainActivity.toolRow(vararg entries: UiTile, parent: LinearLayout = page) {
-    val row = LinearLayout(this)
-    parent.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(20) })
+    val row = LinearLayout(this).apply { clipChildren = false }
+    parent.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(20); bottomMargin = dp(8) })
     entries.forEachIndexed { index, tile ->
         val key = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -355,7 +355,7 @@ internal fun MainActivity.toolRow(vararg entries: UiTile, parent: LinearLayout =
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }, LinearLayout.LayoutParams(dp(56), dp(56)))
         text(getString(tile.label), 12, getColor(R.color.ink), key).apply {
-            gravity = Gravity.CENTER; maxLines = 2; setPadding(dp(2), dp(7), dp(2), 0)
+            gravity = Gravity.CENTER; setPadding(dp(4), dp(7), dp(4), 0)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         row.addView(key, LinearLayout.LayoutParams(0, -2, 1f))

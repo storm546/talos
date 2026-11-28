@@ -11,7 +11,7 @@ internal class Tool(val key: String, val label: Int, val note: Int, val icon: St
 internal object Tools {
     val cameraTests = listOf(
         Tool("jump", R.string.tool_jump, R.string.tool_jump_note, "legs", local = true) { jumpHome() },
-        Tool("readiness", R.string.rd_title, R.string.rd_check, "legs") { readinessCheck() },
+        Tool("readiness", R.string.rd_title, R.string.rd_check, "checkin") { readinessCheck() },
         Tool("rom", R.string.ft_rom, R.string.tool_rom_note, "hinge", local = true) { romSetup() },
         Tool("balance", R.string.ft_balance, R.string.tool_balance_note, "core", local = true) { balanceSetup() },
         Tool("speed", R.string.ft_speed, R.string.tool_speed_note, "conditioning", local = true) { speedSetup() })

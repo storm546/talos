@@ -437,14 +437,7 @@ class MainActivity : Activity() {
         page.addView(types, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         button(getString(R.string.ready_record), primary = true) { recordJump(whenReady = true) }.apply { minHeight = dp(56); textSize = 17f }
         text(getString(R.string.ready_explainer), 13).setPadding(dp(2), dp(8), dp(2), 0)
-        val secondary = row(page)
-        button(getString(R.string.pick_video), parent = secondary) { filmingGuide { pickJumpVideo() } }
-            .apply { layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply { topMargin = dp(10) } }
-        if (!jumpscan.core.FormExercises[formChoice.exercise].experimental || showExperimental) button(getString(R.string.repeat_live, formLabel(formChoice)), parent = secondary, look = ActionTone.TONAL) { openLiveForm(false) }.apply {
-            compoundDrawablePadding = dp(8)
-            setCompoundDrawablesRelativeWithIntrinsicBounds(lineIcon("form", green), null, null, null)
-            layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply { topMargin = dp(10); marginStart = dp(8) }
-        }
+        button(getString(R.string.pick_video)) { filmingGuide { pickJumpVideo() } }
         if (analysis != null) button(getString(R.string.last_result), look = ActionTone.TEXT) { result() }
         if (signedIn) toolRow(UiTile(R.string.history, "history") { history() }, UiTile(R.string.ui_club, "club") { clubHome() })
         if (signedIn) pendingControls()

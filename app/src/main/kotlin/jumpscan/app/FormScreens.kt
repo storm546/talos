@@ -86,7 +86,6 @@ internal fun MainActivity.formHome(message: String? = null) {
     text(getString(R.string.form_modes_guide), 14)
     actionChips(*listOfNotNull(
         lastForm?.let { result -> UiTile(R.string.last_result, "form") { formResult(result.metrics, result) } },
-        UiTile(R.string.tool_jump, "legs") { jumpHome() },
         if (token().isNotEmpty()) UiTile(R.string.ui_form_history, "history") { techniqueHistory() } else null).toTypedArray())
     howMeasured(getString(R.string.ui_form_validated_note))
     toolList(R.string.section_camera_tests, Tools.cameraTests)
