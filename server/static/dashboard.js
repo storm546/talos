@@ -298,7 +298,7 @@ async function api(path, options={}) {
   return response.status === 204 ? null : response.json();
 }
 function pollPhrasing(path, section, done) {
-  const interval = 4000, deadline = Date.now() + 60000;
+  const interval = 4000, deadline = Date.now() + 120000;
   const poll = async () => {
     if (!section.isConnected) return;
     let result;

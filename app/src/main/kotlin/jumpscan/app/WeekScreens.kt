@@ -170,7 +170,7 @@ private fun MainActivity.weekSummary(data: JSONObject, refresh: (() -> JSONObjec
         return false
     }
     if (showSummary(data) || refresh == null) return
-    val deadline = SystemClock.elapsedRealtime() + 60_000
+    val deadline = SystemClock.elapsedRealtime() + 120_000
     val host = page
     var done = false
     fun poll() {
@@ -190,7 +190,7 @@ private fun MainActivity.weekSummary(data: JSONObject, refresh: (() -> JSONObjec
             done = true
             line.setText(R.string.week_summary_unavailable)
         }
-    }, 60_000)
+    }, 120_000)
 }
 
 /** The "not feeling 100%" sheet: a reason and rest or lighter, saved for today; the coach sees only a neutral mark. */
