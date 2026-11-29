@@ -704,7 +704,14 @@ def test_dashboard_is_public_static_and_uses_safe_dom(api):
     for expected in ("/api/auth/login", "/api/athletes", "/api/jumps?athlete_id=", "knee_ankle_ratio", "knee_flexion_peak_l", "knee_flexion_peak_r", "textContent"):
         assert expected in html
     assert "innerHTML" not in html
-    assert "localStorage" not in html
+    preference_calls = (
+        "localStorage.getItem('jumpscan-appearance')", "localStorage.setItem('jumpscan-appearance', root.dataset.theme)",
+        "localStorage.getItem('jumpscan-accent')", "localStorage.setItem('jumpscan-accent', event.target.value)",
+    )
+    for call in preference_calls:
+        assert call in html
+        html = html.replace(call, "", 1)
+    assert "localStorage" not in html and "sessionStorage" not in html
 
 
 def test_internal_errors_do_not_expose_tracebacks(api, auth, monkeypatch):
