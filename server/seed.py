@@ -409,7 +409,7 @@ MEAL_PLAN = (  # meal, food (Bulgarian name from the food list), grams
 
 # Last week of the diary (SPEC 7.1): the snack is a scanned club food and dinner a club recipe, both by serving.
 SCANNED_FOOD = {"name_bg": "Протеинов бар (демо)", "brand": "Демо", "barcode": "2000000000015", "kcal": 390,
-                "protein_g": 30, "carbs_g": 40, "fat_g": 12, "fibre_g": 5, "serving": ("1 бр. (50 g)", 50)}
+                "protein_g": 30, "carbs_g": 40, "fat_g": 12, "fibre_g": 5, "serving": ("1 бр. (50 г)", 50)}
 RECIPE = ("Пъстърва на фурна с домати", 2, (("Пъстърва", 300), ("Зехтин", 6), ("Домати", 120)))
 WEEK_SWAPS = {"Орехи": "scanned", "Пъстърва": "recipe"}
 

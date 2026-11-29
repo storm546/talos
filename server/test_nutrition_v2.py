@@ -145,7 +145,7 @@ def test_barcode_local_first_without_network(api, auth, monkeypatch):
     mock_http(monkeypatch, no_network)
     found = client.get(f"/api/foods/barcode/{BAR}", headers=auth("athlete1"))
     assert found.status_code == 200 and found.json()["name_bg"] == "Протеинов бар (демо)"
-    assert found.json()["servings"][1] == {"label": "1 бр. (50 g)", "grams": 50}
+    assert found.json()["servings"][1] == {"label": "1 бр. (50 г)", "grams": 50}
     assert client.get(f"/api/foods/barcode/{BAR}", headers=auth("coach")).status_code == 200
     for bad in ("1234567", "123456789012345", "12345abc"):
         assert client.get(f"/api/foods/barcode/{bad}", headers=auth("athlete1")).status_code == 422
@@ -274,10 +274,10 @@ def test_food_log_patch_scope_servings_and_quick_values(api, auth):
     log = client.post("/api/food-logs", json={"day": day(), "meal": "snack", "food_id": bar["id"], "grams": 30},
                       headers=athlete).json()
     url = f"/api/food-logs/{log['id']}"
-    served = client.patch(url, json={"serving_label": "1 бр. (50 g)", "quantity": 2}, headers=athlete)
+    served = client.patch(url, json={"serving_label": "1 бр. (50 г)", "quantity": 2}, headers=athlete)
     assert served.status_code == 200 and served.json()["grams"] == 100 and served.json()["kcal"] == 390
     again = client.patch(url, json={"quantity": 1}, headers=athlete).json()
-    assert again["grams"] == 50 and again["serving_label"] == "1 бр. (50 g)"
+    assert again["grams"] == 50 and again["serving_label"] == "1 бр. (50 г)"
     moved = client.patch(url, json={"grams": 75, "meal": "breakfast", "day": day(-1)}, headers=athlete).json()
     assert (moved["grams"], moved["serving_label"], moved["quantity"], moved["meal"], moved["day"]) == (75, None, None, "breakfast", day(-1))
     assert client.patch(url, json={"grams": 10}, headers=auth("athlete2")).status_code == 404
@@ -426,7 +426,7 @@ def test_recent_foods_for_one_tap_logging(api, auth):
     recent = client.get("/api/foods/recent", headers=athlete).json()
     assert 0 < len(recent) <= 20 and len({f["id"] for f in recent}) == len(recent)
     bar = next(f for f in recent if f["barcode"] == BAR)
-    assert bar["last_serving_label"] == "1 бр. (50 g)" and bar["last_grams"] == 50 and bar["uses"] >= 6
+    assert bar["last_serving_label"] == "1 бр. (50 г)" and bar["last_grams"] == 50 and bar["uses"] >= 6
     snack = client.get("/api/foods/recent", params={"meal": "snack"}, headers=athlete).json()
     assert {f["name_bg"] for f in snack} == {"Протеинов бар (демо)", "Ябълки", "Орехи"}
     assert client.get("/api/foods/recent", params={"athlete_id": a1}, headers=auth("coach")).json() == recent
