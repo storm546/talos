@@ -135,8 +135,10 @@ def ask(kind, prompt, user_content, *, local_only=False):
             if local_only and aa.model_is_external(url):
                 continue
             try:
-                response = client.post(url, headers=headers, json={
-                    "model": model, "messages": messages, "temperature": 0.2, "max_tokens": 4000})
+                payload = {"model": model, "messages": messages, "temperature": 0.2, "max_tokens": 4000}
+                if "api.nvidia.com" in url:  # NIM reasoning models otherwise spend the whole budget thinking and return no JSON
+                    payload["chat_template_kwargs"] = {"enable_thinking": False}
+                response = client.post(url, headers=headers, json=payload)
                 if response.status_code == 429 or response.status_code >= 500:
                     continue
                 response.raise_for_status()

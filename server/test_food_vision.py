@@ -251,3 +251,14 @@ def test_minors_meal_text_and_week_report_stay_off_an_external_model(api, auth, 
     assert parsed.status_code == 403 and "under 18" in parsed.json()["detail"]
     week = client.get("/api/me/week", headers=auth("athlete1"))
     assert week.status_code == 200 and week.json()["text"] is None
+
+
+def test_nvidia_reasoning_models_answer_without_thinking(api, auth, model, monkeypatch):
+    # The NIM vision model otherwise spends the whole token budget reasoning and returns no JSON at all.
+    client, _ = api
+    model.replies = ['{"foods":[]}', '{"foods":[]}']
+    photo(client, auth("athlete1"))
+    assert "chat_template_kwargs" not in model.seen[-1]
+    monkeypatch.setenv("JUMPSCAN_LLM_URL", "https://integrate.api.nvidia.com/v1")
+    photo(client, auth("athlete1"))
+    assert model.seen[-1]["chat_template_kwargs"] == {"enable_thinking": False}
