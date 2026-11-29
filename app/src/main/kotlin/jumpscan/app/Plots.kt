@@ -131,7 +131,7 @@ internal class RulerWall(context: Context, private val jumps: List<Pair<Instant,
 
 internal fun MainActivity.heightTrace(jumps: List<Pair<Instant, Double>>, label: String, baseline: Double?) {
     if (jumps.size < 2) return
-    text(getString(R.string.height_trace) + " · " + label + " (${getString(R.string.ui_cm)})", 14).setPadding(0, dp(18), 0, 0)
+    text(getString(R.string.height_trace) + " · " + label, 14).setPadding(0, dp(18), 0, 0)
     baseline?.let { text(getString(R.string.flight_reference, String.format(resources.configuration.locales[0], "%.1f", it), getString(R.string.ui_cm)), 12) }
     page.addView(RulerWall(this, jumps.sortedBy { it.first }.takeLast(10), baseline), LinearLayout.LayoutParams(-1, dp(250)))
 }

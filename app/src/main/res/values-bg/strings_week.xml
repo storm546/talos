@@ -5,8 +5,8 @@
     <string name="week_next">Следваща седмица</string>
     <string name="week_range">%1$s – %2$s</string>
     <string name="week_consistency">Постоянство</string>
-    <string name="week_checkin">Отчет</string>
-    <string name="week_training_days">Тренировъчни дни</string>
+    <string name="week_checkin">Навик: отчет</string>
+    <string name="week_training_days">Навик: тренировки</string>
     <string name="week_of_days">%1$d от последните %2$d дни</string>
     <string name="week_learning">Започва с първия Ви отчет или тренировка.</string>
     <string name="week_training">Тренировки</string>

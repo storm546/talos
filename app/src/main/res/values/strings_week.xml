@@ -6,8 +6,8 @@
     <string name="week_next">Next week</string>
     <string name="week_range">%1$s – %2$s</string>
     <string name="week_consistency">Consistency</string>
-    <string name="week_checkin">Check-in</string>
-    <string name="week_training_days">Training days</string>
+    <string name="week_checkin">Habit: check-in</string>
+    <string name="week_training_days">Habit: training</string>
     <string name="week_of_days">%1$d of the last %2$d days</string>
     <string name="week_learning">Starts with your first check-in or workout.</string>
     <string name="week_training">Training</string>
