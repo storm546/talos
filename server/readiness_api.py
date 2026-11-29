@@ -305,7 +305,7 @@ def phrase(system, facts, *, local_only=False):
             chain = [model for model in chain if not assistant_api.model_is_external(model[0])]
         timeout = float(os.environ.get("JUMPSCAN_LLM_TIMEOUT", 60))
         with httpx.Client(timeout=httpx.Timeout(timeout, connect=2.0), trust_env=False) as client:
-            reply, active = assistant_api.call_chain(client, chain, 0, messages, None, allow_tools=False)
+            reply, active = assistant_api.call_chain(client, chain, 0, messages, None, allow_tools=False, think=False)
             text = reply.get("content") if isinstance(reply, dict) else None
     except (HTTPException, ValueError):
         return None

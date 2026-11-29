@@ -37,7 +37,7 @@ def fake_model(monkeypatch):
         observed = []
         steps = iter(responses)
 
-        def complete(client, url, model, headers, messages, tools, *, allow_tools):
+        def complete(client, url, model, headers, messages, tools, *, allow_tools, think=True):
             observed.append((json.loads(json.dumps(messages)), tools, allow_tools))
             result = next(steps)
             if callable(result):

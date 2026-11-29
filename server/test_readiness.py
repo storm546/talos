@@ -518,3 +518,14 @@ def test_external_model_never_receives_a_minors_digest_facts(api, auth, monkeypa
     payload = json.dumps(sent)
     assert sent and f'"athlete_id": {minor}' not in payload and f'"athlete_id": {minor},' not in payload
     assert result["phrased_by"] == "external_model"
+
+
+def test_phrasing_turns_off_nim_thinking(monkeypatch):
+    # With the real week facts the NIM reasoning model thought past the 60 s timeout and the summary never came.
+    bodies = []
+    mock_phrase_transport(monkeypatch, lambda request: bodies.append(json.loads(request.content)) or model_reply("Done."))
+    monkeypatch.setenv("JUMPSCAN_LLM_URL", "https://integrate.api.nvidia.com/v1")
+    monkeypatch.setenv("JUMPSCAN_LLM_MODEL", "nim")
+    monkeypatch.delenv("JUMPSCAN_LLM_KEY_FILE", raising=False)
+    assert readiness_api.phrase("Summarise.", {"load": 1})[0] == "Done."
+    assert bodies[-1]["chat_template_kwargs"] == {"enable_thinking": False}

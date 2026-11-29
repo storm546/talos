@@ -242,8 +242,10 @@ def fallback_models():
     return chain
 
 
-def call_model(client, url, model, headers, messages, tools, *, allow_tools):
+def call_model(client, url, model, headers, messages, tools, *, allow_tools, think=True):
     payload = {"model": model, "messages": messages, "temperature": TEMPERATURE, "max_tokens": 4096}
+    if not think and "api.nvidia.com" in url:  # NIM reasoning models can think past the timeout on short phrasing jobs
+        payload["chat_template_kwargs"] = {"enable_thinking": False}
     if tools is not None:
         payload.update(tools=tools, tool_choice="auto" if allow_tools else "none")
     try:
@@ -263,11 +265,11 @@ def call_model(client, url, model, headers, messages, tools, *, allow_tools):
         raise model_unavailable() from None
 
 
-def call_chain(client, chain, start, messages, tools, *, allow_tools):
+def call_chain(client, chain, start, messages, tools, *, allow_tools, think=True):
     """Try the models from `start` on; returns (message, index of the model that answered)."""
     for index in range(start, len(chain)):
         try:
-            return call_model(client, *chain[index], messages, tools, allow_tools=allow_tools), index
+            return call_model(client, *chain[index], messages, tools, allow_tools=allow_tools, think=think), index
         except ModelBusy:
             if index == len(chain) - 1:
                 raise
