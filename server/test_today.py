@@ -83,7 +83,7 @@ def test_plan_lists_todays_items_bounded_and_marks_a_logged_workout(api, auth):
     assert today(client, headers)["plan"]["logged"]
 
 
-def test_a_failing_section_is_null_and_the_rest_still_return(api, auth, monkeypatch):
+def test_a_failing_section_is_null_and_the_rest_still_return(api, auth, monkeypatch, caplog):
     client, _ = api
     _, headers = make_athlete(client, auth)
 
@@ -93,6 +93,7 @@ def test_a_failing_section_is_null_and_the_rest_still_return(api, auth, monkeypa
     monkeypatch.setitem(today_api.SECTIONS, "nutrition", broken)
     result = today(client, headers)
     assert result["nutrition"] is None and result["checkin"] is not None and result["readiness"] is not None
+    assert "Today section failed: nutrition" in caplog.text and "RuntimeError: boom" in caplog.text
 
 
 def test_an_athlete_sees_only_their_own_data(api, auth):

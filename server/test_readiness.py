@@ -3,16 +3,20 @@
 The pure-function tests use numbers worked out by hand; the derivation is in the comments.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 import json
 import sqlite3
+from threading import Event
+from time import monotonic, sleep
 from types import SimpleNamespace
 
+import httpx
 from fastapi.testclient import TestClient
 import pytest
 
 from server import main, readiness as r, readiness_api
-from server.seed import seed
+import server.seed as seed_module
+from server.seed import SOFIA, seed
 from server.test_server import METRICS, api, auth, template, temporary_directory, user_id
 from server.test_training_nutrition_api import audit_actions, day, make_athlete
 
@@ -378,38 +382,88 @@ def test_digest_lists_facts_and_falls_back_without_a_model(api, auth, monkeypatc
     with main.database(path) as db:
         db.execute("DELETE FROM checkins WHERE athlete_id = ? AND day = ?", (athlete7, day()))
     digest = client.get("/api/team/digest?phrased=true&language=en", headers=auth("coach")).json()
-    assert digest["text"] is None and digest["phrased_by"] is None
+    assert digest["text"] is None and digest["phrased_by"] is None and digest["phrasing"] is False
     assert {"kind": "missing_checkin", "athlete_id": athlete7, "name": "Мартин Колев", "nudged": False} in digest["facts"]
     assert client.get("/api/team/digest", headers=auth("athlete1")).status_code == 403
+
+
+DIGEST_URL = "/api/team/digest?phrased=true&language=en"
+
+
+def mock_phrase_transport(monkeypatch, handler):
+    monkeypatch.setattr(readiness_api, "httpx", SimpleNamespace(
+        Client=lambda **options: httpx.Client(transport=httpx.MockTransport(handler), **options), Timeout=httpx.Timeout))
+
+
+def model_reply(text):
+    return httpx.Response(200, json={"choices": [{"message": {"content": text}}]})
+
+
+def finished_digest(client, headers):
+    deadline = monotonic() + 5
+    while monotonic() < deadline:
+        response = client.get(DIGEST_URL, headers=headers)
+        assert response.status_code == 200, response.text
+        if not response.json()["phrasing"]:
+            return response.json()
+        sleep(0.02)
+    pytest.fail("Digest phrasing did not finish")
 
 
 def test_digest_phrasing_uses_the_local_model_and_is_cached(api, auth, monkeypatch):
     client, path = api
     calls = []
+    started, release = Event(), Event()
 
-    class Reply:
-        content = b"{}"
-        def raise_for_status(self): pass
-        def json(self): return {"choices": [{"message": {"content": " Two athletes have not checked in. "}}]}
-
-    class Client:
-        def __init__(self, **options): pass
-        def __enter__(self): return self
-        def __exit__(self, *error): return False
-        def post(self, url, headers=None, json=None):
-            calls.append(json)
-            return Reply()
+    def reply(request):
+        calls.append(json.loads(request.content))
+        started.set()
+        assert release.wait(5)
+        return model_reply(" Two athletes have not checked in. ")
 
     monkeypatch.setenv("JUMPSCAN_LLM_URL", "http://127.0.0.1:9")
     monkeypatch.setenv("JUMPSCAN_LLM_MODEL", "local")
-    monkeypatch.setattr(readiness_api, "httpx", SimpleNamespace(
-        Client=Client, Timeout=readiness_api.httpx.Timeout, HTTPError=readiness_api.httpx.HTTPError))
+    mock_phrase_transport(monkeypatch, reply)
     with main.database(path) as db:
         db.execute("DELETE FROM checkins WHERE athlete_id = ? AND day = ?", (user_id(path, "athlete7"), day()))
-    first = client.get("/api/team/digest?phrased=true&language=en", headers=auth("coach")).json()
-    second = client.get("/api/team/digest?phrased=true&language=en", headers=auth("coach")).json()
-    assert first["text"] == "Two athletes have not checked in." == second["text"] and first["phrased_by"] == "local_model"
+    headers = auth("coach")
+    try:
+        first = client.get(DIGEST_URL, headers=headers).json()
+        assert first["text"] is None and first["phrasing"] is True and first["facts"]
+        assert started.wait(2)
+        assert client.get(DIGEST_URL, headers=headers).json()["phrasing"] is True
+    finally:
+        release.set()
+    second = finished_digest(client, headers)
+    assert second["text"] == "Two athletes have not checked in." and second["phrased_by"] == "local_model"
+    assert client.get(DIGEST_URL, headers=headers).json() == second
     assert len(calls) == 1 and "never mention injury" in calls[0]["messages"][0]["content"]
+    coach = user_id(path, "coach")
+    with main.database(path) as db:
+        assert db.execute("SELECT COUNT(*) FROM assistant_requests WHERE user_id = ?", (coach,)).fetchone()[0] == 1
+        for _ in range(19):
+            readiness_api.assistant_api.count_request(db, coach)
+    assert client.get(DIGEST_URL, headers=headers).status_code == 200
+    assert client.get(DIGEST_URL.replace("en", "bg"), headers=headers).status_code == 429
+
+
+def test_phrasing_tries_fallbacks_but_keeps_protected_facts_local(monkeypatch):
+    calls = []
+
+    def reply(request):
+        calls.append(json.loads(request.content))
+        return httpx.Response(503) if request.url.host == "127.0.0.1" else model_reply("<think>Hidden</think> Summary.")
+
+    monkeypatch.setenv("JUMPSCAN_LLM_URL", "http://127.0.0.1:9")
+    monkeypatch.setenv("JUMPSCAN_LLM_MODEL", "local")
+    monkeypatch.setenv("JUMPSCAN_LLM_FALLBACK", "https://example.com/v1|fallback")
+    mock_phrase_transport(monkeypatch, reply)
+    assert readiness_api.phrase("Summarise.", {"sessions": 2}) == ("Summary.", "external_model")
+    assert [payload["model"] for payload in calls] == ["local", "fallback"]
+    assert "tools" not in calls[1]
+    calls.clear()
+    assert readiness_api.phrase("Summarise.", {"sessions": 2}, local_only=True) is None
+    assert [payload["model"] for payload in calls] == ["local"]
 
 
 def test_seeded_board_shows_every_state():
@@ -425,33 +479,41 @@ def test_seeded_board_shows_every_state():
             assert any(row["load_ready"] for row in rows) and any(row["jump"]["value"] is not None for row in rows)
 
 
+def test_seeded_readiness_jumps_keep_a_morning_time_even_if_seeded_before_dawn(monkeypatch, tmp_path):
+    class BeforeDawn(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            instant = cls(2026, 11, 29, 0, 5, tzinfo=timezone.utc)
+            return instant.astimezone(tz) if tz else instant.replace(tzinfo=None)
+
+    monkeypatch.setattr(seed_module, "datetime", BeforeDawn)
+    path = tmp_path / "seeded.db"
+    seed(path, readiness=True)
+    with main.database(path) as db:
+        dates = [datetime.fromisoformat(row[0]).astimezone(SOFIA) for row in db.execute(
+            "SELECT created_at FROM jumps WHERE json_extract(metrics, '$.test') = 'readiness'")]
+    assert dates and all(time(7) <= when.time() <= time(9, 30) for when in dates)
+    assert {when.time() for when in dates if when.date() == BeforeDawn.now(SOFIA).date()} == {
+        time(7, 10), time(7, 12), time(7, 14)}
+
+
 def test_external_model_never_receives_a_minors_digest_facts(api, auth, monkeypatch):
     client, path = api
     sent = []
 
-    class Reply:
-        content = b"{}"
-        def raise_for_status(self): pass
-        def json(self): return {"choices": [{"message": {"content": "Summary."}}]}
-
-    class Client:
-        def __init__(self, **options): pass
-        def __enter__(self): return self
-        def __exit__(self, *error): return False
-        def post(self, url, headers=None, json=None):
-            sent.append(json)
-            return Reply()
+    def reply(request):
+        sent.append(json.loads(request.content))
+        return model_reply("Summary.")
 
     monkeypatch.setenv("JUMPSCAN_LLM_URL", "https://integrate.api.nvidia.com/v1")
     monkeypatch.setenv("JUMPSCAN_LLM_MODEL", "cloud")
-    monkeypatch.setattr(readiness_api, "httpx", SimpleNamespace(
-        Client=Client, Timeout=readiness_api.httpx.Timeout, HTTPError=readiness_api.httpx.HTTPError))
+    mock_phrase_transport(monkeypatch, reply)
     minor = user_id(path, "athlete7")
     with main.database(path) as db:
         db.execute("UPDATE users SET under_18 = 1 WHERE id = ?", (minor,))
         db.execute("DELETE FROM checkins WHERE athlete_id = ? AND day = ?", (minor, day()))
         db.commit()
-    result = client.get("/api/team/digest?phrased=true&language=en", headers=auth("coach")).json()
+    result = finished_digest(client, auth("coach"))
     assert any(fact["athlete_id"] == minor for fact in result["facts"])  # the coach still sees every fact
     payload = json.dumps(sent)
     assert sent and f'"athlete_id": {minor}' not in payload and f'"athlete_id": {minor},' not in payload

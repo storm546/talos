@@ -3,14 +3,14 @@
 import json
 import re
 import time
-from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
-from server import insights, main, readiness_api
+from server import insights, main
 from server.seed import seed
+from server.test_readiness import mock_phrase_transport, model_reply
 from server.test_server import api, auth, template, temporary_directory, user_id  # noqa: F401 (fixtures)
-from server.test_training_nutrition_api import day, make_athlete
+from server.test_training_nutrition_api import day, make_athlete, put_target
 
 CARDS = {"readiness", "sleep", "nutrition", "weight", "training", "week", "records", "body", "form"}
 
@@ -49,6 +49,16 @@ def test_fresh_athlete_findings_say_what_is_missing(api, auth):
     assert any(f["card"] == "readiness" and f["title"] == "Learning your usual values" for f in found)
 
 
+def test_today_shows_energy_finding_without_a_protein_target(api, auth):
+    client, _ = api
+    athlete, headers = make_athlete(client, auth)
+    assert put_target(client, auth("coach"), athlete, 2400).status_code == 200
+    assert client.post("/api/food-logs", headers=headers, json={"day": day(), "meal": "lunch", "label": "Обяд",
+                                                               "kcal": 1750}).status_code == 201
+    findings = client.get("/api/me/today", headers=headers).json()["findings"]
+    assert {"card": "nutrition", "tone": "info", "title": "Дневна енергийна цел", "text": "Остават 650 ккал."} in findings
+
+
 def test_rules_for_sleep_weight_and_load():
     t = insights.Text("en")
     good = {"status": "good", "factors": [{"key": "resting_hr", "value": 48.0, "state": "better", "baseline": {"mean": 50.0}}]}
@@ -70,25 +80,15 @@ def test_briefing_phrases_only_findings_and_skips_minors_with_an_external_model(
     client, path = api
     sent = []
 
-    class Reply:
-        content = b"{}"
-        def raise_for_status(self): pass
-        def json(self): return {"choices": [{"message": {"content": "A steady day."}}]}
-
-    class Client:
-        def __init__(self, **options): pass
-        def __enter__(self): return self
-        def __exit__(self, *error): return False
-        def post(self, url, headers=None, json=None):
-            sent.append(json)
-            return Reply()
+    def reply(request):
+        sent.append(json.loads(request.content))
+        return model_reply("A steady day.")
 
     uid, headers = make_athlete(client, auth)
     assert client.get("/api/me/briefing", headers=headers).json()["text"] is None  # no model configured
     monkeypatch.setenv("JUMPSCAN_LLM_URL", "http://127.0.0.1:9")
     monkeypatch.setenv("JUMPSCAN_LLM_MODEL", "local")
-    monkeypatch.setattr(readiness_api, "httpx", SimpleNamespace(
-        Client=Client, Timeout=readiness_api.httpx.Timeout, HTTPError=readiness_api.httpx.HTTPError))
+    mock_phrase_transport(monkeypatch, reply)
     first = client.get("/api/me/briefing", params={"language": "en"}, headers=headers).json()
     second = client.get("/api/me/briefing", params={"language": "en"}, headers=headers).json()
     assert first["text"] == "A steady day." == second["text"] and first["phrased_by"] == "local_model" and len(sent) == 1

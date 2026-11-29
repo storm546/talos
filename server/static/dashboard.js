@@ -202,6 +202,7 @@ Object.assign(dictionary.bg, {
   todayPlan:'Днешен план', todayRest:'Няма планирани упражнения за днес.', latestJump:'Последен скок',
   dashboardIntro:'Проследявайте скоковете, техниката и тренировките на едно място.', theme:'Сменете темата',
   themeDark:'Тъмна тема', themeLight:'Светла тема', holdTime:'Време на задържане (сек)', inBand:'Време в диапазона (сек)',
+  accent:'Акцентен цвят', ember:'Жар', ocean:'Океан', forest:'Гора', lavender:'Лавандула', ruby:'Рубин',
   sourceLive:'На живо', sourceVideo:'Запис', sideLeft:'Ляво', sideRight:'Дясно',
   noTargetShort:'Няма зададена цел', openAppCheckin:'Отбележете как се чувствате в приложението Talos.',
   mealBreakdown:'Подробности за храненията', kcalUnit:'ккал', gramUnit:'г', descentMs:'Спускане (мс)', ascentMs:'Изправяне (мс)',
@@ -209,7 +210,7 @@ Object.assign(dictionary.bg, {
   tdReadiness_take_care:'Два или повече показателя са по-неблагоприятни от обичайното. Обсъдете тренировката с треньора.',
   tdReadiness_still_learning:'Нужни са поне 7 дни собствени стойности преди сравнение.',
   tdReadiness_no_data:'Отбележете как се чувствате или направете сутрешен скок.', tdNoData:'Още няма данни.',
-  tdLogged:'Записана днес', tdFoodLogs:'записи: ', tdLoad:'Натоварване днес', tdLoadUnit:'AU', tdSessions:'тренировки: ',
+  tdLogged:'Записана днес', tdFoodLogs:'записи: ', tdLoad:'Натоварване днес', tdLoadUnit:'RPE × мин', tdSessions:'тренировки: ',
   tdSleep:'Сън', tdBody:'Тяло', tdForm:'Техника', tdWeek:'Постоянство',
   tdWeight:'Тегло', tdTrend:'тенденция ', tdWeightEmpty:'Още няма претегляне.', tdRecords:'Нови рекорди (7 дни)',
   tdRecordsEmpty:'Тази седмица няма нови рекорди.', tdNextSession:'Следваща тренировка', tdNoSession:'Няма планирана тренировка в клуба.',
@@ -227,6 +228,7 @@ Object.assign(dictionary.en, {
   todayPlan:'Today’s plan', todayRest:'Nothing scheduled for today.', latestJump:'Latest jump',
   dashboardIntro:'Track jumps, technique and training in one place.', theme:'Switch theme',
   themeDark:'Dark theme', themeLight:'Light theme', holdTime:'Hold time (s)', inBand:'Time in range (s)',
+  accent:'Accent colour', ember:'Ember', ocean:'Ocean', forest:'Forest', lavender:'Lavender', ruby:'Ruby',
   sourceLive:'Live', sourceVideo:'Video', sideLeft:'Left', sideRight:'Right',
   noTargetShort:'No target set', openAppCheckin:'Use the Talos app to check in.',
   mealBreakdown:'Meal breakdown', kcalUnit:'kcal', gramUnit:'g', descentMs:'Descent (ms)', ascentMs:'Ascent (ms)',
@@ -234,7 +236,7 @@ Object.assign(dictionary.en, {
   tdReadiness_take_care:'Two or more measures are less favourable than usual. Talk with your coach about today’s session.',
   tdReadiness_still_learning:'Needs at least 7 days of your own values before comparing.',
   tdReadiness_no_data:'Check in or do a morning jump to see today’s readiness.', tdNoData:'Nothing loaded yet.',
-  tdLogged:'Logged today', tdFoodLogs:'entries: ', tdLoad:'Load today', tdLoadUnit:'AU', tdSessions:'sessions: ',
+  tdLogged:'Logged today', tdFoodLogs:'entries: ', tdLoad:'Load today', tdLoadUnit:'RPE × min', tdSessions:'sessions: ',
   tdSleep:'Sleep', tdBody:'Body', tdForm:'Technique', tdWeek:'Consistency',
   tdWeight:'Weight', tdTrend:'trend ', tdWeightEmpty:'No weigh-in yet.', tdRecords:'New records (7 days)',
   tdRecordsEmpty:'No new records this week.', tdNextSession:'Next session', tdNoSession:'No club session planned.',
@@ -294,6 +296,19 @@ async function api(path, options={}) {
   }
   if (options.download) return response.blob();
   return response.status === 204 ? null : response.json();
+}
+function pollPhrasing(path, section, done) {
+  const interval = 4000, deadline = Date.now() + 60000;
+  const poll = async () => {
+    if (!section.isConnected) return;
+    let result;
+    try { result = await api(path, {signal:AbortSignal.timeout(Math.max(1, deadline - Date.now()))}); }
+    catch { result = null; }
+    if (!section.isConnected) return;
+    if (result?.phrasing && !result.text && Date.now() + interval <= deadline) setTimeout(poll, interval);
+    else done(result);
+  };
+  setTimeout(poll, interval);
 }
 async function allPages(path) {
   const result = [];
@@ -432,8 +447,9 @@ async function load(view=state.view) {
     const [summary, jumps, todayData] = await Promise.all([
       api('/api/athletes/' + id + '/summary'), api('/api/jumps?athlete_id=' + id + '&limit=1'),
       api('/api/me/today?day=' + day + '&language=' + state.language)]);
-    const weekData = await api('/api/me/week?language=' + state.language + (state.week ? '&week=' + state.week : '')).catch(() => null);
-    data = {summary, jumps, todayData, weekData};
+    const weekPath = '/api/me/week?language=' + state.language + (state.week ? '&week=' + state.week : '');
+    const weekData = await api(weekPath).catch(() => null);
+    data = {summary, jumps, todayData, weekData, weekPath};
   }
   if (view === 'history') {
     const id = state.user.role === 'athlete' ? state.user.id : state.selected.id;
@@ -1827,7 +1843,7 @@ function proposalView(p) {
 async function askAssistant(msg, control) {
   const a = state.assistant; a.error = null; a.note = null; control.disabled = true;
   try {
-    const body = {message: msg}; if (a.conversationId) body.conversation_id = a.conversationId;
+    const body = {message: msg, language: state.language}; if (a.conversationId) body.conversation_id = a.conversationId;
     const res = await api('/api/assistant', {method:'POST', body:JSON.stringify(body)});
     a.conversationId = res.conversation_id; a.reply = res.reply; a.proposal = res.proposal || null;
   } catch (err) {
@@ -1872,6 +1888,8 @@ function renderAssistant() {
 function render(focusSelector=null) {
   document.documentElement.lang=state.language;document.title='Talos · '+t('title');$('language-label').textContent=t('language');$('language').value=state.language;
   updateThemeLabel();
+  $('accent').setAttribute('aria-label', t('accent'));
+  for (const option of $('accent').options) option.textContent = t(option.value);
   const content=$('content');content.replaceChildren();$('session').replaceChildren();const jumpView=['today','team','history','sessions','sessionsMine','records','leaderboard'].includes(state.view);$('guide').hidden=!jumpView;$('guide').replaceChildren(...(jumpView?[node('h2',t('guideTitle')),node('p',t('guide'))]:[]));
   $('workspace').hidden = !state.user;
   document.body.classList.toggle('authenticated', Boolean(state.user));
@@ -1886,7 +1904,7 @@ function render(focusSelector=null) {
   const nav=node('nav', null, 'main-nav');nav.setAttribute('aria-label',t('overview'));
   const own = state.user.role === 'athlete';
   const views=own?[['today','overview','index'],['sessionsMine','mySessions','club'],['checkins','myCheckins','checkin'],['leaderboard','recBoard','history']]:[
-    ['team','team','index'],['board','rdBoard','checkin'],['plans','plans','training'],['groups','groups','home'],['sessions','sessions','club'],['wellbeing','wellbeingView','checkin'],['leaderboard','recBoard','history'],
+    ['team','team','index'],['board','rdBoard','checkin'],['plans','plans','training'],['groups','groups','home'],['sessions','sessions','club'],['wellbeing','wellbeingView','profile'],['leaderboard','recBoard','history'],
     ['users','users','profile'],...(state.user.role==='admin'?[['clubs','clubs','club'],['audit','audit','more']]:[])];
   const athleteTab = ['history','training','nutrition','form','records','fieldtests'].includes(state.view);
   for (const [view,key,icon] of views) {
@@ -1907,9 +1925,14 @@ function render(focusSelector=null) {
   if(focusSelector)content.querySelector(focusSelector)?.focus();
 }
 try {
-  const saved = sessionStorage.getItem('jumpscan-appearance');
-  document.documentElement.dataset.theme = saved === 'light' ? 'light' : 'dark';
-} catch { document.documentElement.dataset.theme = 'dark'; }
+  const saved = localStorage.getItem('jumpscan-appearance');
+  if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;
+  const accent = localStorage.getItem('jumpscan-accent');
+  if ([...$('accent').options].some(option => option.value === accent)) {
+    document.documentElement.dataset.accent = accent;
+    $('accent').value = accent;
+  }
+} catch {}
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
 function updateThemeLabel() {
   const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : systemTheme.matches;
@@ -1919,9 +1942,18 @@ function updateThemeLabel() {
 $('theme').addEventListener('click', () => {
   const root = document.documentElement;
   root.dataset.theme = (root.dataset.theme || (systemTheme.matches ? 'dark' : 'light')) === 'dark' ? 'light' : 'dark';
-  try { sessionStorage.setItem('jumpscan-appearance', root.dataset.theme); } catch {}
+  try { localStorage.setItem('jumpscan-appearance', root.dataset.theme); } catch {}
   updateThemeLabel();
 });
+$('accent').addEventListener('change', event => {
+  document.documentElement.dataset.accent = event.target.value;
+  try { localStorage.setItem('jumpscan-accent', event.target.value); } catch {}
+});
 systemTheme.addEventListener('change', updateThemeLabel);
-$('language').addEventListener('change',event=>{state.language=event.target.value;message('');if(state.view==='today'&&state.user?.role==='athlete')load('today');else render();});
+$('language').addEventListener('change', event => {
+  state.language = event.target.value;
+  message('');
+  if (state.user && ['today', 'board'].includes(state.view)) run(() => load(state.view));
+  else render();
+});
 render();

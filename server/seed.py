@@ -234,7 +234,7 @@ def seed(path=None, *, reset=False, readiness=True):
         if new_athletes:
             seed_training_nutrition(db, user_ids, athlete_ids, groups, club_ids, today, new_athletes)
             if readiness:
-                seed_readiness(db, athlete_ids, today, now, new_athletes)
+                seed_readiness(db, athlete_ids, today, new_athletes)
         copy_checkin_load(db)
         db.commit()
 
@@ -252,7 +252,7 @@ READINESS_PROFILES = {
 }
 
 
-def seed_readiness(db, athlete_ids, today, now, new_athletes):
+def seed_readiness(db, athlete_ids, today, new_athletes):
     """28 days of synthetic morning data so the board shows every state: good, normal, take care, a load
     spike, one new athlete who is still learning and one who has not checked in today."""
     rng = random.Random(20261122)
@@ -321,10 +321,9 @@ def seed_readiness(db, athlete_ids, today, now, new_athletes):
                                    knee_flexion_peak_l=68 + rng.gauss(0, 2), knee_flexion_peak_r=None,
                                    fppa_peak_l=None, fppa_peak_r=None, knee_ankle_ratio=None,
                                    flexion_asymmetry_pct=None, quality=.93, warnings=warnings)
-                    at = datetime(day.year, day.month, day.day, 5, 10 + trial * 2, tzinfo=timezone.utc)
+                    at = datetime(day.year, day.month, day.day, 7, 10 + trial * 2, tzinfo=SOFIA)
                     db.execute("INSERT INTO jumps(athlete_id, created_at, metrics) VALUES (?, ?, ?)",
-                               (athlete_id, min(at, now - timedelta(minutes=5 - trial)).isoformat(),
-                                metrics.model_dump_json()))
+                               (athlete_id, at.astimezone(timezone.utc).isoformat(), metrics.model_dump_json()))
 
 
 def seed_form(db, athlete_id, now, rng):

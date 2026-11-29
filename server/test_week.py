@@ -2,7 +2,8 @@
 
 from datetime import date, timedelta
 import math
-from types import SimpleNamespace
+from threading import Event
+from time import monotonic, sleep
 
 import pytest
 
@@ -128,32 +129,45 @@ def test_week_text_comes_from_the_model_once_per_set_of_facts(api, auth, monkeyp
     client, path = api
     _, headers = make_athlete(client, auth)
     calls = []
+    started, release = Event(), Event()
 
-    class Reply:
-        content = b"{}"
-        def raise_for_status(self): pass
-        def json(self): return {"choices": [{"message": {"content": " A steady week. "}}]}
+    def phrase(prompt, facts, *, local_only):
+        calls.append((prompt, facts))
+        started.set()
+        return ("A steady week.", "local_model") if release.wait(5) else None
 
-    class Client:
-        def __init__(self, **options): pass
-        def __enter__(self): return self
-        def __exit__(self, *error): return False
-        def post(self, url, headers=None, json=None):
-            calls.append(json)
-            return Reply()
+    def finished(language):
+        deadline = monotonic() + 5
+        while monotonic() < deadline:
+            result = get(client, headers, "/api/me/week", language=language)
+            if not result["phrasing"]:
+                assert result["text"] == "A steady week."
+                return
+            sleep(0.02)
+        pytest.fail("Weekly phrasing did not finish")
 
     monkeypatch.setenv("JUMPSCAN_LLM_URL", "http://127.0.0.1:9")
     monkeypatch.setenv("JUMPSCAN_LLM_MODEL", "local")
-    monkeypatch.setattr(readiness_api, "httpx", SimpleNamespace(
-        Client=Client, Timeout=readiness_api.httpx.Timeout, HTTPError=readiness_api.httpx.HTTPError))
-    assert get(client, headers, "/api/me/week", language="en")["text"] == "A steady week."
+    monkeypatch.setattr(readiness_api, "phrase", phrase)
+    try:
+        first = get(client, headers, "/api/me/week", language="en")
+        assert first["text"] is None and first["phrasing"] is True
+        assert started.wait(2)
+        assert get(client, headers, "/api/me/week", language="bg")["phrasing"] is True
+        assert len(calls) == 1
+    finally:
+        release.set()
+    finished("en")
     assert get(client, headers, "/api/me/week", language="en")["text"] == "A steady week." and len(calls) == 1
-    prompt = calls[0]["messages"][0]["content"]
+    prompt, facts = calls[0]
     assert "never add a number" in prompt and "medical" in prompt and "in English" in prompt
+    assert not {"week", "from", "to"} & facts.keys()
+    assert first["week"] not in str(facts) and "–" in facts["date_range"]
     put_checkin(client, headers, 0)  # new facts: phrased again
-    get(client, headers, "/api/me/week", language="en")
-    get(client, headers, "/api/me/week", language="bg")
-    assert len(calls) == 3 and "(Вие)" in calls[2]["messages"][0]["content"]
+    finished("en")
+    finished("bg")
+    assert len(calls) == 3 and "(Вие)" in calls[2][0]
+    assert week_api.display_date_range(date(2026, 11, 23), date(2026, 11, 29), "bg") == "23–29 ноември"
 
 
 def test_week_is_for_athletes_and_bounded(api, auth):

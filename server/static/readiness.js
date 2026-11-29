@@ -4,9 +4,9 @@ Object.assign(dictionary.bg, {
   readiness:'Сутрешна проверка (скок от място)',
   rdBoard:'Готовност', rdEyebrow:'Табло на отбора', rdCheckedIn:'Направили отчет днес: ',
   rdAthlete:'Спортист', rdCheckin:'Отчет', rdStatus:'Готовност', rdWellbeing:'Самочувствие', rdJump:'Скок спрямо нормата',
-  rdLoad:'Натоварване: 7 дни / обичайна седмица', rdAction:'Напомняне',
+  rdLoad:'Натоварване (RPE × мин): 7 дни / обичайна седмица', rdAction:'Напомняне',
   rd_good:'Добре', rd_normal:'Нормално', rd_take_care:'Внимание', rd_still_learning:'Още се учи', rd_no_data:'Няма данни',
-  rdDone:'Направен', rdMissing:'Няма отчет', rdNudged:'Напомнено днес', rdNudge:'Напомни', rdNudgeAll:'Напомни на всички без отчет',
+  rdDone:'Направен', rdMissing:'Няма отчет', rdNudged:'Напомнено днес', rdNudge:'Напомнете', rdNudgeAll:'Напомнете на всички без отчет',
   rdNudgeSent:'Напомнянето е изпратено.', rdNudgeNone:'Няма на кого да се напомни.',
   rd_wellbeing:'самочувствие', rd_resting_hr:'пулс в покой', rd_hrv:'вариабилност на пулса', rd_jump:'скок', rd_sleep:'сън',
   rdWorse:'По-неблагоприятно от обичайното: ', rdBetter:'По-добре от обичайното: ', rdLearning:'Още се събират данни: ',
@@ -15,8 +15,8 @@ Object.assign(dictionary.bg, {
   rdGroup:'Група', rdAllGroups:'Целият клуб', rdSort:'Подреждане', rdSortStatus:'По готовност', rdSortName:'По име',
   rdSortLoad:'По натоварване', rdSortJump:'По скок',
   rdDigest:'Сутрешен преглед', rdDigestEmpty:'Няма какво да се отбележи тази сутрин.',
-  rdPhrase:'Оформи с езиковия модел', rdPhrased:'Оформено от езиковия модел само от фактите по-долу.',
-  rdNoModel:'Езиковият модел не е наличен; показан е списъкът с факти.', rdFacts:'Факти',
+  rdPhrase:'Обобщете с езиковия модел', rdPhrased:'Обобщението използва само фактите по-долу.',
+  rdPreparing:'Обобщението се подготвя…', rdNoModel:'Няма готово обобщение. Вижте фактите по-долу.', rdFacts:'Факти',
   rdNot100:'Не е на 100%', rdFact_missing_checkin:'Няма отчет: ', rdFact_below_usual:'Под обичайното: ', rdFact_load_spike:'Натоварване над обичайното: ',
   rdNote:'Информация за спортиста и треньора, не медицински съвет. Всеки показател се сравнява с последните 28 дни на самия спортист (поне 7 стойности); промяна се отчита само над 0,5 × стандартното отклонение и типичната грешка. За пулса в покой и вариабилността на пулса се сравнява средното за последните 7 дни (днешната стойност и поне 3 общо), за да не решава една сутрин. Сънят се сравнява с нужните часове за възрастта и с редовността. Натоварването е RPE × минути за всяка тренировка; показани са сборът за последните 7 дни и обичайната седмица за последните 28 дни. Съотношението 7/28 дни е второстепенно: само сравнение с обичайното, не прогноза и не оценка на риск, а ползата му е спорна в литературата.'
 });
@@ -24,7 +24,7 @@ Object.assign(dictionary.en, {
   readiness:'Morning readiness check (countermovement jump)',
   rdBoard:'Readiness', rdEyebrow:'Team board', rdCheckedIn:'Checked in today: ',
   rdAthlete:'Athlete', rdCheckin:'Check-in', rdStatus:'Readiness', rdWellbeing:'Wellbeing', rdJump:'Jump vs usual',
-  rdLoad:'Load: 7 days / usual week', rdAction:'Reminder',
+  rdLoad:'Load (RPE × min): 7 days / usual week', rdAction:'Reminder',
   rd_good:'Good', rd_normal:'Normal', rd_take_care:'Take care', rd_still_learning:'Still learning', rd_no_data:'No data',
   rdDone:'Done', rdMissing:'Not checked in', rdNudged:'Nudged today', rdNudge:'Nudge', rdNudgeAll:'Nudge everyone not checked in',
   rdNudgeSent:'Reminder sent.', rdNudgeNone:'Nobody to remind.',
@@ -36,7 +36,7 @@ Object.assign(dictionary.en, {
   rdSortLoad:'By load', rdSortJump:'By jump',
   rdDigest:'Morning digest', rdDigestEmpty:'Nothing to note this morning.',
   rdPhrase:'Phrase with the language model', rdPhrased:'Phrased by the language model from the facts below only.',
-  rdNoModel:'The language model is not available; the list of facts is shown.', rdFacts:'Facts',
+  rdPreparing:'Preparing the summary…', rdNoModel:'No summary is ready. See the facts below.', rdFacts:'Facts',
   rdNot100:'Not 100%', rdFact_missing_checkin:'Not checked in: ', rdFact_below_usual:'Below usual: ', rdFact_load_spike:'Load above usual: ',
   rdNote:'Information for athlete and coach, not medical advice. Each measure is compared with the athlete’s own last 28 days (at least 7 values); a change counts only beyond 0.5 × SD and the typical error. Resting heart rate and heart rate variability compare the mean of the last 7 days (today’s value and at least 3 in all), so one morning does not decide. Sleep is compared with the hours needed for the age and with regularity. Load is RPE × minutes per session; shown are the last 7 days’ total and the usual week over the last 28 days. The 7/28-day ratio is secondary: it only compares with what is usual, it is not a forecast or a risk score, and its use is disputed in the literature.'
 });
@@ -51,10 +51,11 @@ async function boardData() {
   params.delete('group_id');
   if (state.readiness.phrased) params.set('phrased', 'true');
   params.set('language', state.language);
-  const digest = await api('/api/team/digest?' + params);  // after the board: both share the server's slot limit
+  const digestPath = '/api/team/digest?' + params;
+  const digest = await api(digestPath);  // after the board: both share the server's slot limit
   const [boardGroups, athletes] = await Promise.all([
     api('/api/groups' + (state.user.role === 'admin' ? '?club_id=' + state.user.club_id : '')), allPages('/api/athletes')]);
-  return {readinessBoard:board, digest, boardGroups, athletes};
+  return {readinessBoard:board, digest, digestPath, boardGroups, athletes};
 }
 async function nudge(ids) {
   const result = await api('/api/team/nudge', {method:'POST', body:JSON.stringify({athlete_ids:ids, day:state.readinessBoard.day})});
@@ -95,7 +96,11 @@ function digestPanel(digest) {
   panel.append(node('h2', t('rdDigest')));
   if (!digest.facts.length) { panel.append(node('p', t('rdDigestEmpty'), 'muted')); return panel; }
   if (digest.text) panel.append(node('p', digest.text, 'rd-phrased'), node('p', t('rdPhrased'), 'muted'));
-  else if (state.readiness.phrased) panel.append(node('p', t('rdNoModel'), 'muted'));
+  else if (state.readiness.phrased) {
+    const status = node('p', t(digest.phrasing ? 'rdPreparing' : 'rdNoModel'), 'muted');
+    status.setAttribute('role', 'status');
+    panel.append(status);
+  }
   const list = node('ul', null, 'status-list');
   for (const fact of digest.facts) {
     const item = node('li');
@@ -107,7 +112,12 @@ function digestPanel(digest) {
     list.append(item);
   }
   panel.append(digest.text ? details('rdFacts', list) : list);
-  if (!digest.text) {
+  if (digest.phrasing) {
+    pollPhrasing(state.digestPath, panel, result => {
+      state.digest = {...(result || digest), phrasing:false};
+      panel.replaceWith(digestPanel(state.digest));
+    });
+  } else if (!digest.text) {
     const phrase = button('rdPhrase', async () => { state.readiness.phrased = true; await load('board'); });
     phrase.id = 'digest-phrase'; panel.append(phrase);
   }

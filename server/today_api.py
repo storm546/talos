@@ -7,6 +7,7 @@ return. No tables of its own.
 
 from datetime import date, datetime, timedelta, timezone
 import json
+import logging
 from typing import Annotated, Literal
 
 from fastapi import Depends, HTTPException, Query
@@ -183,6 +184,7 @@ def install(app, h):
             try:
                 result[name] = section(context)
             except Exception:  # one broken or forbidden section must not hide the others (SPEC 10.2)
+                logging.exception("Today section failed: %s", name)
                 result[name] = None
         result["findings"] = insights.findings(context, result, language) if user["role"] == "athlete" else []
         if result["findings"] and assistant_api_ready():

@@ -11,6 +11,7 @@ import pytest
 
 from server import food_vision_api as fv, main
 from server.test_server import api, auth, template, user_id
+from server.test_training_nutrition_api import day, make_athlete, put_target
 
 JPEG = b"\xff\xd8\xff\xe0" + b"PRIVATE-PIXELS-" * 400 + b"\xff\xd9"
 IMAGE = base64.b64encode(JPEG).decode()
@@ -143,6 +144,25 @@ def test_model_failures_and_the_shared_rate_limit(api, auth, model):
     assert photo(client, auth("athlete1")).status_code == 429
     assert client.post("/api/me/nutrition/recipe-ideas", headers=auth("athlete1"),
                        json={"ingredients": ["eggs"]}).status_code == 429
+
+
+def test_recipe_prompt_uses_todays_remaining_energy_protein_and_goal(api, auth, model):
+    client, path = api
+    athlete, headers = make_athlete(client, auth)
+    assert put_target(client, auth("coach"), athlete, 2400, protein_g=130).status_code == 200
+    assert client.post("/api/food-logs", headers=headers, json={"day": day(), "meal": "lunch", "label": "Lunch",
+                                                               "kcal": 725, "protein_g": 42}).status_code == 201
+    with main.database(path) as db:
+        db.execute("INSERT INTO coaching_programs(athlete_id, effective_date, seed_kcal, mode, goal, rate_kg_week, "
+                   "protein_g, fat_g, updated_at) VALUES (?, ?, 2400, 'holding', 'gain', 0.2, 130, 60, ?)",
+                   (athlete, day(), day()))
+    model.replies = ['{"recipes":[]}']
+    response = client.post("/api/me/nutrition/recipe-ideas", headers=headers,
+                           json={"ingredients": ["eggs"], "goal": "high_protein"})
+    assert response.status_code == 200, response.text
+    prompt = json.loads(model.seen[0]["messages"][1]["content"])
+    assert prompt["remaining_kcal"] == 1675 and prompt["remaining_protein_g"] == 88
+    assert prompt["nutrition_goal"] == "gain weight" and prompt["goal"] == "high in protein"
 
 
 def test_recipe_ideas_compute_nutrition_and_name_nearby_stores(api, auth, fixture_mode):

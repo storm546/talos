@@ -1,6 +1,7 @@
 """Exercise assistant permissions without a live model."""
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from ipaddress import ip_address
 import json
 import os
@@ -11,6 +12,7 @@ import httpx
 import pytest
 
 from server import assistant_api, main
+from server.display_dates import display_date
 from server.test_club_v2 import CHECKIN, today
 from server.test_form_api import FORM
 from server.test_server import api, auth, template, user_id
@@ -337,6 +339,28 @@ def test_staff_proposals_use_real_session_plan_and_comment_operations(api, auth,
         assert note["body"] not in str([row["detail"] for row in assistant_audit(db)])
 
 
+def test_proposal_summaries_use_localized_names_units_and_dates(api, auth, fake_model):
+    client, _ = api
+    headers = auth("athlete4")
+    exercise = "Клякане със щанга"
+    food = next(food for food in client.get("/api/foods?limit=30", headers=headers).json()
+                if food["id"] and food["name_en"] and food["name_bg"] != food["name_en"])
+    entries = calls(("log_food", {"food_id": food["id"], "day": today(), "meal": "lunch", "grams": 125.5}),
+                    ("log_set", {**SET, "exercise_id": exercise_id(client, headers), "day": today()}))
+    fake_model(entries, "Вижте предложението.", entries, "Review the proposal.")
+    for language, message in (("bg", "Запишете храната и клякането."), ("en", "Запишете храната и клякането.")):
+        response = chat(client, headers, message, **({"language": "en"} if language == "en" else {}))
+        assert response.status_code == 200, response.text
+        food_text, exercise_text = [action["human_summary"] for action in response.json()["proposal"]["actions"]]
+        assert food[f"name_{language}"] in food_text
+        assert ("125,5 г" if language == "bg" else "125.5 g") in food_text
+        assert exercise in exercise_text
+        assert (f"{SET['reps']} повторения" if language == "bg" else f"{SET['reps']} reps") in exercise_text
+        for summary in (food_text, exercise_text):
+            assert "Виктория Георгиева" in summary and display_date(date.fromisoformat(today()), language) in summary
+            assert today() not in summary and "food #" not in summary and "exercise #" not in summary
+
+
 def test_dashboard_summary_discloses_cancellation_and_plan_recipient(api, auth, fake_model):
     client, path = api
     coach = auth("coach")
@@ -347,9 +371,11 @@ def test_dashboard_summary_discloses_cancellation_and_plan_recipient(api, auth, 
     fake_model(calls(("edit_session", {**session, "session_id": session_id, "cancelled": True}),
                      ("assign_plan", plan)), "Review changes.")
     actions = chat(client, coach).json()["proposal"]["actions"]
-    assert "cancelled: True" in actions[0]["human_summary"]
-    assert f"athlete #{athlete}" in actions[1]["human_summary"]
-    assert f"exercise #{plan['items'][0]['exercise_id']}" in actions[1]["human_summary"]
+    assert "Cancelled session" in actions[0]["human_summary"] and "12:00 UTC" in actions[0]["human_summary"]
+    assert "Виктория Георгиева" in actions[1]["human_summary"]
+    exercise = next(row["name"] for row in client.get("/api/exercises", headers=coach).json()
+                    if row["id"] == plan["items"][0]["exercise_id"])
+    assert exercise in actions[1]["human_summary"] and " sets × " in actions[1]["human_summary"]
 
 
 def test_program_guardrail_is_rechecked_at_confirmation(api, auth, fake_model):
@@ -678,9 +704,9 @@ def test_training_session_and_quick_food_are_proposed_then_confirmed(api, auth, 
     snack = {"day": today(), "meal": "breakfast", "label": "Ham and cheese sandwich", "kcal": 450}
     fake_model(calls(("log_training_session", session), ("log_food", snack)), "Потвърди, моля.")
     proposal = chat(client, athlete, "Запиши тренировката и сандвича.").json()["proposal"]
-    assert [action["human_summary"] for action in proposal["actions"]] == [
-        f"Log a practice session on {today()}: 90 min at RPE 8.",
-        f"Log Ham and cheese sandwich (450 kcal) for breakfast on {today()}."]
+    session_text, snack_text = [action["human_summary"] for action in proposal["actions"]]
+    assert "спортна тренировка" in session_text and "90 мин, RPE 8/10" in session_text
+    assert "Ham and cheese sandwich — 450 ккал, за закуска" in snack_text
     with main.database(path) as db:
         assert db.execute("SELECT COUNT(*) FROM training_sessions WHERE athlete_id = ? AND notes = 'football'",
                           (athlete_id,)).fetchone()[0] == 0

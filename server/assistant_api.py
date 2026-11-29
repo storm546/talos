@@ -1,7 +1,7 @@
 """Scoped chat tools and explicitly confirmed assistant writes."""
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 import ipaddress
 import json
 from math import ceil
@@ -18,6 +18,7 @@ from fastapi import Depends, Header, HTTPException, Query
 from pydantic import AfterValidator, Field, StringConstraints, ValidationError, create_model
 
 from . import readiness_api as rd, training_nutrition_api as tn
+from .display_dates import display_date
 from .response_data import json_chunks
 
 
@@ -242,11 +243,11 @@ def fallback_models():
 
 
 def call_model(client, url, model, headers, messages, tools, *, allow_tools):
+    payload = {"model": model, "messages": messages, "temperature": TEMPERATURE, "max_tokens": 4096}
+    if tools is not None:
+        payload.update(tools=tools, tool_choice="auto" if allow_tools else "none")
     try:
-        with client.stream("POST", url, headers=headers, json={
-            "model": model, "messages": messages, "tools": tools, "temperature": TEMPERATURE,
-            "tool_choice": "auto" if allow_tools else "none", "max_tokens": 4096,
-        }) as response:
+        with client.stream("POST", url, headers=headers, json=payload) as response:
             if response.status_code == 429 or response.status_code >= 500:
                 raise ModelBusy()
             response.raise_for_status()
@@ -353,7 +354,6 @@ class Tool:
     operation: Callable
     schema: type
     description: str
-    summary: str = ""
     body: type | None = None
     path: tuple = ()
 
@@ -381,9 +381,9 @@ def build_tools(h, operations):
         schema = create_model(name, __base__=h.StrictModel, **fields)
         tools[name] = Tool(operations[operation], schema, description)
 
-    def write(name, operation, body, description, summary, **path):
+    def write(name, operation, body, description, **path):
         schema = create_model(name, __base__=body, **path)
-        tools[name] = Tool(operations[operation], schema, description, summary, body, tuple(path))
+        tools[name] = Tool(operations[operation], schema, description, body, tuple(path))
 
     record_id = Annotated[int, Field(gt=0, le=2**63 - 1)]
     target = {"athlete_id": (record_id, ...)}
@@ -449,65 +449,143 @@ def build_tools(h, operations):
 
     set_body = create_model("AssistantSetLog", __base__=tn.SetLog, client_id=(None, None))
     food_body = create_model("AssistantFoodLog", __base__=tn.FoodEntry, client_id=(None, None))
-    write("log_set", "log_set", set_body, "Propose logging a set for yourself (athlete only).",
-          "Log set {set_no} of exercise #{exercise_id}: {reps} reps on {day} (load in kg: {load_kg}, RPE: {rpe}).")
+    write("log_set", "log_set", set_body, "Propose logging a set for yourself (athlete only).")
     write("log_food", "log_food", food_body, "Propose logging food for yourself (athlete only): a stored food "
-          "(food_id) or a catalogue food (catalog_id from list_foods) with grams, or a quick add (label and kcal).",
-          "Log food for {meal} on {day}.")
+          "(food_id) or a catalogue food (catalog_id from list_foods) with grams, or a quick add (label and kcal).")
     session_body = create_model("AssistantTrainingSession", __base__=rd.SessionBody, client_id=(None, None),
                                 source=(Literal["manual"], "manual"))
     write("log_training_session", "log_training_session", session_body,
-          "Propose logging a practice, gym, match, conditioning or other session for yourself (athlete only).",
-          "Log a {kind} session on {day}: {minutes} min at RPE {rpe}.")
-    write("log_weight", "save_weight", tn.Weight, "Propose saving your weight (athlete only).",
-          "Log {kg:g} kg on {day}.", day=(day, ...))
-    write("save_checkin", "save_checkin", h.Checkin, "Propose saving your check-in (athlete only).",
-          "Save check-in for {day}: sleep {sleep}, fatigue {fatigue}, soreness {soreness}, stress {stress}, mood {mood}; "
-          "training minutes: {training_minutes}, RPE: {rpe}.",
-          day=(day, ...))
-    write("set_nutrition_target", "save_target", tn.Target, "Propose setting the requested daily nutrition target.",
-          "Set athlete #{athlete_id}'s daily target to {kcal} kcal (grams: protein {protein_g}, carbs {carbs_g}, fat {fat_g}).",
-          **target)
-    write("set_nutrition_program", "save_program", tn.Program, "Propose changing the requested nutrition goal and rate.",
-          "Set athlete #{athlete_id}'s nutrition goal to {goal}, at {rate_kg_week:g} kg/week "
-          "(protein {protein_g:g} g, fat {fat_g:g} g).", **target)
-    write("create_session", "create_session", h.SessionBody, "Propose creating a jump-test session (staff only).",
-          "Create the session ‘{title}’ starting {starts_at}.")
+          "Propose logging a practice, gym, match, conditioning or other session for yourself (athlete only).")
+    write("log_weight", "save_weight", tn.Weight, "Propose saving your weight (athlete only).", day=(day, ...))
+    write("save_checkin", "save_checkin", h.Checkin, "Propose saving your check-in (athlete only).", day=(day, ...))
+    write("set_nutrition_target", "save_target", tn.Target, "Propose setting the requested daily nutrition target.", **target)
+    write("set_nutrition_program", "save_program", tn.Program, "Propose changing the requested nutrition goal and rate.", **target)
+    write("create_session", "create_session", h.SessionBody, "Propose creating a jump-test session (staff only).")
     write("edit_session", "update_session", h.SessionBody, "Propose editing a scoped jump-test session (staff only).",
-          "Update session #{session_id} (‘{title}’) starting {starts_at}.", session_id=(record_id, ...))
-    write("assign_plan", "create_plan", tn.PlanBody, "Propose assigning a training plan (staff only).",
-          "Assign the training plan ‘{title}’ starting {starts_on}.")
+          session_id=(record_id, ...))
+    write("assign_plan", "create_plan", tn.PlanBody, "Propose assigning a training plan (staff only).")
     write("edit_plan", "edit_plan", tn.PlanBody, "Propose replacing a scoped training plan (staff only).",
-          "Replace training plan #{plan_id} with ‘{title}’ starting {starts_on}.", plan_id=(record_id, ...))
-    write("write_coach_note", "write_comment", h.CommentBody, "Propose adding a coach note (staff only).",
-          "Add a note for athlete #{athlete_id} (jump ID: {jump_id}, session ID: {session_id}): {body}")
+          plan_id=(record_id, ...))
+    write("write_coach_note", "write_comment", h.CommentBody, "Propose adding a coach note (staff only).")
     return tools
 
 
-def describe_action(name, tool, args):
-    summary = tool.summary.format(**args)
+def describe_action(name, args, user, db, language, validated, today):
+    def text(bg, en):
+        return bg if language == "bg" else en
+
+    def lookup(table, identifier):
+        return db.execute(f"SELECT name FROM {table} WHERE id = ?", (identifier,)).fetchone()[0]
+
+    def written(day):
+        return f"{display_date(day, language)} {day.year}"
+
+    def measure(value, unit):
+        number = f"{value:g}"
+        return f"{text(number.replace('.', ','), number)} {unit}"
+
+    def effort(args, load_key, rpe_key):
+        fields = []
+        if args.get(load_key) is not None:
+            fields.append(measure(args[load_key], text("кг", "kg")))
+        if args.get(rpe_key) is not None:
+            fields.append(f"RPE {args[rpe_key]:g}/10")
+        return ", " + ", ".join(fields) if fields else ""
+
+    def details():
+        return (text(f" Бележки: {args['notes']}", f" Notes: {args['notes']}") if args.get("notes") else "")
+
+    athlete_id = args.get("athlete_id")
+    athlete = lookup("users", athlete_id) if athlete_id is not None else user["name"]
+    day = written(date.fromisoformat(args.get("day") or args.get("starts_on") or today.isoformat()))
+    grams = text("г", "g")
+    kcal = text("ккал", "kcal")
     if name == "log_food":
-        what = (f"{args['label']} ({args['kcal']:g} kcal)" if args["label"] is not None else
-                f"food #{args['food_id']}" if args["food_id"] is not None else f"catalogue food {args['catalog_id']}")
-        amount = f"{args['grams']:g} g" if args["grams"] is not None else (
-            f"{args['quantity'] or 1:g} x {args['serving_label']}" if args["serving_label"] is not None else "")
-        return f"Log {(amount + ' of ') if amount else ''}{what} for {args['meal']} on {args['day']}."
+        if args["label"] is not None:
+            food, amount = args["label"], measure(args["kcal"], kcal)
+        else:
+            food = validated[text("name_bg", "name_en")] or validated["name_bg"]
+            amount = measure(validated["grams"], grams)
+        meal = {"breakfast": "закуска", "lunch": "обяд", "dinner": "вечеря", "snack": "междинно хранене"}[args["meal"]]
+        return text(f"{athlete}: {food} — {amount}, за {meal} на {day}.",
+                    f"{athlete}: {food} — {amount}, for {args['meal']} on {day}.")
+    if name == "log_set":
+        exercise = lookup("exercises", args["exercise_id"])
+        how = effort(args, "load_kg", "rpe")
+        return text(f"{athlete}: {exercise} — серия №{args['set_no']}, {args['reps']} повторения{how}, на {day}.",
+                    f"{athlete}: {exercise} — set {args['set_no']}, {args['reps']} reps{how}, on {day}.")
+    if name == "log_training_session":
+        kind = {"practice": "спортна тренировка", "gym": "тренировка във фитнеса", "match": "мач",
+                "conditioning": "кондиционна тренировка", "other": "друга тренировка"}[args["kind"]]
+        return (text(f"{athlete}: {kind} на {day} — {args['minutes']} мин, RPE {args['rpe']}/10.",
+                     f"{athlete}: {args['kind']} session on {day} — {args['minutes']} min, RPE {args['rpe']}/10.") + details())
+    if name == "log_weight":
+        weight = measure(args["kg"], text("кг", "kg"))
+        return text(f"{athlete}: тегло {weight} на {day}.", f"{athlete}: weight {weight} on {day}.")
+    if name == "save_checkin":
+        fields = [("sleep", "сън", "sleep"), ("fatigue", "умора", "fatigue"), ("soreness", "мускулна болезненост", "soreness"),
+                  ("stress", "стрес", "stress"), ("mood", "настроение", "mood")]
+        values = [f"{text(bg, en)} {args[key]}/5" for key, bg, en in fields]
+        if args["training_minutes"] is not None:
+            values.append(measure(args["training_minutes"], text("мин", "min")) + effort(args, "load_kg", "rpe"))
+        if args["resting_hr"] is not None:
+            values.append(text("пулс в покой ", "resting heart rate ") + measure(args["resting_hr"], text("удара/мин", "bpm")))
+        if args["hrv_rmssd"] is not None:
+            values.append(f"RMSSD {measure(args['hrv_rmssd'], text('мс', 'ms'))}")
+        if args["bedtime"] is not None:
+            values.append(text("часове на сън: ", "sleep hours: ") + f"{args['bedtime']}–{args['wake_time']}")
+        return text(f"{athlete}: отчет за {day} — ", f"{athlete}: check-in for {day} — ") + ", ".join(values) + "."
+    if name in ("set_nutrition_target", "set_nutrition_program"):
+        fields = [("protein_g", "протеин", "protein"), ("carbs_g", "въглехидрати", "carbs"), ("fat_g", "мазнини", "fat")]
+        macros = [f"{text(bg, en)} {measure(args[key], grams)}" for key, bg, en in fields if args.get(key) is not None]
+        if name == "set_nutrition_target":
+            values = [measure(args["kcal"], kcal), *macros]
+            return text(f"{athlete}: дневна хранителна цел от {day} — ", f"{athlete}: daily nutrition target from {day} — ") + ", ".join(values) + "."
+        goal_bg, goal_en = {"maintain": ("поддържане", "maintain"), "lose": ("намаляване", "lose"), "gain": ("покачване", "gain")}[args["goal"]]
+        rate = measure(args["rate_kg_week"], text("кг/седмица", "kg/week"))
+        values = [text(f"{goal_bg} на теглото: {rate}", f"{goal_en} weight: {rate}"), *macros]
+        return text(f"{athlete}: хранителна програма от {day} — ", f"{athlete}: nutrition program from {day} — ") + ", ".join(values) + "."
+    if name == "write_coach_note":
+        context = ""
+        if args["session_id"] is not None:
+            session = db.execute("SELECT title, starts_at FROM sessions WHERE id = ?", (args["session_id"],)).fetchone()
+            context = f" · {session['title']} ({written(date.fromisoformat(session['starts_at'][:10]))})"
+        if args["jump_id"] is not None:
+            jump = db.execute("SELECT created_at FROM jumps WHERE id = ?", (args["jump_id"],)).fetchone()
+            jump_day = written(date.fromisoformat(jump["created_at"][:10]))
+            context += text(f" · скок от {jump_day}", f" · jump on {jump_day}")
+        return text(f"{athlete}: бележка от {day}{context} — {args['body']}", f"{athlete}: note on {day}{context} — {args['body']}")
+    audience = text("целият клуб", "whole club")
+    if athlete_id is not None:
+        audience = athlete
+    elif args["group_id"] is not None:
+        audience = lookup("groups", args["group_id"])
     if name in ("create_session", "edit_session"):
-        audience = "whole club" if args["group_id"] is None else f"group #{args['group_id']}"
-        summary += (f" Audience: {audience}; test: {args['test']}; trials: {args['trials']}; "
-                    f"cancelled: {args['cancelled']}; place: {args['place']!r}; notes: {args['notes']!r}.")
-    elif name in ("assign_plan", "edit_plan"):
-        audience = "whole club"
-        if args["athlete_id"] is not None:
-            audience = f"athlete #{args['athlete_id']}"
-        elif args["group_id"] is not None:
-            audience = f"group #{args['group_id']}"
-        items = "; ".join(
-            f"weekday {item['weekday'] + 1}: exercise #{item['exercise_id']}, {item['sets']} sets, "
-            f"{item['reps']}–{item['reps_max'] or item['reps']} reps, "
-            f"load kg: {item['load_kg']}, RPE: {item['rpe_target']}" for item in args["items"])
-        summary += f" Audience: {audience}; weeks: {args['weeks']}; notes: {args['notes']!r}; exercises: {items or 'none'}."
-    return summary
+        when = datetime.fromisoformat(args["starts_at"])
+        stamp = f"{written(when.date())}, {when:%H:%M} UTC"
+        action = text("Нова сесия", "New session") if name == "create_session" else text("Промяна на сесия", "Edit session")
+        if args["cancelled"]:
+            action = text("Отменена сесия", "Cancelled session")
+        test = text("скок от място", "countermovement jump") if args["test"] == "cmj" else text("скок от височина", "drop jump")
+        place = f", {args['place']}" if args["place"] else ""
+        return (f"{action}: {args['title']} — {stamp}{place}, {audience}, {test}, "
+                + text(f"{args['trials']} опита.", f"{args['trials']} attempts.") + details())
+    weekdays = text(("понеделник", "вторник", "сряда", "четвъртък", "петък", "събота", "неделя"),
+                    ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"))
+    items = []
+    for item in args["items"]:
+        exercise = lookup("exercises", item["exercise_id"])
+        reps = str(item["reps"])
+        if item["reps_max"] not in (None, item["reps"]):
+            reps += f"–{item['reps_max']}"
+        sets = text("серия" if item["sets"] == 1 else "серии", "set" if item["sets"] == 1 else "sets")
+        items.append(f"{weekdays[item['weekday']]}: {exercise} — {item['sets']} {sets} × {reps} "
+                     + text("повторения", "reps") + effort(item, "load_kg", "rpe_target"))
+    action = text("Нов план", "New plan") if name == "assign_plan" else text("Промяна на план", "Edit plan")
+    weeks = text("седмица", "week") if args["weeks"] == 1 else text("седмици", "weeks")
+    exercises = "; ".join(items) or text("без упражнения", "no exercises")
+    return (text(f"{action}: {args['title']} за {audience} от {day}", f"{action}: {args['title']} for {audience} from {day}")
+            + f" ({args['weeks']} {weeks}). {exercises}." + details())
 
 
 def count_request(db, user_id):
@@ -535,6 +613,7 @@ def install(app, h, operations):
     class Chat(h.StrictModel):
         message: Annotated[str, Field(max_length=4000), AfterValidator(utf8_text)]
         conversation_id: opaque_id | None = None
+        language: Literal["bg", "en"] | None = None
 
     class Confirm(h.StrictModel):
         proposal_id: opaque_id
@@ -568,7 +647,7 @@ def install(app, h, operations):
             h.require_role(user, "admin", "coach")
         return tool.invoke(args, user, db, emit)
 
-    def run_tool(name, raw, user, db, actions):
+    def run_tool(name, raw, user, db, actions, language, today):
         tool = tools.get(name)
         if tool is None:
             return {"error": "Unknown tool"}
@@ -588,7 +667,7 @@ def install(app, h, operations):
             return {"status": error.status_code, "error": error.detail}
         if tool.body is None:
             return {"data": without_minors(result, minors) if minors else result}
-        action = {"tool": name, "args": args, "human_summary": describe_action(name, tool, args)}
+        action = {"tool": name, "args": args, "human_summary": describe_action(name, args, user, db, language, result, today)}
         actions.append(action)
         return {"pending_confirmation": action["human_summary"]}
 
@@ -609,7 +688,8 @@ def install(app, h, operations):
         chain, active = model_chain(), 0
         names = route_tools([body.message] + [turn["message"] for turn in history[:1]], user["role"])
         offered = [d for d in definitions if names is None or d["function"]["name"] in names]
-        today = date.today()
+        today = datetime.now(timezone.utc).date()
+        language = body.language or ("bg" if re.search(r"[А-Яа-я]", body.message) else "en")
         messages = [{"role": "system", "content": SYSTEM_PROMPT + SKILLS + f"\nToday is {today.isoformat()} "
                      f"({today.strftime('%A')}). Authenticated caller: " + json.dumps(
                          {key: user[key] for key in ("id", "role", "club_id")})}]
@@ -669,7 +749,8 @@ def install(app, h, operations):
                     if fresh["id"] != user_id or deletion_id(db, user_id) != epoch:
                         raise HTTPException(409, "Assistant data changed; start a new conversation.")
                     for call in clean_calls:
-                        result = run_tool(call["function"]["name"], call["function"]["arguments"], fresh, db, actions)
+                        result = run_tool(call["function"]["name"], call["function"]["arguments"], fresh, db, actions,
+                                          language, today)
                         messages.append({"role": "tool", "tool_call_id": call["id"], "content": tool_content(result)})
 
         proposal = None
