@@ -80,6 +80,20 @@ internal fun MainActivity.appearanceSheet() {
             if (key != selected) { settings.edit().putString("appearance", key).apply(); recreate() }
         }.isSelected = key == selected
     }
+    section(R.string.colour_theme, panel)
+    val colour = settings.getString("colour", "ember")
+    val names = mapOf("ember" to R.string.colour_ember, "ocean" to R.string.colour_ocean, "forest" to R.string.colour_forest,
+        "lavender" to R.string.colour_lavender, "ruby" to R.string.colour_ruby)
+    COLOUR_THEMES.forEach { (key, tones) ->
+        button(getString(names.getValue(key)), primary = key == colour, parent = panel) {
+            dialog.dismiss()
+            if (key != colour) { settings.edit().putString("colour", key).apply(); recreate() }
+        }.apply {
+            isSelected = key == colour
+            val dot = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(tones.first); setSize(dp(16), dp(16)) }
+            setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null); compoundDrawablePadding = dp(12)
+        }
+    }
     dialog.setContentView(ScrollView(this).apply { addView(panel) })
     dialog.window?.apply { setGravity(Gravity.BOTTOM); setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT)); setLayout(-1, -2) }
     dialog.show()

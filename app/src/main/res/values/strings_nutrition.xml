@@ -95,6 +95,8 @@
     <string name="ai_entry_proposal">Suggested entries</string>
     <string name="ai_entry_nothing">No foods were recognised. Try simpler words.</string>
     <string name="ai_entry_no_match">No matching food; search for it instead.</string>
+    <string name="ai_entry_estimate_only">No matching food. If selected, it is logged using estimated calories and nutrients.</string>
+    <string name="ai_entry_invalid_estimate">This amount cannot be logged from the estimate. Check the grams or search for the food.</string>
     <string name="ai_entry_confirm">Log selected foods</string>
     <string name="ai_entry_logged">%1$d foods logged.</string>
     <string name="insight_days">%1$d days</string>

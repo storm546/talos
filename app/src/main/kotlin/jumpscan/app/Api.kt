@@ -7,7 +7,9 @@ import java.net.HttpURLConnection
 import java.net.URI
 
 internal class ApiError(val status: Int, response: String = "") : IOException() {
-    val code = try { JSONObject(response).opt("code") as? String } catch (_: JSONException) { null }
+    private val body = try { JSONObject(response) } catch (_: JSONException) { null }
+    val code = body?.opt("code") as? String
+    val detail = (body?.opt("detail") as? String)?.takeIf { it.isNotBlank() }
 }
 internal class AppError(val resource: Int) : IOException()
 

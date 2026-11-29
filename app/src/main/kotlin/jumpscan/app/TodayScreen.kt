@@ -98,9 +98,9 @@ internal fun MainActivity.home(message: String? = null) {
     // The four things done most often, one tap each (SPEC 10.9).
     actionChips(UiTile(R.string.today_quick_photo, "camera") { openTool("photo") }, UiTile(R.string.today_check_in, "checkin") { checkin() },
         UiTile(R.string.workout_title, "training") { openTool("workout") }, UiTile(R.string.ui_technique, "form") { formHome() })
-    briefingCard()
     val cards = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = "today-cards" }
     page.addView(cards)
+    briefingCard(cards)
     val cached = cachedToday()
     drawToday(cards, cached?.first)
     if (cached != null) status.text = stamp(getString(R.string.today_updated, clockOf(cached.second)))
@@ -182,9 +182,8 @@ private fun MainActivity.drawToday(cards: LinearLayout, data: JSONObject?) {
     val section = TODAY_CARDS.joinToString { sectionOf(it, data).toString() } + healthSteps
     if (cards.getTag(R.id.today_sections) == section) return
     cards.setTag(R.id.today_sections, section)
-    val briefing = page.findViewWithTag<View>("today-briefing")
+    val briefing = cards.findViewWithTag<View>("today-briefing")
     cards.removeAllViews()
-    (briefing?.parent as? LinearLayout)?.removeView(briefing)
     val keys = todayOrder().filter { it !in hiddenCards() }
     if ("readiness" in keys) vitalsPanel(data, findingsFor("readiness", data), cards, { panel -> adjustment(panel, data) }) { openCard("readiness") }
     briefing?.let { cards.addView(it) }
@@ -198,7 +197,7 @@ private fun MainActivity.drawToday(cards: LinearLayout, data: JSONObject?) {
 private fun MainActivity.adjustment(panel: LinearLayout, data: JSONObject?) {
     val flag = data?.optJSONObject("adjustment")
     if (flag != null) text(getString(R.string.adj_flag, adjustLabel(flag.getString("reason")).lowercase(locale),
-        adjustLabel(flag.getString("mode")).lowercase(locale)), 13, Color.WHITE, panel).setPadding(0, dp(8), 0, 0)
+        adjustLabel(flag.getString("mode")).lowercase(locale)), 13, getColor(R.color.on_hero), panel).setPadding(0, dp(8), 0, 0)
     button(getString(if (flag == null) R.string.adj_question else R.string.adj_change), parent = panel, look = ActionTone.TEXT) { adjustmentSheet(flag) }.apply {
         setTextColor(getColor(R.color.signal)); gravity = Gravity.START or Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, 0)
         (layoutParams as LinearLayout.LayoutParams).topMargin = dp(2)
@@ -274,57 +273,48 @@ internal fun MainActivity.recordLabel(record: JSONObject): String = when (record
         ?: record.optString("exercise").takeIf { it.isNotBlank() && it != "null" } ?: getString(R.string.ft_records)
 }
 
-/** The day's findings phrased by the club's language model, as a quiet three-line note under the readiness panel;
- *  tap to read it all. Hidden when there is no model or no answer (SPEC 10.9). */
-private fun MainActivity.briefingCard() {
-    val panel = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL; tag = "today-briefing"; setPadding(dp(4), dp(14), dp(4), dp(2))
+private fun MainActivity.briefingCard(cards: LinearLayout) {
+    val panel = card(cards).apply { tag = "today-briefing" }
+    section(R.string.today_briefing, panel)
+    val body = text("", parent = panel)
+    val byline = text(getString(R.string.today_briefing_by), 12, parent = panel)
+    val status = text(getString(R.string.today_briefing_loading), 14, parent = panel).apply {
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
-    page.addView(panel, LinearLayout.LayoutParams(-1, -2))
-    val line = row(panel)
-    line.addView(android.widget.ImageView(this).apply {
-        setImageDrawable(lineIcon("assistant", getColor(R.color.accent))); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-    }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { topMargin = dp(2); marginEnd = dp(10) })
-    val body = text("", 14, getColor(R.color.ink), line).apply {
-        maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, 0, 0, 0)
-        layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+    val ask = button(getString(R.string.today_ask), parent = panel, look = ActionTone.TEXT) {
+        assistantScreen(draft = getString(R.string.today_ask_draft))
+    }.apply { textSize = 13f; layoutParams = LinearLayout.LayoutParams(-2, dp(48)) }
+    fun showAdvice(advice: String?) {
+        body.text = advice.orEmpty()
+        body.visibility = if (advice == null) View.GONE else View.VISIBLE
+        byline.visibility = body.visibility
+        ask.visibility = body.visibility
     }
-    val foot = row(panel, center = true).apply { setPadding(dp(28), dp(2), 0, 0) }
-    // Today's last answer shows at once; with none yet the note stays hidden instead of showing a loading line.
     val cache = getSharedPreferences("briefing", Context.MODE_PRIVATE)
-    val key = "${getSharedPreferences("account", Context.MODE_PRIVATE).getLong("user_id", 0)}-${todayLocal()}-${language()}"
+    val account = getSharedPreferences("account", Context.MODE_PRIVATE)
+    val key = "${account.getString("server", null)}-${account.getLong("user_id", 0)}-${todayLocal()}-${language()}"
     val cached = cache.getString(key, null)
-    if (cached != null) showBriefing(panel, body, foot, cached) else panel.visibility = View.GONE
+    showAdvice(cached)
     val api = featureApi()
     val host = page
-    // Its own thread: the model can take half a minute, and the panel must not wait behind it.
+    val path = "/api/me/briefing?day=${todayLocal()}&language=${language()}"
     briefingWork.submit {
-        val answer = runCatching { api.obj("/api/me/briefing?day=${todayLocal()}&language=${language()}", readTimeoutMs = 75_000) }.getOrNull()
+        val result = runCatching { api.obj(path, readTimeoutMs = 75_000) }
+        val answer = result.getOrNull()
+        val forbidden = (result.exceptionOrNull() as? ApiError)?.takeIf { it.status == 403 }
         val said = answer?.optString("text")?.takeIf { !answer.isNull("text") && it.isNotBlank() }
         runOnUiThread {
             if (isDestroyed || page !== host || !panel.isAttachedToWindow) return@runOnUiThread
-            if (said == null) { if (answer != null) (panel.parent as? LinearLayout)?.removeView(panel); return@runOnUiThread }
-            cache.edit().clear().putString(key, said).apply()
-            if (said != cached) showBriefing(panel, body, foot, said)
+            if (said != null) cache.edit().clear().putString(key, said).apply()
+            val advice = if (answer == null && forbidden == null) cached else said
+            showAdvice(advice)
+            if (advice == null) status.text = getString(if (forbidden?.detail?.contains("under 18") == true) R.string.minor_cloud_blocked else R.string.today_briefing_unavailable)
+            else status.visibility = View.GONE
         }
     }
 }
 
 private val briefingWork = java.util.concurrent.Executors.newSingleThreadExecutor()
-
-private fun MainActivity.showBriefing(panel: LinearLayout, body: android.widget.TextView, foot: LinearLayout, said: String) {
-    val first = panel.visibility != View.VISIBLE || body.text.isEmpty()
-    body.text = said
-    body.contentDescription = getString(R.string.today_briefing) + ": " + said
-    body.setOnClickListener { body.maxLines = if (body.maxLines == 3) 20 else 3 }
-    if (foot.childCount == 0) {
-        text(getString(R.string.today_briefing_by), 11, parent = foot).apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f); setPadding(0, 0, 0, 0) }
-        button(getString(R.string.today_ask), parent = foot, look = ActionTone.TEXT) { assistantScreen(draft = getString(R.string.today_ask_draft)) }
-            .apply { textSize = 13f; setPadding(dp(8), 0, 0, 0); layoutParams = LinearLayout.LayoutParams(-2, dp(40)) }
-    }
-    panel.visibility = View.VISIBLE
-    if (first) panel.arrive()
-}
 
 /** Phone-only tools for signed-out or offline use: each works without an account. */
 private fun MainActivity.phoneTools() {

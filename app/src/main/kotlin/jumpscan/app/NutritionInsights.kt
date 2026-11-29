@@ -2,7 +2,10 @@ package jumpscan.app
 
 import android.text.InputFilter
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.Gravity
+import android.view.View
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -153,7 +156,7 @@ internal fun MainActivity.aiEntry(day: String = diaryDay, draft: String = "", pr
         filters = arrayOf(InputFilter.LengthFilter(500))
         hint = getString(R.string.ai_entry_hint)
     }
-    button(getString(R.string.ai_entry_parse), primary = proposal == null) {
+    val parse = button(getString(R.string.ai_entry_parse), primary = proposal == null) {
         if (input.value().isBlank()) { input.error = getString(R.string.ai_entry_empty); return@button }
         val api = featureApi()
         val text = input.value()
@@ -165,37 +168,106 @@ internal fun MainActivity.aiEntry(day: String = diaryDay, draft: String = "", pr
     if (proposal == null) return
     section(R.string.ai_entry_proposal).setPadding(0, dp(18), 0, dp(4))
     if (proposal.isEmpty()) text(getString(R.string.ai_entry_nothing), 14)
-    // Each item carries the model's words, a matched food (or none, then a quick add from the estimate) and a ready entry.
-    val chosen = proposal.map { it.optJSONObject("entry") != null }.toMutableList()
-    proposal.forEachIndexed { index, item ->
+    val meal = diaryMeal
+    val fields = proposal.map { item ->
         val match = item.optJSONObject("match")
-        val entry = item.optJSONObject("entry") ?: JSONObject()
         val grams = item.optDouble("grams", 0.0)
-        val line = row(center = true).apply { setPadding(0, dp(8), 0, dp(8)) }
-        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        line.addView(column, LinearLayout.LayoutParams(0, -2, 1f))
+        val panel = card()
         val name = match?.let { foodName(it) } ?: item.optString("text")
-        text(name, 15, getColor(R.color.ink), column).setPadding(0, 0, 0, 0)
-        val kcal = match?.let { it.optDouble("kcal", 0.0) * grams / 100 } ?: entry.optDouble("kcal", 0.0)
-        text("“${item.optString("text")}” · ${gramText(grams)} · ${kcalText(kcal)}" + (if (match == null) "\n" + getString(R.string.ai_entry_no_match) else ""),
-            13, parent = column).setPadding(0, dp(2), 0, 0)
-        line.addView(android.widget.Switch(this).apply {
-            instrumentSwitch(); isChecked = chosen[index]; isEnabled = chosen[index]
+        val line = row(panel, center = true)
+        text(name, 16, parent = line).layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        val select = android.widget.Switch(this).apply {
+            instrumentSwitch()
+            isChecked = match != null
             contentDescription = name
-            setOnCheckedChangeListener { _, on -> chosen[index] = on }
-        }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
-        divider(page, inset = false)
-    }
-    if (chosen.any { it }) button(getString(R.string.ai_entry_confirm), primary = true) {
-        val entries = JSONArray()
-        proposal.forEachIndexed { index, item ->
-            if (chosen[index]) entries.put(JSONObject(item.getJSONObject("entry").toString()).put("client_id", UUID.randomUUID().toString()))
+            line.addView(this, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
         }
-        val api = featureApi()
-        // The batch route answers with an array, so read it as text (post() expects an object and failed after saving).
-        work(getString(R.string.feature_saving), { api.send("POST", "/api/food-logs/batch", JSONObject().put("entries", entries)) },
-            { nutritionHome(day, getString(R.string.ai_entry_logged, entries.length())) }, { aiEntry(day, input.value(), proposal, it) })
+        if (match == null) text(getString(R.string.ai_entry_estimate_only), 13, parent = panel)
+        val estimate = text("", 13, parent = panel)
+        val clientId = UUID.randomUUID().toString()
+        val amount = decimalField(R.string.unit_grams, if (grams > 0) short(grams) else "", panel)
+        fun updateEstimate() {
+            val weight = decimal(amount.value())?.takeIf { it > 0 && it <= 5000 }
+            val calories = weight?.let {
+                if (match != null) match.optDouble("kcal") * it / 100
+                else aiMealEntry(item, day, meal, it, clientId)?.optDouble("kcal")
+            }?.takeIf { it.isFinite() }
+            estimate.visibility = if (calories == null) View.GONE else View.VISIBLE
+            if (calories != null) estimate.text = kcalText(calories)
+        }
+        amount.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(value: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(value: CharSequence?, start: Int, before: Int, count: Int) = updateEstimate()
+            override fun afterTextChanged(value: android.text.Editable?) = Unit
+        })
+        updateEstimate()
+        Triple(select, amount, clientId)
     }
+    if (fields.isEmpty()) return
+    val status = text("", 14).apply {
+        visibility = View.GONE
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+    }
+    lateinit var confirm: Button
+    confirm = button(getString(R.string.ai_entry_confirm), primary = true) {
+        val entries = JSONArray()
+        fields.forEachIndexed { index, (select, amount, clientId) ->
+            if (!select.isChecked) return@forEachIndexed
+            val grams = decimal(amount.value())
+            if (grams == null || grams <= 0 || grams > 5000) {
+                amount.error = getString(R.string.nutr_invalid_grams)
+                amount.requestFocus()
+                return@button
+            }
+            val entry = aiMealEntry(proposal[index], day, meal, grams, clientId)
+            if (entry == null) {
+                amount.error = getString(R.string.ai_entry_invalid_estimate)
+                amount.requestFocus()
+                return@button
+            }
+            entries.put(entry)
+        }
+        if (entries.length() == 0) return@button
+        val api = featureApi()
+        status.setText(R.string.feature_saving)
+        status.visibility = View.VISIBLE
+        parse.isEnabled = false
+        confirm.isEnabled = false
+        for ((select, amount) in fields) { select.isEnabled = false; amount.isEnabled = false }
+        workInline({ JSONArray(api.send("POST", "/api/food-logs/batch", JSONObject().put("entries", entries))).length() },
+            { count -> nutritionHome(day, getString(R.string.ai_entry_logged, count)) }, { error ->
+                status.text = error
+                parse.isEnabled = true
+                confirm.isEnabled = true
+                for ((select, amount) in fields) { select.isEnabled = true; amount.isEnabled = true }
+            })
+    }
+    confirm.isEnabled = fields.any { it.first.isChecked }
+    for (field in fields) field.first.setOnCheckedChangeListener { _, _ -> confirm.isEnabled = fields.any { it.first.isChecked } }
+}
+
+internal fun aiMealEntry(item: JSONObject, day: String, meal: String, grams: Double, clientId: String): JSONObject? {
+    val original = item.optJSONObject("entry") ?: JSONObject()
+    val match = item.optJSONObject("match")
+    val entry = JSONObject().put("day", original.optString("day", day)).put("meal", original.optString("meal", meal))
+        .put("client_id", clientId)
+    val foodId = original.optLong("food_id", match?.optLong("id", 0) ?: 0)
+    val catalogId = (original.opt("catalog_id") ?: match?.opt("catalog_id")) as? String
+    if (foodId > 0) return entry.put("food_id", foodId).put("grams", grams)
+    if (!catalogId.isNullOrBlank()) return entry.put("catalog_id", catalogId).put("grams", grams)
+    val label = (original.opt("label") as? String ?: item.optString("text")).trim().take(100)
+    if (label.isEmpty()) return null
+    entry.put("label", label)
+    val per100 = item.optJSONObject("estimate_per100g")
+    for ((key, source) in listOf("kcal" to "calories", "protein_g" to "protein", "carbs_g" to "carbs", "fat_g" to "fat")) {
+        val originalValue = original.optDouble(key)
+        val value = per100?.optDouble(source)?.takeIf { it.isFinite() }?.times(grams / 100)
+            ?: (originalValue * grams / item.optDouble("grams"))
+        if (!value.isFinite() && key != "kcal") continue
+        if (!value.isFinite() || value < 0 || value > (if (key == "kcal") 10_000 else 1_000)) return null
+        entry.put(key, kotlin.math.round(value * 10) / 10)
+    }
+    return entry
 }
 
 private class Insight(val analytics: JSONObject?, val weights: List<JSONObject>?, val goal: JSONObject?, val program: JSONObject?,

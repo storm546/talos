@@ -2,6 +2,8 @@ package jumpscan.app
 
 import android.text.InputFilter
 import android.text.InputType
+import android.view.View
+import android.widget.Button
 import android.widget.ScrollView
 import org.json.JSONObject
 import java.text.NumberFormat
@@ -17,12 +19,15 @@ internal fun MainActivity.assistantScreen(message: String? = null, draft: String
     layout(getString(R.string.assistant_title), "assistant")
     text(getString(R.string.assistant_intro), 17)
     if (chat.turns.isEmpty()) notice(getString(R.string.ui_assistant_empty))
+    var lastAnswer: View? = null
     for ((question, answer) in chat.turns) {
         val prompt = card()
         text(getString(R.string.assistant_you), 14, green, prompt)
         text(question, parent = prompt)
-        text(getString(R.string.assistant_title), 14, green)
-        text(plainReply(answer))
+        lastAnswer = card().apply {
+            text(getString(R.string.assistant_title), 14, green, this)
+            text(plainReply(answer), parent = this)
+        }
     }
     if (message != null) notice(message, caution = true)
     val api = featureApi()
@@ -30,15 +35,10 @@ internal fun MainActivity.assistantScreen(message: String? = null, draft: String
         text(getString(R.string.assistant_proposal), 18, green)
         // The server summary carries consequential details (audience, cancellation, notes) the app cannot rebuild.
         val reviewed = proposal.getJSONArray("actions").objects().map { action ->
-            val local = runCatching { describeAction(action) }.getOrNull()
-            val server = action.optString("human_summary").takeIf { it.isNotBlank() }
-            val panel = card()
-            text(local ?: server ?: getString(R.string.assistant_unknown_action), parent = panel)
-            if (local != null && server != null) {
-                text(getString(R.string.ui_server_summary), 13, parent = panel).setPadding(0, dp(10), 0, 0)
-                text(server, 14, parent = panel)
-            }
-            local != null || server != null
+            val summary = (action.opt("human_summary") as? String)?.takeIf { it.isNotBlank() }
+                ?: runCatching { describeAction(action) }.getOrNull()
+            text(summary ?: getString(R.string.assistant_unknown_action), parent = card())
+            summary != null
         }
         if (reviewed.isNotEmpty() && reviewed.all { it }) {
             button(getString(R.string.assistant_confirm), primary = true) {
@@ -58,6 +58,11 @@ internal fun MainActivity.assistantScreen(message: String? = null, draft: String
         button(getString(R.string.assistant_discard)) { chat.proposal = null; assistantScreen() }
     }
     if (chat.proposal == null) {
+        val pending = card().apply { visibility = View.GONE }
+        val prompt = text("", parent = pending)
+        val thinking = text(getString(R.string.assistant_sending), 14, parent = pending).apply {
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
         val input = field(getString(R.string.assistant_message), draft).apply {
             setSingleLine(false)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
@@ -65,7 +70,8 @@ internal fun MainActivity.assistantScreen(message: String? = null, draft: String
             maxLines = 5
             filters = arrayOf(InputFilter.LengthFilter(4000))
         }
-        button(getString(R.string.assistant_send), primary = true) {
+        lateinit var send: Button
+        send = button(getString(R.string.assistant_send), primary = true) {
             val question = input.value()
             if (question.isEmpty()) {
                 input.error = getString(R.string.assistant_required)
@@ -73,7 +79,13 @@ internal fun MainActivity.assistantScreen(message: String? = null, draft: String
             }
             val body = JSONObject().put("message", question)
             chat.conversationId?.let { body.put("conversation_id", it) }
-            work(getString(R.string.assistant_sending), {
+            send.isEnabled = false
+            prompt.text = question
+            thinking.setText(R.string.assistant_sending)
+            thinking.setTextColor(getColor(R.color.muted))
+            pending.visibility = View.VISIBLE
+            thinking.post { thinking.requestRectangleOnScreen(android.graphics.Rect(0, 0, thinking.width, thinking.height)) }
+            workInline({
                 try { api.post("/api/assistant", body) }
                 catch (error: ApiError) {
                     if (error.status == 503) throw AppError(R.string.assistant_unavailable)
@@ -85,13 +97,17 @@ internal fun MainActivity.assistantScreen(message: String? = null, draft: String
                 chat.proposal = response.optJSONObject("proposal")
                 chat.turns.add(question to answer)
                 if (chat.turns.size > 20) chat.turns.removeAt(0)
-                assistantScreen()
-            }, { assistantScreen(it, question) })
+                assistantScreen(draft = input.value().takeUnless { it == question }.orEmpty())
+            }, { error ->
+                send.isEnabled = true
+                thinking.text = error
+                thinking.setTextColor(getColor(R.color.warning))
+            })
         }
     }
     if (chat.turns.isNotEmpty()) (page.parent as? ScrollView)?.let { scroll ->
         scroll.post {
-            val last = if (chat.proposal == null) page.getChildAt(page.childCount - 3)
+            val last = if (chat.proposal == null) lastAnswer
                 else (0 until page.childCount).map { page.getChildAt(it) }.filterIsInstance<android.widget.TextView>()
                     .lastOrNull { it.text == getString(R.string.assistant_proposal) }
             last?.let { scroll.scrollTo(0, it.top - dp(80)) }
@@ -121,4 +137,9 @@ private fun MainActivity.describeAction(action: JSONObject): String? {
 }
 
 /** Models sometimes answer in Markdown even when asked not to; the phone shows plain text. */
-internal fun plainReply(text: String) = text.replace("**", "").replace(Regex("(?m)^#{1,6} "), "").replace(Regex("(?m)^\\|[-| :]+\\|$\\n?"), "")
+internal fun plainReply(text: String) = text.replace("**", "")
+    .replace(Regex("(?m)^[ \\t]*(?:#{1,6}|[-+*]|\\d+[.)])[ \\t]+"), "")
+    .replace(Regex("(?m)^[ \\t]*\\|? *:?-{3,}:?(?: *\\| *:?-{3,}:?)* *\\|?[ \\t]*$\\n?"), "")
+    .lineSequence().joinToString("\n") { line ->
+        if ('|' in line) line.trim().trim('|').split('|').joinToString(" · ") { it.trim() } else line
+    }.trim()

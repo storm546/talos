@@ -3,7 +3,9 @@ package jumpscan.app
 import android.app.Dialog
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.os.SystemClock
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -25,10 +27,17 @@ internal fun isoWeek(day: LocalDate) = "%d-W%02d".format(day.get(IsoFields.WEEK_
 
 private fun mondayOf(day: LocalDate) = day.minusDays(day.dayOfWeek.value - 1L)
 
+internal fun MainActivity.weeklyTraining(streak: JSONObject): String {
+    val done = streak.getInt("done")
+    val target = streak.getInt("target")
+    return getString(R.string.workout_streak,
+        getString(if (done > target) R.string.streak_above_goal else R.string.streak_this_week, done, target))
+}
+
 /** The two consistency habits as a percentage with the plain count beside it. */
 internal fun MainActivity.consistencyRows(consistency: JSONObject?, parent: LinearLayout) {
     consistency?.optJSONObject("streak")?.let { s ->
-        text(getString(R.string.streak_line, s.getInt("weeks"), s.getInt("done"), s.getInt("target")), 15, green, parent)
+        text(getString(R.string.streak_line, s.getInt("weeks"), weeklyTraining(s)), 15, green, parent)
     }
     val line = row(parent)
     for ((index, entry) in listOf("checkin" to R.string.week_checkin, "training" to R.string.week_training_days).withIndex()) {
@@ -43,39 +52,44 @@ internal fun MainActivity.consistencyRows(consistency: JSONObject?, parent: Line
     }
 }
 
-internal fun MainActivity.weekScreen(week: String? = null) {
+internal fun MainActivity.weekScreen(week: LocalDate? = null) {
     val api = featureApi()
     val language = if (locale.language == "bg") "bg" else "en"
-    work(getString(R.string.feature_loading), { api.obj("/api/me/week?language=$language" + (week?.let { "&week=$it" } ?: "")) },
-        { drawWeek(it) }, { home(getString(R.string.week_failed)) })
+    val path = "/api/me/week?language=$language" + (week?.let { "&week=${isoWeek(it)}" } ?: "")
+    val from = week ?: mondayOf(LocalDate.parse(todayLocal()))
+    weekHeader(from, from.plusDays(6))
+    val progress = text(getString(R.string.feature_loading), 14, parent = card()).apply {
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+    }
+    workInline({ api.obj(path) }, { drawWeek(it) { api.obj(path, readTimeoutMs = 4_000) } }, { progress.text = it })
 }
 
-internal fun MainActivity.drawWeek(data: JSONObject) {
+private fun MainActivity.weekHeader(from: LocalDate, to: LocalDate) {
     layout(getString(R.string.week_title), "week")
-    val from = LocalDate.parse(data.getString("from"))
-    text(getString(R.string.week_range, localDate(data.getString("from"), locale), localDate(data.getString("to"), locale)), 14)
+    text(getString(R.string.week_range, localDate(from.toString(), locale), localDate(to.toString(), locale)), 14)
         .instrumentType(numeric = true)
     val current = mondayOf(LocalDate.parse(todayLocal()))
     val nav = row()
     for ((index, step) in listOf(-1L, 1L).withIndex()) {
         val target = from.plusWeeks(step)
         button(getString(if (step < 0) R.string.week_prev else R.string.week_next), parent = nav, look = ActionTone.TONAL) {
-            weekScreen(isoWeek(target))
+            weekScreen(target)
         }.apply {
             tag = if (step < 0) "week-prev" else "week-next"
             isEnabled = !target.isAfter(current) && !target.isBefore(current.minusWeeks(52))
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { topMargin = dp(10); if (index > 0) marginStart = dp(8) }
         }
     }
+}
+
+internal fun MainActivity.drawWeek(data: JSONObject, refresh: (() -> JSONObject)? = null) {
+    weekHeader(LocalDate.parse(data.getString("from")), LocalDate.parse(data.getString("to")))
     val training = data.getJSONObject("training")
     val checkins = data.getJSONObject("checkins")
     val food = data.getJSONObject("nutrition")
     if (training.getInt("days") == 0 && checkins.getInt("days") == 0 && food.getInt("days_logged") == 0)
         notice(getString(R.string.week_no_data))
-    if (!data.isNull("text")) card(hero = true).apply {
-        text(data.getString("text"), 17, getColor(R.color.on_hero), this)
-        text(getString(R.string.week_summary_note), 12, getColor(R.color.on_hero), this).alpha = .75f
-    }
+    weekSummary(data, refresh)
     card().apply {
         section(R.string.week_consistency, this)
         consistencyRows(data.optJSONObject("consistency"), this)
@@ -105,7 +119,7 @@ internal fun MainActivity.drawWeek(data: JSONObject) {
         section(R.string.week_body, this)
         valueRow(getString(R.string.week_checkin_days), "${checkins.getInt("days")} / 7", this)
         valueRow(getString(R.string.week_wellbeing), if (checkins.isNull("wellbeing_avg")) "—"
-            else metricNumber(checkins.getDouble("wellbeing_avg"), "hours", locale) + " / 25", this)
+            else wellbeingAverage(checkins.getDouble("wellbeing_avg")), this)
         val counts = data.getJSONObject("readiness")
         val strip = row(this)
         listOf("good", "normal", "take_care", "still_learning").filter { counts.optInt(it) > 0 }.forEach { status ->
@@ -121,14 +135,62 @@ internal fun MainActivity.drawWeek(data: JSONObject) {
     card().apply {
         section(R.string.week_food, this)
         valueRow(getString(R.string.week_food_days), "${food.getInt("days_logged")} / 7", this)
-        fun ofTarget(value: String, target: String) = if (food.isNull(value)) "—" else metricNumber(food.getDouble(value), "kcal", locale)
-            .let { if (food.isNull(target)) it else getString(R.string.week_of_target, it, metricNumber(food.getDouble(target), "kcal", locale)) }
-        valueRow(getString(R.string.week_kcal), ofTarget("kcal_avg", "kcal_target"), this)
-        valueRow(getString(R.string.week_protein), getString(R.string.week_grams, ofTarget("protein_avg", "protein_target")), this)
+        fun ofTarget(value: String, target: String, unit: Int): String {
+            if (food.isNull(value)) return "—"
+            val average = metricNumber(food.getDouble(value), "kcal", locale)
+            val reading = if (food.isNull(target)) average
+                else getString(R.string.week_of_target, average, metricNumber(food.getDouble(target), "kcal", locale))
+            return "$reading ${getString(unit)}"
+        }
+        valueRow(getString(R.string.week_kcal), ofTarget("kcal_avg", "kcal_target", R.string.unit_kcal), this)
+        valueRow(getString(R.string.week_protein), ofTarget("protein_avg", "protein_target", R.string.unit_grams), this)
         val weight = data.getJSONObject("weight")
         valueRow(getString(R.string.week_weight), if (weight.isNull("end_trend")) "—"
             else getString(R.string.week_weight_change, short(weight.getDouble("start_trend")), short(weight.getDouble("end_trend"))), this)
     }
+}
+
+private fun MainActivity.weekSummary(data: JSONObject, refresh: (() -> JSONObject)?) {
+    if (data.isNull("text") && !data.optBoolean("phrasing")) return
+    val panel = card(hero = true)
+    val color = getColor(R.color.on_hero)
+    val line = text("", 17, color, panel).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+    val note = text(getString(R.string.week_summary_note), 12, color, panel).apply { alpha = .75f; visibility = View.GONE }
+    fun showSummary(report: JSONObject): Boolean {
+        if (!report.isNull("text")) {
+            line.text = report.getString("text")
+            note.visibility = View.VISIBLE
+            return true
+        }
+        if (!report.optBoolean("phrasing")) {
+            panel.visibility = View.GONE
+            return true
+        }
+        line.setText(R.string.week_summary_pending)
+        return false
+    }
+    if (showSummary(data) || refresh == null) return
+    val deadline = SystemClock.elapsedRealtime() + 60_000
+    val host = page
+    var done = false
+    fun poll() {
+        line.postDelayed({
+            if (isDestroyed || page !== host || done || SystemClock.elapsedRealtime() >= deadline) return@postDelayed
+            workInline(refresh, { report ->
+                if (!done) {
+                    done = showSummary(report)
+                    if (!done) poll()
+                }
+            }, { if (!done) poll() })
+        }, 4_000)
+    }
+    poll()
+    line.postDelayed({
+        if (!done && page === host && !isDestroyed) {
+            done = true
+            line.setText(R.string.week_summary_unavailable)
+        }
+    }, 60_000)
 }
 
 /** The "not feeling 100%" sheet: a reason and rest or lighter, saved for today; the coach sees only a neutral mark. */

@@ -16,6 +16,8 @@ import android.text.InputFilter
 import android.text.TextWatcher
 import android.util.Base64
 import android.view.Gravity
+import android.view.View
+import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -268,14 +270,50 @@ internal fun MainActivity.cook(day: String = diaryDay, message: String? = null) 
     }
     text(getString(R.string.cook_goal), 14).setPadding(0, dp(14), 0, 0)
     val goals = listOf("high_protein", "light", "any")
+    val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     segments(listOf(getString(R.string.cook_goal_protein), getString(R.string.cook_goal_light), getString(R.string.cook_goal_any)),
-        goals.indexOf(state.goal)) { state.goal = goals[it] }
+        goals.indexOf(state.goal)) { index ->
+        if (state.goal != goals[index]) {
+            state.goal = goals[index]
+            state.recipes = null
+            results.removeAllViews()
+        }
+    }
     storesBlock(day, state)
-    if (state.ingredients.isNotEmpty()) button(getString(R.string.cook_suggest), primary = true) { suggestRecipes(day) }
-    val recipes = state.recipes ?: return
-    section(R.string.cook_recipes).setPadding(0, dp(22), 0, dp(4))
-    if (recipes.isEmpty()) text(getString(R.string.cook_none), 14)
-    for (recipe in recipes) recipeCard(day, recipe)
+    lateinit var suggest: Button
+    lateinit var progress: TextView
+    if (state.ingredients.isNotEmpty()) {
+        suggest = button(getString(R.string.cook_suggest), primary = true) {
+            suggest.isEnabled = false
+            progress.setText(R.string.cook_working)
+            progress.visibility = View.VISIBLE
+            val goal = state.goal
+            suggestRecipes(state, { recipes ->
+                if (state.goal == goal) {
+                    state.recipes = recipes
+                    drawRecipes(day, recipes, results)
+                }
+                progress.visibility = View.GONE
+                suggest.isEnabled = true
+            }, { error ->
+                progress.text = error
+                suggest.isEnabled = true
+            })
+        }
+        progress = text("", 14).apply {
+            visibility = View.GONE
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+    }
+    page.addView(results)
+    state.recipes?.let { drawRecipes(day, it, results) }
+}
+
+private fun MainActivity.drawRecipes(day: String, recipes: List<JSONObject>, parent: LinearLayout) {
+    parent.removeAllViews()
+    section(R.string.cook_recipes, parent).setPadding(0, dp(22), 0, dp(4))
+    if (recipes.isEmpty()) text(getString(R.string.cook_none), 14, parent = parent)
+    for (recipe in recipes) recipeCard(day, recipe, parent)
 }
 
 private fun MainActivity.storesBlock(day: String, state: CookState) {
@@ -323,20 +361,19 @@ internal fun MainActivity.loadStores(day: String, lat: Double, lon: Double) {
         { cookState.stores = it; cook(day) }, { cook(day, it) })
 }
 
-private fun MainActivity.suggestRecipes(day: String) {
-    val state = cookState
+private fun MainActivity.suggestRecipes(state: CookState, success: (List<JSONObject>) -> Unit, failure: (String) -> Unit) {
     val body = JSONObject().put("ingredients", JSONArray(state.ingredients)).put("goal", state.goal).put("servings", 2)
         .put("language", if (locale.language == "bg") "bg" else "en")
     state.stores?.let { stores -> body.put("stores", JSONArray(stores.take(20).map { store ->
         JSONObject().put("name", store.optString("name")).put("brand", store.optString("brand")).put("distance_m", store.optDouble("distance_m", 0.0))
     })) }
     val api = featureApi()
-    work(getString(R.string.cook_working), { api.post("/api/me/nutrition/recipe-ideas", body, MODEL_TIMEOUT_MS) },
-        { state.recipes = it.optJSONArray("recipes")?.objects().orEmpty(); cook(day) }, { cook(day, it) })
+    workInline({ api.post("/api/me/nutrition/recipe-ideas", body, MODEL_TIMEOUT_MS).optJSONArray("recipes")?.objects().orEmpty() },
+        success, failure)
 }
 
-private fun MainActivity.recipeCard(day: String, recipe: JSONObject) {
-    val panel = card()
+private fun MainActivity.recipeCard(day: String, recipe: JSONObject, parent: LinearLayout) {
+    val panel = card(parent)
     text(recipe.optString("name"), 18, getColor(R.color.ink), panel)
     val per = recipe.optJSONObject("per_serving") ?: JSONObject()
     val minutes = recipe.optInt("minutes", 0)

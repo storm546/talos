@@ -67,11 +67,13 @@
     <string name="ft_result">Field test</string>
     <string name="ft_left">Left</string>
     <string name="ft_right">Right</string>
+    <string name="ft_leg_left">left leg</string>
+    <string name="ft_leg_right">right leg</string>
     <string name="ft_error_line">Typical error ±%1$s per side</string>
     <string name="ft_diff_within">Left–right difference %1$s: within the measuring error</string>
     <string name="ft_diff_outside">Left–right difference %1$s: larger than the measuring error</string>
     <string name="ft_one_side">Only one side was held still; repeat to compare left and right.</string>
-    <string name="ft_balance_leg">Stance leg: %1$s</string>
+    <string name="ft_balance_leg">Support: %1$s</string>
     <string name="ft_ended_by">Ended by: %1$s</string>
     <string name="ft_end_touch">foot touched down</string>
     <string name="ft_end_sway">too much sway</string>
@@ -89,7 +91,7 @@
     <string name="ft_again">Measure again</string>
     <string name="ft_route_stays">Only the summary is saved: distance, time, pace and kilometre splits. The route stays on this phone.</string>
     <string name="ft_records">Field tests</string>
-    <string name="ft_record_balance">Balance, %1$s leg</string>
+    <string name="ft_record_balance">Balance, %1$s</string>
     <string name="ft_run">Run</string>
     <string name="ft_walk">Walk</string>
     <string name="ft_cycle">Cycle</string>

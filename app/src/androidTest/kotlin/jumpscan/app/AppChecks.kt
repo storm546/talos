@@ -409,6 +409,18 @@ class AppChecks : Instrumentation() {
             val invalidMetricsName = queue.enqueue(metrics, sessionId = 999)
             attempts = 0
             val invalid = ApiError(422, """{"detail":[{"loc":["body","fps"],"type":"less_than_equal"}]}""")
+            check(invalid.detail == null)
+            val forbidden = ApiError(403, """{"code":"cloud_blocked","detail":"Not available. Не е достъпно."}""")
+            check(forbidden.code == "cloud_blocked" && forbidden.detail == "Not available. Не е достъпно.")
+            check(plainReply("## Advice\n- **Rest**\n1. Hydrate\n| Day | Load |\n| --- | ---: |\n| Mon | 12 |") ==
+                "Advice\nRest\nHydrate\nDay · Load\nMon · 12")
+            val estimate = JSONObject("""{"text":"Soup","grams":200,"estimate_per100g":{"calories":80,"protein":4}}""")
+            val meal = checkNotNull(aiMealEntry(estimate, "2026-11-24", "lunch", 150.0, "retry-id"))
+            check(!meal.has("grams") && meal.getDouble("kcal") == 120.0 && meal.getDouble("protein_g") == 6.0)
+            check(aiMealEntry(estimate, "2026-11-24", "lunch", 150.0, "retry-id").toString() == meal.toString())
+            estimate.put("entry", JSONObject().put("food_id", 12))
+            val matched = checkNotNull(aiMealEntry(estimate, "2026-11-24", "lunch", 150.0, "retry-id"))
+            check(matched.getDouble("grams") == 150.0 && matched.getLong("food_id") == 12L && !matched.has("kcal"))
             check(runCatching { queue.sendJump(invalidMetricsName) {
                 attempts++
                 throw invalid

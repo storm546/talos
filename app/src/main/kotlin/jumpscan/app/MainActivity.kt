@@ -30,6 +30,7 @@ class MainActivity : Activity() {
 
     private val executor = Executors.newSingleThreadExecutor()
     private val clubExecutor = Executors.newSingleThreadExecutor()
+    private val inlineExecutor = Executors.newFixedThreadPool(3)
     private var task: Future<*>? = null
     private var generation = 0
     private val prefs by lazy { getSharedPreferences("account", MODE_PRIVATE) }
@@ -436,14 +437,7 @@ class MainActivity : Activity() {
         page.addView(types, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         button(getString(R.string.ready_record), primary = true) { recordJump(whenReady = true) }.apply { minHeight = dp(56); textSize = 17f }
         text(getString(R.string.ready_explainer), 13).setPadding(dp(2), dp(8), dp(2), 0)
-        val secondary = row(page)
-        button(getString(R.string.pick_video), parent = secondary) { filmingGuide { pickJumpVideo() } }
-            .apply { layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply { topMargin = dp(10) } }
-        if (!jumpscan.core.FormExercises[formChoice.exercise].experimental || showExperimental) button(getString(R.string.repeat_live, formLabel(formChoice)), parent = secondary, look = ActionTone.TONAL) { openLiveForm(false) }.apply {
-            compoundDrawablePadding = dp(8)
-            setCompoundDrawablesRelativeWithIntrinsicBounds(lineIcon("form", green), null, null, null)
-            layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply { topMargin = dp(10); marginStart = dp(8) }
-        }
+        button(getString(R.string.pick_video)) { filmingGuide { pickJumpVideo() } }
         if (analysis != null) button(getString(R.string.last_result), look = ActionTone.TEXT) { result() }
         if (signedIn) toolRow(UiTile(R.string.history, "history") { history() }, UiTile(R.string.ui_club, "club") { clubHome() })
         if (signedIn) pendingControls()
@@ -640,7 +634,7 @@ class MainActivity : Activity() {
                     minHeight = dp(48); setPadding(0, 0, 0, 0)
                     segment()
                     contentDescription = getString(label) + ": " + score
-                    isChecked = score == (saved?.optInt(keys[index], 3) ?: 3)
+                    isChecked = score == saved?.optInt(keys[index], 0)
                 }, RadioGroup.LayoutParams(0, -2, 1f))
                 page.addView(this)
             }
@@ -660,17 +654,27 @@ class MainActivity : Activity() {
         val wakeTime = field(getString(R.string.rd_wake_field), optional("wake_time"), clock, LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; sleepTimes.addView(this, LinearLayout.LayoutParams(0, -2, 1f)) })
         healthCheckinButton(healthSlot, restingHr, hrv, bedtime, wakeTime)
+        val validation = text("", 14, getColor(R.color.error)).apply {
+            visibility = View.GONE
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        fun showValidation(message: String) {
+            validation.text = message
+            validation.visibility = View.VISIBLE
+        }
         button(getString(R.string.checkin_save), primary = true) {
+            val unanswered = groups.firstOrNull { it.checkedRadioButtonId == View.NO_ID }
+            if (unanswered != null) {
+                showValidation(getString(R.string.checkin_choose_scores))
+                return@button
+            }
             val body = try { checkinBody(
                 groups.map { group ->
-                    // A group can be empty when nothing is selected; the validator reports it, no crash.
-                    val id = group.checkedRadioButtonId
-                    if (id == -1) throw AppError(R.string.checkin_invalid)
-                    group.findViewById<RadioButton>(id).tag as Int
+                    group.findViewById<RadioButton>(group.checkedRadioButtonId).tag as Int
                 },
                 minutes.text.toString(), rpe.text.toString(), restingHr.text.toString(), hrv.text.toString(),
                 bedtime.text.toString(), wakeTime.text.toString()) } catch (e: AppError) {
-                snack(errorMessage(e)); return@button
+                showValidation(errorMessage(e)); return@button
             }
             val queue = pending(); val savedToken = token(); val savedBase = base()
             work(getString(R.string.checkin_saving), {
@@ -1442,9 +1446,11 @@ class MainActivity : Activity() {
                 if (hasFlight(metrics)) metrics.optDouble("jump_height_cm").takeIf { it.isFinite() }?.let(heights::add)
             }
             rows.objects().firstOrNull()?.let { newest -> (newest.optJSONObject("metrics") ?: newest).getString("test") }?.let { kind ->
-                heightTrace(rows.objects().asReversed().mapNotNull { item ->
+                heightTrace(rows.objects().mapNotNull { item ->
                     val metrics = item.optJSONObject("metrics") ?: item
-                    metrics.optDouble("jump_height_cm").takeIf { metrics.getString("test") == kind && hasFlight(metrics) && it.isFinite() }?.let { item.getLong("id") to it }
+                    val height = metrics.optDouble("jump_height_cm")
+                    if (metrics.getString("test") != kind || !hasFlight(metrics) || !height.isFinite()) return@mapNotNull null
+                    runCatching { java.time.OffsetDateTime.parse(item.getString("created_at")).toInstant() to height }.getOrNull()
                 }, getString(testLabel(kind)), startingHeights[0]?.takeIf { (rows.getJSONObject(0).optJSONObject("metrics") ?: rows.getJSONObject(0)).getString("test") == kind })
             }
             button(getString(R.string.ui_form_history), look = ActionTone.TEXT) { techniqueHistory() }.apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }
@@ -1503,16 +1509,36 @@ class MainActivity : Activity() {
                 Thread.currentThread().interrupt()
             } catch (e: Exception) {
                 runOnUiThread { if (!isDestroyed && currentGeneration == generation) {
-                    if (e is ApiError && e.status == 401 && token().isNotEmpty()) {
-                        prefs.edit().remove("token").apply()
-                        login(getString(R.string.session_expired))
-                    } else failure(errorMessage(e))
+                    workFailure(e, failure)
                 } }
             }
         }
     }
 
-    private fun errorMessage(e: Exception): String = getString(when (e) {
+    internal fun <T> workInline(action: () -> T, success: (T) -> Unit, failure: (String) -> Unit) {
+        val host = page
+        inlineExecutor.submit {
+            val result = runCatching(action)
+            runOnUiThread {
+                if (isDestroyed || page !== host) return@runOnUiThread
+                result.fold({ value ->
+                    try { success(value) } catch (_: Exception) { failure(getString(R.string.unexpected_response)) }
+                }, { error -> if (error is Exception) workFailure(error, failure) else throw error })
+            }
+        }
+    }
+
+    private fun workFailure(error: Exception, failure: (String) -> Unit) {
+        if (error is ApiError && error.status == 401 && token().isNotEmpty()) {
+            prefs.edit().remove("token").apply()
+            login(getString(R.string.session_expired))
+        } else failure(errorMessage(error))
+    }
+
+    // Most 403 details are English developer text; only the under-18 cloud-model refusal gets its own message.
+    private fun errorMessage(e: Exception): String = getString(when {
+        e is ApiError && e.status == 403 && e.detail?.contains("under 18") == true -> R.string.minor_cloud_blocked
+        else -> when (e) {
         is AppError -> e.resource
         is ApiError -> when (e.status) {
             401 -> R.string.unauthorized
@@ -1524,6 +1550,7 @@ class MainActivity : Activity() {
         is IOException -> R.string.unreachable
         is SecurityException -> R.string.video_permission
         else -> R.string.action_failed
+        }
     })
 
     private fun cancelWork() { generation++; task?.cancel(true) }
@@ -1561,6 +1588,7 @@ class MainActivity : Activity() {
         cancelWork()
         executor.shutdownNow()
         clubExecutor.shutdownNow()
+        inlineExecutor.shutdownNow()
         super.onDestroy()
     }
 }

@@ -36,8 +36,8 @@
     <string name="today_checkin_missing">Още не сте попълнили как се чувствате. Отнема половин минута.</string>
     <string name="today_check_in">Попълнете</string>
     <string name="today_kcal_of">от %1$s ккал</string>
-    <string name="today_protein">Протеин %1$s от %2$s г</string>
-    <string name="today_protein_plain">Протеин %1$s г</string>
+    <string name="today_protein">Белтъчини %1$s от %2$s г</string>
+    <string name="today_protein_plain">Белтъчини %1$s г</string>
     <string name="today_food_logs">Записи днес: %1$d</string>
     <string name="today_scan_food">Сканирайте храна</string>
     <string name="today_add_food">Добавете храна</string>

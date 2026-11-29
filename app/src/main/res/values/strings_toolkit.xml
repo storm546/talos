@@ -38,7 +38,7 @@
     <string name="workout_title">Workout</string>
     <string name="workout_default_title">Workout</string>
     <string name="workout_start">Start</string>
-    <string name="workout_streak">This week: %1$d of %2$d workouts</string>
+    <string name="workout_streak">This week: %1$s</string>
     <string name="workout_empty">Empty workout</string>
     <string name="workout_empty_note">Add exercises as you go</string>
     <string name="workout_today_plan">Today\'s plan: %1$s</string>
@@ -168,12 +168,13 @@
     <string name="tool_photo_note">Calories from a photo</string>
     <string name="tool_cook_note">Recipes from a photo of the fridge</string>
     <string name="tool_body_note">Measurements, body fat, photos</string>
-    <string name="today_briefing">Today\'s summary</string>
-    <string name="today_briefing_loading">Preparing your summary…</string>
+    <string name="today_briefing">Today\'s advice</string>
+    <string name="today_briefing_loading">Talos is preparing your advice…</string>
+    <string name="today_briefing_unavailable">Advice is unavailable right now.</string>
     <string name="today_briefing_note">Written by the language model from the findings below; every number comes from your data.</string>
     <string name="today_ask">Ask about it</string>
     <string name="today_sleep">Sleep</string>
-    <string name="today_ask_draft">Given today\'s summary, what should I focus on today?</string>
+    <string name="today_ask_draft">Given today\'s advice, what should I focus on?</string>
     <string name="ask_assistant">Ask the assistant</string>
     <string name="ask_form_draft">Explain the camera technique analysis of my %1$s set from %2$s and what I should work on.</string>
     <string name="ask_food_draft">Look at my food on %1$s: what should I eat for the rest of the day to reach my targets?</string>
@@ -191,6 +192,7 @@
     <string name="today_quick_photo">Meal photo</string>
     <string name="today_factors_count">%1$d of %2$d</string>
     <string name="today_v_wellbeing">Wellbeing</string>
+    <string name="today_wellbeing_average">%1$s out of 5</string>
     <string name="today_v_rhr">Resting HR</string>
     <string name="today_v_hrv">HRV</string>
     <string name="today_v_jump">Jump</string>

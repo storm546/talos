@@ -54,7 +54,7 @@ internal class FactorGauge(context: Context, private val states: List<String>, p
             canvas.drawArc(box, 150f + i * (each + gap), each * time, false, pen)
         }
         pen.style = Paint.Style.FILL; pen.textAlign = Paint.Align.CENTER; pen.alpha = 255
-        pen.typeface = resources.getFont(R.font.spacegrotesk_bold); pen.color = Color.WHITE
+        pen.typeface = resources.getFont(R.font.spacegrotesk_bold); pen.color = context.getColor(R.color.on_hero)
         // The status word fits inside the arc whatever the language: shrink it until it does.
         pen.textSize = r * .34f
         while (pen.measureText(word) > r * 1.55f && pen.textSize > 9 * d) pen.textSize -= d
@@ -158,9 +158,12 @@ private fun JSONArray?.doubles() = this?.let { a -> List(a.length()) { a.getDoub
 
 private fun View.tappable(ctx: MainActivity, radius: Int, action: () -> Unit) {
     isClickable = true; isFocusable = true
-    foreground = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(ctx.getColor(R.color.hover)), null, ctx.shape(Color.WHITE, radius))
+    foreground = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(ctx.getColor(R.color.hover)), null, ctx.shape(ctx.getColor(R.color.ink), radius))
     setOnClickListener { action() }
 }
+
+internal fun MainActivity.wellbeingAverage(total: Double) =
+    getString(R.string.today_wellbeing_average, String.format(locale, "%.1f", total / 5))
 
 /** The readiness panel: factor gauge on the left, the vitals against the usual on the right, the finding under it. */
 internal fun MainActivity.vitalsPanel(data: JSONObject?, notes: List<JSONObject>, parent: LinearLayout, extra: (LinearLayout) -> Unit,
@@ -184,19 +187,21 @@ internal fun MainActivity.vitalsPanel(data: JSONObject?, notes: List<JSONObject>
     top.addView(column, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(14) })
     val shortNames = mapOf("wellbeing" to R.string.today_v_wellbeing, "resting_hr" to R.string.today_v_rhr, "hrv" to R.string.today_v_hrv,
         "jump" to R.string.today_v_jump, "sleep" to R.string.today_v_sleep)
-    val order = listOf("resting_hr", "hrv", "sleep", "jump", "wellbeing")
+    val order = listOf("jump", "wellbeing", "resting_hr", "hrv", "sleep")
     for (f in factors.filter { !it.isNull("value") }.sortedBy { order.indexOf(it.optString("key")) }.take(4)) {
-        val line = row(column, center = true).apply { setPadding(0, dp(3), 0, dp(3)) }
-        text(getString(shortNames[f.optString("key")] ?: R.string.rd_title), 12, getColor(R.color.on_hero), line).apply {
-            maxLines = 1; ellipsize = TextUtils.TruncateAt.END; layoutParams = LinearLayout.LayoutParams(0, -2, 1f); setPadding(0, 0, 0, 0)
-        }
+        val heroInk = getColor(R.color.on_hero)
+        text(getString(shortNames[f.optString("key")] ?: R.string.rd_title), 12, heroInk, column).setPadding(0, dp(4), 0, 0)
+        val line = row(column, center = true)
+        val value = f.getDouble("value")
         val reading = when (f.optString("key")) {
-            "hrv" -> metricNumber(exp(f.getDouble("value")), "training_minutes", locale)
+            "hrv" -> "${short(exp(value))} ${getString(R.string.ui_ms)}"
             "sleep" -> f.optJSONObject("sleep")?.optDouble("hours")?.takeIf { it.isFinite() }?.let { short(it) + " " + getString(R.string.today_hours_unit) } ?: "—"
-            "resting_hr", "wellbeing" -> metricNumber(f.getDouble("value"), "training_minutes", locale)
-            else -> short(f.getDouble("value"))
+            "resting_hr" -> getString(R.string.rd_value_bpm, metricNumber(value, "training_minutes", locale))
+            "wellbeing" -> wellbeingAverage(value)
+            "jump" -> getString(R.string.rd_value_cm, short(value))
+            else -> short(value)
         }
-        text(reading, 15, Color.WHITE, line).apply { instrumentType(numeric = true); setPadding(dp(8), 0, 0, 0); layoutParams = LinearLayout.LayoutParams(-2, -2) }
+        text(reading, 15, heroInk, line).apply { instrumentType(numeric = true); setPadding(0, 0, 0, 0); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
         val (arrow, tone) = when (f.optString("state")) { "better" -> "▲" to "good"; "worse" -> "▼" to "watch"; else -> "•" to "info" }
         text(arrow, 10, toneColor(tone, hero = true), line).apply {
             setPadding(dp(6), 0, 0, 0); contentDescription = factorState(f); layoutParams = LinearLayout.LayoutParams(dp(18), -2)
@@ -239,7 +244,7 @@ internal fun MainActivity.dayRings(data: JSONObject?, notes: (String) -> List<JS
             if (goal != null) getString(R.string.today_ring_kcal, metricNumber(goal, "kcal", locale)) else getString(R.string.unit_kcal), kcal)
         val protein = eaten.getDouble("protein_g"); val proteinGoal = target?.optDouble("protein_g")?.takeIf { it > 0 }
         ring("nutrition", null, proteinGoal?.let { protein / it }, false, metricNumber(protein, "kcal", locale),
-            if (proteinGoal != null) getString(R.string.today_ring_protein, metricNumber(proteinGoal, "kcal", locale)) else getString(R.string.macro_protein), protein)
+            if (proteinGoal != null) getString(R.string.today_ring_protein, metricNumber(proteinGoal, "kcal", locale)) else getString(R.string.macro_protein_short), protein)
     }
     if (load != null) {
         val acute = load.optJSONObject("acute_load")?.optDouble("load") ?: load.optJSONArray("daily").doubles().sum()
@@ -266,7 +271,7 @@ internal fun MainActivity.metricRow(key: String, label: String, reading: String?
     text(label, 15, getColor(R.color.ink), left).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, 0, 0, 0) }
     val second = notes.firstOrNull()?.optString("title") ?: sub
     if (second != null) text(second, 12, if (tone == null || tone == "info") getColor(R.color.muted) else toneColor(tone), left)
-        .apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(1), 0, 0) }
+        .apply { maxLines = if (key == "week") 2 else 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(1), 0, 0) }
     if (picture != null) row.addView(picture, LinearLayout.LayoutParams(dp(56), dp(26)).apply { marginStart = dp(10) })
     if (reading != null) {
         val right = LinearLayout(this).apply { gravity = Gravity.END or Gravity.BOTTOM }
@@ -290,7 +295,7 @@ internal fun MainActivity.metricRows(keys: List<String>, data: JSONObject?, note
     }
     for (key in keys) when (key) {
         "checkin" -> data?.optJSONObject("checkin")?.let { c ->
-            if (c.optBoolean("done")) add(key, metricNumber(c.getDouble("wellbeing"), "training_minutes", locale), "/ ${c.getInt("out_of")}")
+            if (c.optBoolean("done")) add(key, wellbeingAverage(c.getDouble("wellbeing")), null)
             else add(key, null, null, sub = getString(R.string.today_checkin_missing))
         }
         "weight" -> data?.optJSONObject("weight")?.let { w ->
@@ -312,7 +317,7 @@ internal fun MainActivity.metricRows(keys: List<String>, data: JSONObject?, note
             val streak = consistency.optJSONObject("streak")
             val c = consistency.optJSONObject("checkin")
             if (streak != null) add(key, "${streak.getInt("weeks")}", getString(R.string.streak_unit),
-                sub = getString(R.string.streak_this_week, streak.getInt("done"), streak.getInt("target")))
+                sub = weeklyTraining(streak))
             else if (c != null) add(key, "${c.getInt("done")}", "/ ${c.getInt("days")}")
         }
         "records" -> (data?.opt("records") as? JSONArray)?.objects()?.firstOrNull()?.let { newest ->
@@ -335,28 +340,29 @@ internal fun MainActivity.metricRows(keys: List<String>, data: JSONObject?, note
     if (first) parent.removeView(group)
 }
 
-/** Compact one-tap actions in a scrolling row; the first is the primary one. */
 internal fun MainActivity.actionChips(vararg entries: UiTile, parent: LinearLayout = page) {
-    val scroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; setFadingEdgeLength(dp(40)) }
-    parent.addView(scroll, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
-    val line = LinearLayout(this).apply { setPadding(dp(2), dp(4), dp(2), dp(10)) } // room for the glow
-    scroll.addView(line)
-    entries.forEachIndexed { index, tile ->
-        val primary = index == 0
-        val ink = getColor(if (primary) R.color.on_action else R.color.ink)
-        line.addView(TextView(this).apply {
-            text = getString(tile.label); textSize = 14f; setTextColor(ink); instrumentType(display = true)
-            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), 0, dp(16), 0)
-            compoundDrawablePadding = dp(8)
-            setCompoundDrawablesRelativeWithIntrinsicBounds(lineIcon(tile.icon, ink).apply { setBounds(0, 0, dp(18), dp(18)) }, null, null, null)
-            background = getColor(if (primary) R.color.accent else R.color.hover).let { c ->
-                android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(lighter(c, .22f), c))
-                    .apply { cornerRadius = dp(22).toFloat(); setStroke(dp(1), Color.argb(40, 255, 255, 255)) } }
-            if (primary) { elevation = dp(4).toFloat(); if (android.os.Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = getColor(R.color.accent); outlineAmbientShadowColor = getColor(R.color.accent) } }
-            isClickable = true; isFocusable = true
-            foreground = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(getColor(R.color.accent_pressed)), null, shape(Color.WHITE, 22))
-            setOnClickListener { tile.action() }
-            pressFeedback()
-        }, LinearLayout.LayoutParams(-2, dp(44)).apply { if (index > 0) marginStart = dp(8) })
+    entries.toList().chunked(2).forEachIndexed { rowIndex, pair ->
+        val line = row(parent).apply {
+            clipChildren = false
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(if (rowIndex == 0) 14 else 8) }
+        }
+        pair.forEachIndexed { index, tile ->
+            val primary = rowIndex == 0 && index == 0
+            val ink = getColor(if (primary) R.color.on_action else R.color.ink)
+            line.addView(TextView(this).apply {
+                text = getString(tile.label); textSize = 14f; setTextColor(ink); instrumentType(display = true)
+                minHeight = dp(48); gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(6), dp(12), dp(6))
+                compoundDrawablePadding = dp(8)
+                setCompoundDrawablesRelativeWithIntrinsicBounds(lineIcon(tile.icon, ink).apply { setBounds(0, 0, dp(18), dp(18)) }, null, null, null)
+                background = getColor(if (primary) R.color.signal else R.color.hover).let { color ->
+                    android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(lighter(color, .22f), color))
+                        .apply { cornerRadius = dp(22).toFloat(); setStroke(dp(1), getColor(R.color.on_hero) and 0xFFFFFF or 0x28000000) } }
+                if (primary) { elevation = dp(4).toFloat(); if (android.os.Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = getColor(R.color.accent); outlineAmbientShadowColor = getColor(R.color.accent) } }
+                isClickable = true; isFocusable = true
+                foreground = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(getColor(R.color.accent_pressed)), null, shape(ink, 22))
+                setOnClickListener { tile.action() }
+                pressFeedback()
+            }, LinearLayout.LayoutParams(0, -1, 1f).apply { if (index > 0) marginStart = dp(8) })
+        }
     }
 }

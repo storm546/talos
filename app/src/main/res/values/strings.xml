@@ -212,9 +212,9 @@
     <string name="checkin_day">Day: %1$s</string>
     <string name="checkin_scale">Choose 1–5. 5 is best.</string>
     <string name="checkin_sleep">Sleep · 1 poor / 5 good</string>
-    <string name="checkin_fatigue">Freshness · 1 tired / 5 fresh</string>
+    <string name="checkin_fatigue">Energy · 1 – exhaustion / 5 – freshness</string>
     <string name="checkin_soreness">Muscle soreness · 1 much / 5 none</string>
-    <string name="checkin_stress">Tension · 1 tense / 5 calm</string>
+    <string name="checkin_stress">Tension · 1 – high / 5 – none</string>
     <string name="checkin_mood">Mood · 1 low / 5 good</string>
     <string name="checkin_minutes">Training minutes (0–600)</string>
     <string name="checkin_rpe">Effort, RPE (0 easy – 10 hardest)</string>
@@ -224,6 +224,7 @@
     <string name="checkin_saved">Today’s check-in is saved.</string>
     <string name="checkin_queued">Saved on device. Use Send pending when connected.</string>
     <string name="checkin_invalid">Choose five scores from 1–5. Minutes must be 0–600 and RPE 0–10; fill in both or neither.</string>
+    <string name="checkin_choose_scores">Choose a score from 1 to 5 for each of the five questions before saving.</string>
     <string name="feedback_title">Coach feedback</string>
     <string name="feedback_unread">%1$d unread</string>
     <string name="feedback_unknown">Status unavailable</string>
@@ -339,7 +340,7 @@
     <string name="assistant_you">You</string>
     <string name="assistant_message">Your message</string>
     <string name="assistant_send">Send</string>
-    <string name="assistant_sending">Waiting for the assistant…</string>
+    <string name="assistant_sending">The assistant is thinking…</string>
     <string name="assistant_required">Enter a message.</string>
     <string name="assistant_unavailable">The assistant model is unavailable. Try again later.</string>
     <string name="assistant_proposal">Proposed changes</string>
@@ -412,4 +413,5 @@
     <string name="goal_short_maintain">Maintain</string>
     <string name="goal_short_lose">Lose</string>
     <string name="goal_short_gain">Gain</string>
+    <string name="minor_cloud_blocked">This feature uses a cloud language model and is not available to athletes under 18.</string>
 </resources>
