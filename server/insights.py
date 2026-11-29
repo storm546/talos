@@ -232,6 +232,8 @@ def week(t, data):
         text += "."
     done, target = c["streak"]["done"], c["streak"]["target"]  # the gym streak leads the row
     return finding("week", GOOD if done >= target else INFO,
+                   t(f"{done} тренировки тази седмица (цел {target})", f"{done} training days this week (goal {target})")
+                   if done > target else
                    t(f"{done} от {target} тренировки тази седмица", f"{done} of {target} training days this week"), text)
 
 

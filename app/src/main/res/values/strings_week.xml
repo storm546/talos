@@ -33,7 +33,7 @@
     <string name="week_grams">%1$s g</string>
     <string name="week_weight">Weight trend</string>
     <string name="week_weight_change">%1$s → %2$s kg</string>
-    <string name="week_summary_note">Phrased by the local assistant model from the numbers below only.</string>
+    <string name="week_summary_note">Phrased by the language model from the numbers below only.</string>
     <string name="week_summary_pending">Preparing the summary…</string>
     <string name="week_summary_unavailable">The summary is unavailable right now.</string>
     <string name="week_no_data">Nothing logged this week yet. Check in, log a workout or a meal and the week fills itself.</string>
