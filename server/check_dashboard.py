@@ -43,6 +43,9 @@ def check():
 
         page.emulate_media(color_scheme='light')
         page.goto(url)
+        # Every dashboard string exists in both languages (records.js, week.js and the other modules add their own).
+        assert page.evaluate("[Object.keys(dictionary.bg).filter(k => !(k in dictionary.en)), "
+                             "Object.keys(dictionary.en).filter(k => !(k in dictionary.bg))]") == [[], []]
         assert page.locator('html').get_attribute('data-theme') is None
         assert page.evaluate('getComputedStyle(document.documentElement).colorScheme') == 'light'
         page.emulate_media(color_scheme='dark')
