@@ -65,10 +65,22 @@ internal fun servingsOf(food: JSONObject): List<Pair<String, Double>> {
 /** Recipe portions come as a count and unit (SPEC 7.4); the label is built here in the app's language. Other labels show as typed. */
 internal fun MainActivity.servingName(label: String, food: JSONObject? = null): String {
     val serving = food?.optJSONArray("servings")?.objects()?.firstOrNull { it.optString("label") == label }
-    val unit = serving?.optString("unit")?.takeIf { it.isNotBlank() } ?: label.takeIf { it == "serving" || it == "recipe" } ?: return label
+    val unit = serving?.optString("unit")?.takeIf { it.isNotBlank() } ?: label.takeIf { it == "serving" || it == "recipe" } ?: return localServing(label)
     val count = serving?.optDouble("count", 1.0)?.takeIf { it.isFinite() && it > 0 } ?: 1.0
     val name = getString(if (unit == "recipe") R.string.recipe_unit_recipe else R.string.recipe_serving)
     return if (count == 1.0) name else "${short(count)} $name"
+}
+
+private val SERVING_WORDS = listOf("fl oz" to "течни унции", "oz" to "унции", "cups" to "чаши", "cup" to "чаша", "tbsp" to "с. л.",
+    "tsp" to "ч. л.", "slices" to "филии", "slice" to "филия", "pieces" to "бр.", "piece" to "бр.", "large" to "голямо",
+    "medium" to "средно", "small" to "малко", "lb" to "фунт", "g" to "г").map { (en, bg) -> Regex("\\b$en\\b") to bg }
+
+/** Catalogue portions are USDA English ("1 cup (128 g)"); in Bulgarian known units are translated, otherwise "порция".
+ *  Callers already show the grams, so a trailing "(128 g)" is dropped. The stored label stays as it is. */
+private fun MainActivity.localServing(label: String): String {
+    if (locale.language != "bg") return label
+    val words = SERVING_WORDS.fold(label.replace(Regex("""\s*\([\d.,]+ g\)$"""), "")) { text, (en, bg) -> text.replace(en, bg) }
+    return if (Regex("[A-Za-z]").containsMatchIn(words) || words.isBlank()) getString(R.string.recipe_serving) else words
 }
 
 /** The reference a log carries: a stored food (recipes are backed by one) or a catalogue food, stored by the server on first use. */
@@ -425,7 +437,7 @@ internal fun MainActivity.foodLog(day: String, food: JSONObject, log: JSONObject
     servings.forEach { option ->
         group.addView(RadioButton(this).apply {
             id = View.generateViewId()
-            text = when (option.first) { "g" -> getString(R.string.serving_grams); "100 g" -> "100 g"; else -> "${servingName(option.first, food)} · ${gramText(option.second)}" }
+            text = when (option.first) { "g" -> getString(R.string.serving_grams); "100 g" -> gramText(100.0); else -> "${servingName(option.first, food)} · ${gramText(option.second)}" }
             textSize = 14f
             segment()
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
