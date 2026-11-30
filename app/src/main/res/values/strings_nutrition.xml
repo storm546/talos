@@ -9,8 +9,6 @@
     <string name="nutr_insights">Insights</string>
     <string name="nutr_previous_day">Previous day</string>
     <string name="nutr_next_day">Next day</string>
-    <string name="nutr_remaining">Remaining</string>
-    <string name="nutr_over">Over target</string>
     <string name="nutr_swipe_hint">Tap an entry to change it, swipe it sideways to remove it.</string>
     <string name="nutr_search_hint">Food, brand or dish</string>
     <string name="nutr_recent">Recent and frequent</string>
@@ -94,7 +92,6 @@
     <string name="ai_entry_unavailable">The assistant is not available. Search or quick add instead.</string>
     <string name="ai_entry_proposal">Suggested entries</string>
     <string name="ai_entry_nothing">No foods were recognised. Try simpler words.</string>
-    <string name="ai_entry_no_match">No matching food; search for it instead.</string>
     <string name="ai_entry_estimate_only">No matching food. If selected, it is logged using estimated calories and nutrients.</string>
     <string name="ai_entry_invalid_estimate">This amount cannot be logged from the estimate. Check the grams or search for the food.</string>
     <string name="ai_entry_confirm">Log selected foods</string>
