@@ -1,4 +1,4 @@
-# Versions the 252 server tests passed with on Python 3.13 (2026-11-17).
+# Versions the server tests passed with on Python 3.13 (717 passed, 1 skipped on 2026-12-01).
 fastapi==0.163.1
 uvicorn==0.54.0
 pytest==9.2.0
