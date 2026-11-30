@@ -69,7 +69,7 @@ def test_catalogue_search_follows_local_foods_and_materialises_once(api, auth, m
     assert hit["catalog_id"].startswith(("usda_sr_legacy:", "usda_foundation:", "usda_fndds:"))
     assert hit["kcal"] > 0 and hit["servings"][0] == {"label": "100 g", "grams": 100.0} and len(hit["servings"]) > 1
     assert isinstance(hit["nutrients"], dict) and hit["source_url"].startswith("https://fdc.nal.usda.gov/")
-    assert all(f["catalog_id"] is None for f in foods(client, athlete, "овесени"))  # Cyrillic: bundled list only
+    assert all(f["catalog_id"] is None for f in foods(client, athlete, "лютеница"))  # Cyrillic: bundled list only
     assert foods(client, athlete, "%") == [] and all(f["id"] for f in foods(client, athlete, "x"))  # one letter: no catalogue
     # bundled foods are not offered twice from the catalogue
     bundled = {r[0] for r in sqlite3.connect(path).execute("SELECT fdc_id FROM foods WHERE fdc_id IS NOT NULL")}

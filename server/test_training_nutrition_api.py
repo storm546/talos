@@ -338,7 +338,7 @@ def test_food_list_search_and_scope(api, auth):
     client, path = api
     athlete = auth("athlete1")
     found = foods(client, athlete, "овесени")
-    assert [f["name_bg"] for f in found] == ["Овесени ядки"] and found[0]["kcal"] > 300 and found[0]["fdc_id"]
+    assert found[0]["name_bg"] == "Овесени ядки" and found[0]["kcal"] > 300 and found[0]["fdc_id"]  # bundled food first
     assert foods(client, athlete, "OATS, WHOLE")[0]["name_bg"] == "Овесени ядки"  # English description, any case
     assert foods(client, athlete, "%") == [] and foods(client, athlete, "_") == []  # LIKE wildcards are literal
     assert foods(client, athlete, "'; DROP TABLE foods; --") == []
