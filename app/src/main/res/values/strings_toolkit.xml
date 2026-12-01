@@ -1,17 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="tools_title">Tools</string>
-    <string name="tools_measure">Measure</string>
-    <string name="tools_train">Train</string>
-    <string name="tools_fuel">Fuel</string>
-    <string name="tools_body">Body</string>
     <string name="tools_club">Club</string>
-    <string name="tools_ask">Ask</string>
-    <string name="tools_pinned">Pinned</string>
-    <string name="tools_recent">Recent</string>
-    <string name="tools_pin_hint">Touch and hold a tool to pin it to the top. Up to four stay pinned.</string>
-    <string name="tools_pinned_now">%1$s pinned</string>
-    <string name="tools_unpinned_now">%1$s unpinned</string>
     <string name="tool_jump">Jump test</string>
     <string name="tool_jump_note">Record or import a jump</string>
     <string name="tool_jump_history">Jump history</string>
@@ -40,12 +29,8 @@
     <string name="workout_start">Start</string>
     <string name="workout_streak">This week: %1$s</string>
     <string name="workout_empty">Empty workout</string>
-    <string name="workout_empty_note">Add exercises as you go</string>
     <string name="workout_today_plan">Today\'s plan: %1$s</string>
     <string name="workout_templates">Templates</string>
-    <string name="workout_template_mine">Mine</string>
-    <string name="workout_template_club">Club</string>
-    <string name="workout_start_note">Rows are filled in from your last session. The workout stays on this phone until you finish it.</string>
     <string name="workout_status">Started %1$s · %2$d of %3$d sets done</string>
     <string name="workout_empty_hint">Add the first exercise to begin.</string>
     <string name="workout_superset_tag">Superset %1$s</string>
@@ -181,12 +166,9 @@
     <string name="ask_training_draft">Given my readiness and recent training, what workout should I do today?</string>
     <string name="today_open_details">Open details</string>
     <string name="today_hours_unit">h</string>
-    <string name="today_sleep_need">need %1$s–%2$s h</string>
     <string name="today_load_7d">7 days</string>
-    <string name="today_load_usual">usual %1$s a week</string>
     <string name="today_steps_unit">steps</string>
     <string name="today_reps_unit">reps</string>
-    <string name="today_days_unit">days</string>
     <string name="today_s_unit">s</string>
     <string name="today_steps">Steps</string>
     <string name="today_quick_photo">Meal photo</string>
@@ -200,7 +182,6 @@
     <string name="today_ring_kcal">kcal of %1$s</string>
     <string name="today_ring_protein">protein, g of %1$s</string>
     <string name="today_ring_load">load, 7 days · usual %1$s</string>
-    <string name="today_load_today">today</string>
     <string name="today_exercises_unit">exercises</string>
     <string name="today_briefing_by">Written by the language model from your findings</string>
     <string name="food_ring_of">%1$s of %2$s</string>

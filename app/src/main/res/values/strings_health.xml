@@ -19,7 +19,6 @@
     <string name="hc_skipped">%1$s from Health Connect (%2$s) is outside the allowed range and was not filled.</string>
     <string name="hc_no_hrv">Samsung Health does not share HRV with Health Connect; type it in if you measure it.</string>
     <string name="hc_resting_estimated">Resting heart rate, estimated from night heart rate (bpm)</string>
-    <string name="hc_steps_today">Steps today: %s · from Health Connect</string>
     <string name="hc_session_offer">%1$s: %2$s %3$d min — add?</string>
     <string name="hc_session_add">Add</string>
     <string name="hc_session_dismiss">Not this one</string>

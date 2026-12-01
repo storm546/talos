@@ -213,6 +213,7 @@ Object.assign(dictionary.bg, {
   tdLogged:'Записана днес', tdFoodLogs:'записи: ', tdLoad:'Натоварване днес', tdLoadUnit:'RPE × мин', tdSessions:'тренировки: ',
   tdSleep:'Сън', tdBody:'Тяло', tdForm:'Техника', tdWeek:'Постоянство',
   tdWeight:'Тегло', tdTrend:'тенденция ', tdWeightEmpty:'Още няма претегляне.', tdRecords:'Нови рекорди (7 дни)',
+  tdBriefing:'Съвет за деня', tdBriefingBy:'Написано от езиковия модел по Вашите изводи; всяко число е от Вашите данни.',
   tdRecordsEmpty:'Тази седмица няма нови рекорди.', tdNextSession:'Следваща тренировка', tdNoSession:'Няма планирана тренировка в клуба.',
   tdMessages:'Съобщения', tdUnread:'Непрочетени от треньора.', tdNoUnread:'Няма непрочетени съобщения.',
   checkinToday:'Как сте днес?', checkinTotal:'Общо за сън, свежест, мускулен комфорт, спокойствие и настроение.',
@@ -239,6 +240,7 @@ Object.assign(dictionary.en, {
   tdLogged:'Logged today', tdFoodLogs:'entries: ', tdLoad:'Load today', tdLoadUnit:'RPE × min', tdSessions:'sessions: ',
   tdSleep:'Sleep', tdBody:'Body', tdForm:'Technique', tdWeek:'Consistency',
   tdWeight:'Weight', tdTrend:'trend ', tdWeightEmpty:'No weigh-in yet.', tdRecords:'New records (7 days)',
+  tdBriefing:"Today's advice", tdBriefingBy:'Written by the language model from your findings; every number comes from your data.',
   tdRecordsEmpty:'No new records this week.', tdNextSession:'Next session', tdNoSession:'No club session planned.',
   tdMessages:'Messages', tdUnread:'Unread from your coach.', tdNoUnread:'No unread messages.',
   checkinToday:'How you feel today', checkinTotal:'Total for sleep, freshness, muscle comfort, calm and mood.',
@@ -671,7 +673,13 @@ function today(content) {
     note.append(node('strong', f.title), node('p', f.text));
     byCard[f.card].append(note);
   }
-  grid.append(readiness, plan, checkin, food, training, weight, ...extra, records, session, messages, jumpCard);
+  // The model's briefing, as on the phone (SPEC 10.9): shown only when the server returns text; it can take a while.
+  const briefing = overviewCard(t('tdBriefing'), null, '', 'checkin'); briefing.hidden = true;
+  api('/api/me/briefing?day=' + apiDay() + '&language=' + state.language).then(answer => {
+    if (!answer?.text || !briefing.isConnected) return;
+    briefing.append(node('p', answer.text), node('p', t('tdBriefingBy'), 'muted')); briefing.hidden = false;
+  }).catch(() => {});
+  grid.append(readiness, briefing, plan, checkin, food, training, weight, ...extra, records, session, messages, jumpCard);
   content.append(grid);
   weekSection(content);
 }

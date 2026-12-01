@@ -586,7 +586,7 @@ measurements remain null for other exercises. Holds have empty `repetitions`, ze
   `DELETE /api/food-logs/{id}`; `PUT/DELETE /api/me/weights/{day}`, `GET /api/athletes/{id}/weights`;
   `GET /api/athletes/{id}/nutrition/estimate`, `GET /api/athletes/{id}/nutrition/target`,
   `PUT /api/athletes/{id}/nutrition/target`, `GET /api/athletes/{id}/nutrition/summary?day=`;
-  `GET /api/athletes/{id}/nutrition.csv` and `weights.csv` (staff). Scope as in 6.2. Audit actions:
+  `GET /api/athletes/{id}/nutrition.csv` and `/api/athletes/{id}/weights.csv` (staff). Scope as in 6.2. Audit actions:
   `food_created`, `food_deleted`, `food_logged`, `food_deleted_log`, `weight_logged`, `weight_deleted`,
   `target_set`, `profile_changed`, `coaching_program_set`, `nutrition_day_completed`,
   `nutrition_day_uncompleted`; CSV exports are audited as `csv_export` with the kind. New meals and
@@ -772,9 +772,13 @@ enough data, explains what shaped it, and is framed as information for athlete a
 - **Load:** session-RPE load per day (several sessions per day allowed: practice, gym, match, each with type,
   minutes and RPE; workouts and timers can create one), weekly monotony and strain (Foster 1998, 2001), and the
   acute:chronic ratio with exponentially weighted averages (Williams 2017), shown with its limits.
+  Sessions: `GET /api/training-sessions?athlete_id=&from=&to=` (scope as 6.2, newest 500), `POST` (athlete, consent
+  required, idempotent by `client_id`), `DELETE /api/training-sessions/{id}` (own; 409 for a session that comes from
+  the check-in). Load: `GET /api/athletes/{id}/load?days=7..90&day=` (scope as 6.2).
 - **Coach team board (dashboard):** one row per athlete with today's check-in, readiness, jump vs baseline,
   load ratio and a "not checked in" mark; sort and filter by group; a "nudge" button sends a reminder event
-  to athletes who have not checked in (audited, at most once a day per athlete).
+  to athletes who have not checked in (audited, at most once a day per athlete). `GET /api/team/board?day=&group_id=`
+  (admins add `club_id`), `POST /api/team/nudge {athlete_ids, day}` (staff, own club).
 - **Coach morning digest:** the server collects the facts for the coach's club (who is below normal and why,
   missing check-ins, load spikes). `GET /api/team/digest?phrased=true` returns the facts immediately;
   the dashboard shows the list and polls while `phrasing` is true. Phrasing shares the assistant rate limit.
@@ -1242,6 +1246,7 @@ a label. The language model is used where it helps.
   the assistant with a prepared question.
 - **Web dashboard:** the athlete's Today page shows the same findings under its cards (extra cards for sleep, body,
   technique and consistency when found) and reloads them when the language changes; the response carries `language`.
+  It also shows the briefing card after the readiness card, only when `/api/me/briefing` returns text.
 - **"Ask the assistant" in each part:** a saved technique set, the food diary and the Training tab each have a button
   that opens the assistant with a prepared question (technique: the camera analysis via `list_form_sets`; food: what
   to eat for the rest of the day; training: what workout today). The assistant answers formally (Вие) in plain text

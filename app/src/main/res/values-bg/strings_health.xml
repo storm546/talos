@@ -18,7 +18,6 @@
     <string name="hc_skipped">%1$s от Health Connect (%2$s) е извън допустимите граници и не е попълнено.</string>
     <string name="hc_no_hrv">Samsung Health не споделя HRV с Health Connect; въведете го ръчно, ако го измервате.</string>
     <string name="hc_resting_estimated">Пулс в покой, оценка от нощния пулс (уд./мин)</string>
-    <string name="hc_steps_today">Крачки днес: %s · от Health Connect</string>
     <string name="hc_session_offer">%1$s: %2$s %3$d мин — добавете?</string>
     <string name="hc_session_add">Добавете</string>
     <string name="hc_session_dismiss">Пропуснете</string>
