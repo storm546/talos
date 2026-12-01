@@ -1,6 +1,7 @@
 """Optional host-browser smoke check; needs Playwright and a local seeded server."""
 
 import os
+import re
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -100,6 +101,79 @@ def check():
             page.locator('#login-form').wait_for()
 
         page.set_viewport_size({'width': 1280, 'height': 960})
+
+        def open_catalogue(account):
+            login(account)
+            page.get_by_role('button', name='Упражнения', exact=True).click()
+            expect(page.get_by_role('heading', name='Упражнения', exact=True)).to_be_visible()
+
+        open_catalogue('coach')
+        filters = page.locator('.catalogue-filters')
+        filters.locator('[name=muscle]').select_option('lats')
+        filters.locator('[name=equipment]').select_option('cable')
+        library = page.locator('.catalogue-table')
+        expect(library.get_by_role('button', name='Хоризонтален скрипец', exact=True)).to_be_visible()
+        assert set(library.locator('tbody td:nth-child(3)').all_text_contents()) == {'Скрипец'}
+        for language, exercise in [('bg', 'Вертикален скрипец'), ('en', 'Lat pulldown')]:
+            page.locator('#language').select_option(language)
+            library.get_by_role('button', name=exercise, exact=True).click()
+            expect(page.locator('.catalogue-detail li')).to_have_count(3)
+            for theme in ['light', 'dark']:
+                page.evaluate(f'document.documentElement.dataset.theme = "{theme}"; window.scrollTo(0, 0)')
+                screenshot(f'catalogue-{language}-{theme}', full_page=True)
+        page.set_viewport_size({'width': 390, 'height': 844})
+        screenshot('catalogue-en-dark-phone', full_page=True)
+        page.set_viewport_size({'width': 1280, 'height': 960})
+        page.locator('#language').select_option('bg')
+        filters.locator('[name=muscle]').select_option('')
+        filters.locator('[name=equipment]').select_option('')
+        search = filters.locator('[name=q]')
+        search.fill('ХАК КЛЕК')
+        expect(library.get_by_role('row', name=re.compile('Лично.*Александра'))).to_be_visible()
+        shared_name = 'Качване на ниска платформа с дъмбели'
+        search.fill(shared_name)
+        library.get_by_role('button', name=shared_name, exact=True).click()
+        page.locator('.catalogue-detail').get_by_role('button', name='Редактирайте', exact=True).click()
+        page.locator('.catalogue-editor [name=muscles_secondary][value=calves]').check()
+        page.get_by_role('button', name='Запазете упражнението').click()
+        expect(page.locator('.catalogue-editor')).to_have_count(0)
+        library.get_by_role('button', name=shared_name, exact=True).click()
+        expect(page.locator('.catalogue-facts')).to_contain_text('Прасци')
+        page.evaluate('delete document.documentElement.dataset.theme')
+        page.get_by_role('button', name='Изход', exact=True).click()
+
+        open_catalogue('athlete1')
+        search.fill('ХАК КЛЕК')
+        expect(library.get_by_role('cell', name='Мое упражнение')).to_be_visible()
+        test_name = 'Пробно упражнение от браузъра'
+        page.get_by_role('button', name='Ново упражнение', exact=True).click()
+        page.get_by_label('Име на упражнението', exact=True).fill(test_name)
+        page.locator('.catalogue-editor [name=muscles_primary][value=lats]').check()
+        page.locator('.catalogue-editor [name=equipment]').select_option('cable')
+        page.get_by_role('button', name='Запазете упражнението').click()
+        expect(page.locator('.catalogue-editor')).to_have_count(0)
+        search.fill(test_name)
+        expect(library.get_by_role('cell', name='Мое упражнение')).to_be_visible()
+        page.get_by_role('button', name='Изход', exact=True).click()
+
+        open_catalogue('athlete2')
+        search.fill(test_name)
+        empty_library = page.get_by_text('Няма упражнения по тези филтри.')
+        expect(empty_library).to_be_visible()
+        page.get_by_role('button', name='Изход', exact=True).click()
+
+        open_catalogue('coach')
+        search.fill(test_name)
+        exercise = library.get_by_role('button', name=test_name, exact=True)
+        exercise.click()
+        page.once('dialog', lambda dialog: dialog.accept())
+        page.get_by_role('button', name='Споделете с клуба', exact=True).click()
+        expect(library.get_by_role('cell', name='Клубно', exact=True)).to_be_visible()
+        exercise.click()
+        page.once('dialog', lambda dialog: dialog.accept())
+        page.get_by_role('button', name='Изтрийте упражнението', exact=True).click()
+        expect(empty_library).to_be_visible()
+        page.get_by_role('button', name='Изход', exact=True).click()
 
         login('coach')
         assert page.locator('table tbody tr').count() == 6
@@ -218,10 +292,10 @@ def check():
         page.locator('.goal-progress .badge', has_text='Поддържане').wait_for()
         page.locator('.subnav').get_by_role('button', name='Техника', exact=True).click()
         page.get_by_role('button', name='Към отбора', exact=True).wait_for()
-        # staff plan and exercise management
+        # Staff plan editor; exercise management now lives in the separate catalogue.
         page.get_by_role('button', name='Планове', exact=True).click()
         page.get_by_role('heading', name='Планове', exact=True).wait_for()
-        page.get_by_role('heading', name='Упражнения', exact=True).wait_for()
+        expect(page.locator('.view').get_by_role('button', name='Упражнения', exact=True)).to_be_visible()
         page.get_by_role('button', name='Добавете план', exact=True).click()
         page.locator('#plan-title').wait_for()
         assert page.evaluate('document.activeElement.id') == 'plan-title'

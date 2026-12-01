@@ -419,6 +419,7 @@ function relevant(event, view) {
 function signedOut() {
   state.liveGeneration++;
   liveController?.abort();
+  Object.assign(state, {catalogueRows:null, catalogueClubs:[], catalogueFilters:null});
   Object.assign(state, {todayCheckins:[], teamFlights:[], lastSession:null, lastReport:null, formCatalogue:[]});
   Object.assign(state, {token:null,user:null,selected:null,athletes:[],users:[],clubs:[],audit:[],jumps:[],summary:null,consent:null,reset:null,deleting:false,groups:[],groupEdit:null,membersEdit:null,sessions:[],sessionEdit:null,sessionReport:null,wellbeing:[],wellbeingDay:null,checkins:[],sessionsMine:[],comments:[],todayData:null,weekData:null,week:null,live:'idle',training:null,setLogs:[],workouts:[],exercises:[],plansData:[],nutritionDay:null,nutSummary:null,weightsData:null,expenditure:null,program:null,nutTarget:null,foodLogs:[],foods:[],formSets:[],planEdit:null,assistant:{open:false,conversationId:null,reply:null,proposal:null,note:null,error:null}});
   setLive('idle');
@@ -488,13 +489,14 @@ async function load(view=state.view) {
         api('/api/athletes/' + id + '/training?weeks=4'), api('/api/plans'),
         api('/api/set-logs?athlete_id=' + id + '&limit=500'), api('/api/exercises'),
         api('/api/workouts?athlete_id=' + id + '&limit=50')]);
-      data = {training, plansData, setLogs, exercises, workouts};
+      data = {training, plansData, setLogs, exercises: exercises.filter(e =>
+        e.owner_id == null || e.owner_id === target.id), workouts};
     } else data = {training:null, plansData:[], setLogs:[], exercises:[], workouts:[]};
   }
   if (view === 'plans') {
     const [plansData, exercises, athletes, groups] = await Promise.all([
       api('/api/plans'), api('/api/exercises'), allPages('/api/athletes'), api('/api/groups')]);
-    data = {plansData, exercises, athletes, groups};
+    data = {plansData, exercises: exercises.filter(e => e.owner_id == null), athletes, groups};
   }
   if (view === 'nutrition') {
     const target = athleteTarget();
@@ -523,6 +525,7 @@ async function load(view=state.view) {
   if (view === 'records' || view === 'leaderboard') data = await recordsData(view);
   if (view === 'board') data = await boardData();
   if (view === 'fieldtests') data = await fieldtestsData();
+  if (view === 'catalogue') data = await catalogueData();
   if (version !== loadVersion || !state.user) return;
   Object.assign(state, data, {view}); message(''); render('h1');
 }
@@ -1500,35 +1503,6 @@ function planEditor(existing) {
   form.append(button('cancel', () => { state.planEdit = null; render(); }));
   panel.append(form); return panel;
 }
-function exerciseManager() {
-  const panel = node('section', null, 'inline-panel');
-  panel.append(node('h2', t('exercisesTitle')));
-  if (state.exercises.length) {
-    const grid = table(['exercise', 'kind', 'lowerBody', 'actions'], t('exercisesTitle'));
-    grid.wrap.classList.add('club-table');
-    for (const e of state.exercises) {
-      const tr = node('tr');
-      tr.append(node('td', e.name), node('td', t(e.kind)), node('td', e.lower_body ? '✓' : '—', 'num'));
-      const cell = node('td'); const act = node('div', null, 'cell-actions');
-      act.append(button('deletePlan', async () => { await api('/api/exercises/' + e.id, {method:'DELETE'}); await load(); message('saved'); }, 'danger'));
-      cell.append(act); tr.append(cell); grid.body.append(tr);
-    }
-    panel.append(grid.wrap);
-  } else panel.append(node('p', t('noExercises'), 'empty'));
-  const form = node('form');
-  field(form, 'name', 'name').id = 'exercise-name';
-  selectField(form, 'kind', 'kind', [['strength', t('strength')], ['plyometric', t('plyometric')],
-    ['mobility', t('mobility')], ['conditioning', t('conditioning')]]);
-  const lb = node('label', null, 'checkbox'); const cb = node('input'); cb.type = 'checkbox'; cb.name = 'lower_body';
-  lb.append(cb, document.createTextNode(t('lowerBody'))); form.append(lb);
-  submit(form, 'addExercise', async data => {
-    await api('/api/exercises', {method:'POST', body:JSON.stringify(
-      {name: String(data.get('name') || '').trim(), kind: data.get('kind'), lower_body: data.get('lower_body') === 'on'})});
-    await load(); message('saved');
-  });
-  panel.append(details('addExercise', form));
-  return panel;
-}
 function plans(content) {
   content.append(heading(t('plans')));
   if (state.planEdit) { content.append(planEditor(state.planEdit)); return; }
@@ -1546,7 +1520,7 @@ function plans(content) {
     }
     content.append(grid.wrap);
   } else content.append(node('p', t('noPlans'), 'empty'));
-  content.append(exerciseManager());
+  content.append(button('catTitle', () => load('catalogue')));
 }
 function dayPickerInto(content, day, onPick, id) {
   const picker = node('div', null, 'daypicker');
@@ -1903,8 +1877,8 @@ function render(focusSelector=null) {
   $('session').append(button('signOut',async()=>{await api('/api/auth/logout',{method:'POST'});loadVersion++;signedOut();message('');}));
   const nav=node('nav', null, 'main-nav');nav.setAttribute('aria-label',t('overview'));
   const own = state.user.role === 'athlete';
-  const views=own?[['today','overview','index'],['sessionsMine','mySessions','club'],['checkins','myCheckins','checkin'],['leaderboard','recBoard','history']]:[
-    ['team','team','index'],['board','rdBoard','checkin'],['plans','plans','training'],['groups','groups','home'],['sessions','sessions','club'],['wellbeing','wellbeingView','profile'],['leaderboard','recBoard','history'],
+  const views=own?[['today','overview','index'],['sessionsMine','mySessions','club'],['checkins','myCheckins','checkin'],['leaderboard','recBoard','history'],['catalogue','catTitle','training']]:[
+    ['team','team','index'],['board','rdBoard','checkin'],['plans','plans','training'],['catalogue','catTitle','training'],['groups','groups','home'],['sessions','sessions','club'],['wellbeing','wellbeingView','profile'],['leaderboard','recBoard','history'],
     ['users','users','profile'],...(state.user.role==='admin'?[['clubs','clubs','club'],['audit','audit','more']]:[])];
   const athleteTab = ['history','training','nutrition','form','records','fieldtests'].includes(state.view);
   for (const [view,key,icon] of views) {
@@ -1919,7 +1893,7 @@ function render(focusSelector=null) {
   if (content.dataset.previousView !== state.view) view.classList.add('enter');
   content.dataset.previousView = state.view;
   content.append(view);
-  ({today,team,history,users,clubs,audit,groups,sessions,sessionsMine,wellbeing,checkins,training,nutrition,form,plans,records,leaderboard,board,fieldtests})[state.view](view);
+  ({today,team,history,users,clubs,audit,groups,sessions,sessionsMine,wellbeing,checkins,training,nutrition,form,plans,records,leaderboard,board,fieldtests,catalogue})[state.view](view);
   setLive(state.live);
   renderAssistant();
   if(focusSelector)content.querySelector(focusSelector)?.focus();
