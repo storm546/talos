@@ -126,7 +126,7 @@ private fun MainActivity.workoutChoices(templates: List<JSONObject>, plans: List
     layout(getString(R.string.tab_training), "gym")
     if (message != null) notice(message, caution = true)
     val today = LocalDate.now()
-    // The gym streak from the last Today answer (Hevy and Strong keep the week's count on this tab).
+    // The gym streak from the last Today answer, so the week's count sits on the tab where training starts.
     cachedToday()?.first?.optJSONObject("week")?.optJSONObject("consistency")?.optJSONObject("streak")?.let { streak ->
         val panel = card()
         val line = row(panel, center = true)
@@ -142,7 +142,7 @@ private fun MainActivity.workoutChoices(templates: List<JSONObject>, plans: List
                 LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(10) })
         }
     }
-    // One obvious way to start (Hevy's "Start Empty Workout"); today's plan comes first when there is one.
+    // One obvious way to start an empty workout; today's plan comes first when there is one.
     val todayPlans = plans.mapNotNull { plan -> planDays(plan, weekStart(today)).filter { it.first == today }.map { it.second }
         .takeIf { it.isNotEmpty() }?.let { plan to it } }
     for ((plan, items) in todayPlans) startCard(getString(R.string.workout_today_plan, plan.getString("title")), items) {
@@ -165,7 +165,7 @@ private fun MainActivity.workoutChoices(templates: List<JSONObject>, plans: List
     toolList(R.string.section_training_tools, Tools.trainingTools)
 }
 
-/** A routine card (Hevy): title and the exercises it holds, a round glowing Start button; the whole card starts it too. */
+/** A routine card: title and the exercises it holds, a round glowing Start button; the whole card starts it too. */
 private fun MainActivity.startCard(title: String, items: List<JSONObject>, start: () -> Unit) {
     val panel = card().apply { isClickable = true; isFocusable = true; setOnClickListener { start() }; pressFeedback()
         foreground = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(getColor(R.color.accent_pressed)), null,

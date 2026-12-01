@@ -101,7 +101,7 @@ internal fun MainActivity.nutritionHome(day: String = diaryDay, message: String?
             val batch = api.array("/api/food-logs?from=$day&to=$day&limit=100&offset=${foods.size}")
             foods.addAll(batch)
         } while (batch.size == 100)
-        // Recent foods per meal for one-tap re-logging (Lose It, MacroFactor); optional, so failures leave them out.
+        // Recent foods per meal for one-tap re-logging; optional, so failures leave them out.
         val recent = meals.keys.associateWith { meal -> runCatching { api.array("/api/foods/recent?meal=$meal") }.getOrDefault(emptyList()) }
         Triple(summary, foods, recent)
     }, { (summary, foods, recent) -> nutritionDay(day, message, summary, foods, recent) }, {
@@ -158,7 +158,7 @@ private fun MainActivity.nutritionDay(day: String, message: String?, summary: JS
     val target = summary?.optJSONObject("target") ?: JSONObject()
     val goal = target.optDouble("kcal")
     val eaten = totals.optDouble("kcal", 0.0)
-    // The day at a glance (MacroFactor, Lose It): a gauge with calories outside and the macros inside, counting up as it sweeps.
+    // The day at a glance: a gauge with calories outside and the macros inside, counting up as it sweeps.
     val glance = card()
     val macros = listOf(Triple("protein_g", R.string.macro_protein, getColor(R.color.macro_protein)),
         Triple("carbs_g", R.string.macro_carbs, getColor(R.color.macro_carbs)),
