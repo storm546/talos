@@ -56,10 +56,21 @@ internal class WorkoutDraft(val clientId: String, val startedAt: String, val day
                     }.toMutableList())
             }.toMutableList())
 
-        private fun store(context: Context) = context.getSharedPreferences("workout", Context.MODE_PRIVATE)
-        fun load(context: Context) = store(context).getString("draft", null)?.let { runCatching { fromJson(JSONObject(it)) }.getOrNull() }
-        fun save(context: Context, draft: WorkoutDraft) = store(context).edit().putString("draft", draft.toJson().toString()).apply()
-        fun clear(context: Context) = store(context).edit().remove("draft").apply()
+        private fun store(activity: MainActivity) = activity.getSharedPreferences("workout", Context.MODE_PRIVATE)
+        private fun key(activity: MainActivity) = "draft:${activity.athleteId()}:${activity.base()}"
+        fun bindLegacy(activity: MainActivity) {
+            val prefs = store(activity)
+            val legacy = prefs.getString("draft", null) ?: return
+            val destination = if (activity.athleteId() == 0L) "draft:unassigned" else key(activity)
+            val edit = prefs.edit().remove("draft")
+            if (!prefs.contains(destination)) edit.putString(destination, legacy)
+            edit.apply()
+        }
+        fun load(activity: MainActivity) = store(activity).getString(key(activity), null)
+            ?.let { runCatching { fromJson(JSONObject(it)) }.getOrNull() }
+        fun save(activity: MainActivity, draft: WorkoutDraft) = store(activity).edit()
+            .putString(key(activity), draft.toJson().toString()).apply()
+        fun clear(activity: MainActivity) = store(activity).edit().remove(key(activity)).apply()
     }
 }
 
@@ -75,7 +86,6 @@ internal class GymData(val exercises: List<JSONObject>, val logs: List<JSONObjec
         .mapNotNull { id -> exercises.firstOrNull { it.getLong("id") == id } }.take(6)
 }
 
-internal var gymData: GymData? = null
 private var restExercise: Long? = null
 
 private fun plain(value: Double) = if (value % 1.0 == 0.0) value.toLong().toString() else value.toString()
@@ -99,7 +109,7 @@ private fun MainActivity.newExercise(id: Long, fallbackName: String, item: JSONO
     }
     val rest = item?.takeIf { it.has("rest_s") && !it.isNull("rest_s") }?.getInt("rest_s") ?: defaultRest(info, id)
     val superset = item?.takeIf { it.has("superset") && !it.isNull("superset") }?.getInt("superset")
-    return LiftExercise(id, info?.getString("name") ?: fallbackName, rest, superset, gym?.best(id), sets)
+    return LiftExercise(id, info?.let { catalogueName(it) } ?: fallbackName, rest, superset, gym?.best(id), sets)
 }
 
 internal fun MainActivity.workoutStart() {
@@ -433,44 +443,13 @@ private fun MainActivity.workoutSummary(draft: WorkoutDraft, durationMs: Long, m
     button(getString(R.string.workout_close), primary = true) { workoutStart() }
 }
 
-/** Search the club's exercises; recent ones first. */
 internal fun MainActivity.exercisePicker(query: String = "") {
-    val gym = gymData ?: return run {
-        val api = featureApi()
-        work(getString(R.string.feature_loading), { GymData(api.array("/api/exercises"), api.array("/api/set-logs?limit=500")) },
-            { gymData = it; exercisePicker(query) }, { workoutActive(); snack(it) })
-    }
-    layout(getString(R.string.workout_pick), "workout_pick")
-    val search = field(getString(R.string.workout_search), query)
-    val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; page.addView(this) }
-    fun add(exercise: JSONObject) {
-        val draft = WorkoutDraft.load(this) ?: return workoutStart()
+    showExerciseCatalogue(query) { exercise ->
+        val draft = WorkoutDraft.load(this) ?: return@showExerciseCatalogue workoutStart()
         draft.exercises += newExercise(exercise.getLong("id"), exercise.getString("name"))
         WorkoutDraft.save(this, draft)
         workoutActive(Int.MAX_VALUE / 2)
     }
-    fun list(label: String, rows: List<JSONObject>) {
-        if (rows.isEmpty()) return
-        eyebrow(label, results)
-        val group = settingsGroup(results).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(4) }
-        rows.forEachIndexed { index, exercise ->
-            if (index > 0) divider(group)
-            val last = gym.lastSession(exercise.getLong("id"))
-            settingRow(when (exercise.optString("kind")) { "plyometric" -> "legs"; "mobility" -> "core"; "conditioning" -> "conditioning"; else -> "training" },
-                exercise.getString("name"), last.firstOrNull()?.let { getString(R.string.workout_last, localDate(it.getString("day"), locale)) },
-                group) { add(exercise) }
-        }
-    }
-    fun update() {
-        results.removeAllViews()
-        val q = search.value().lowercase(locale)
-        if (q.isEmpty()) list(getString(R.string.workout_recent), gym.recent())
-        val matches = gym.exercises.filter { q.isEmpty() || it.getString("name").lowercase(locale).contains(q) }
-        list(getString(if (q.isEmpty()) R.string.workout_all else R.string.workout_matches), matches)
-        if (matches.isEmpty()) text(getString(R.string.workout_no_match), 14, parent = results)
-    }
-    search.onChange(::update)
-    update()
 }
 
 /** Ready-made programs (SPEC 10.8); adopting one adds ordinary templates, shown on the start screen. */

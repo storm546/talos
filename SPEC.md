@@ -498,7 +498,7 @@ measurements remain null for other exercises. Holds have empty `repetitions`, ze
 
 ### 6.2 Training (server, dashboard, app)
 
-- `exercises(id, club_id, name, kind, lower_body)`: club exercise list (kind `strength`, `plyometric`, `mobility`,
+- `exercises(id, club_id, name, kind, lower_body, …)`: club and private exercise catalogue (see 10.10; kind `strength`, `plyometric`, `mobility`,
   `conditioning`; `lower_body` marks the exercises where a coach allows the +5 kg step), seeded with common
   names by `python -m server.seed`; coaches add their own.
 - `plans(id, club_id, title, group_id NULL, athlete_id NULL, starts_on, weeks, notes, created_by)` and
@@ -1199,10 +1199,9 @@ real end-to-end check against the live vision model from build-host with a publi
 
 ### 10.8 Exercise library and ready-made programs (added 2026-11-24)
 
-- **Library:** 36 common gym and home exercises (`programs_api.LIBRARY`, Bulgarian names like the club
-  catalogue) are added to every club once: existing clubs at startup, new clubs when created. A table
-  `club_library(club_id)` records it, so an exercise a coach deletes does not come back; names the club already
-  has are kept.
+- **Library:** The first version installed 36 common gym and home exercises. See 10.10 for the versioned
+  catalogue upgrade, metadata and private exercises. Ready-made programs still refer to the unchanged Bulgarian
+  names of club exercises.
 - **Programs:** four built-in programs (full body A/B for beginners, upper/lower, push/pull/legs, home without
   equipment), each a few days of exercise, sets, reps and rest. `GET /api/programs` lists them;
   `POST /api/programs/{key}/adopt` creates one ordinary workout template per day, private for an athlete
@@ -1270,3 +1269,44 @@ a label. The language model is used where it helps.
 - **Assistant:** a read tool `today_findings` returns the same findings, so questions such as "how am I doing" or
   "what should I focus on" start from the app's own conclusions. The model calls (briefing, coach digest) now allow
   4096 tokens and the configured timeout, because reasoning models spend tokens before answering.
+
+### 10.10 Exercise catalogue and private exercises (added 2026-12-01)
+
+`exercises` adds `muscles_primary` and `muscles_secondary` (`TEXT NOT NULL DEFAULT '[]'`, JSON arrays),
+`equipment` (nullable `TEXT`), `measure` (`TEXT NOT NULL DEFAULT 'weight_reps'`), `name_en` (nullable `TEXT`),
+`cues_bg` and `cues_en` (nullable `TEXT`, JSON arrays of up to four strings, each 120 characters or fewer),
+and `owner_id` (nullable `INTEGER` referencing the athlete; null means club exercise). Fixed keys:
+
+- Muscles: `chest`, `lats`, `upper_back`, `traps`, `front_delts`, `side_delts`, `rear_delts`, `biceps`, `triceps`,
+  `forearms`, `abs`, `obliques`, `lower_back`, `glutes`, `quads`, `hamstrings`, `adductors`, `abductors`, `calves`, `neck`.
+- Equipment: `barbell`, `dumbbell`, `kettlebell`, `machine`, `cable`, `smith`, `bodyweight`, `pullup_bar`, `bench`,
+  `band`, `trap_bar`, `ez_bar`, `cardio_machine`, `other`.
+- Measure: `weight_reps`, `bodyweight_reps`, `weighted_bodyweight`, `assisted_bodyweight`, `duration`,
+  `distance_duration`. These describe how an exercise is measured; this catalogue does not change set-log units.
+
+`programs_api.LIBRARY` contains 81 original Talos entries, including the 36 unchanged Bulgarian names from
+version 1. Each includes bilingual names and cues, at least one primary muscle, equipment and measurement.
+`club_library.version` defaults to 1 for legacy rows; the current version is 2. The first 36 entries record the
+version-1 installed names in code. Because every v1 club was offered the same names, this is smaller than keeping
+a row per name per club. Upgrade fills metadata only where all metadata fields are still at their defaults, retains
+existing IDs, names and coach edits, inserts missing v2 names only, and leaves absent v1 names absent. New clubs
+receive the full library. Installed clubs do not reinsert deleted entries on startup. The former club-wide unique
+constraint is replaced by club and owner uniqueness, preserving IDs and foreign-key references.
+
+| Endpoint | Scope and behaviour |
+| --- | --- |
+| `GET /api/exercises?muscle=&equipment=&q=` | Club entries plus the caller's own private entries; coaches also see their club's athlete-owned entries and `owner_name`, and admins retain all-club access and the `club_id` filter. Optional filters combine with AND. Muscle matches either list and `q` searches both names case-insensitively. JSON lists are decoded; unset cues return empty lists. |
+| `POST /api/exercises` | Staff create club entries; athletes with recorded consent create private entries. New metadata fields are optional; unknown vocabulary keys or invalid cues return 422. Names matching a visible exercise case-insensitively return 409. Two athletes may use the same name privately. Audits `exercise_created`. |
+| `PATCH /api/exercises/{id}` | A partial update of name, kind, lower-body flag or metadata by club staff for club entries or by the owner for a private entry. Ownership and club cannot be patched. Audits `exercise_changed`. |
+| `DELETE /api/exercises/{id}` | Staff may delete club entries; owners may delete their private entries. In-use exercises return 409 (plan, template or logged set). Audits `exercise_deleted`. |
+| `POST /api/exercises/{id}/share` | Staff in scope may promote an athlete's exercise to a club entry without changing its ID. Reject a case-insensitive visible name clash with 409. Audits `exercise_shared`. |
+
+Exercise mutations outside the caller's visibility return 404. Club plans and shared workout templates use only
+club exercises; an athlete may also use their own private entries in set logs and private templates. Private
+entries are included in account JSON export and removed by delete-my-data; promoted club entries remain in the
+club catalogue. The existing `list_exercises` assistant tool returns muscle and equipment information with optional
+filters and excludes entries owned or promoted from athletes under 18 when a cloud model can receive its result.
+
+The Android workout picker has muscle-group and equipment pills, bilingual name search, translated summaries,
+a detail sheet and a private-exercise form. The dashboard Exercises view provides search, muscle and equipment
+filters, details, editing and sharing according to role. Labels and cues follow the selected language when available.
