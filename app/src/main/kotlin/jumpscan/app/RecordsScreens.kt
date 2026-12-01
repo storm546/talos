@@ -22,6 +22,8 @@ internal fun MainActivity.recordValue(record: JSONObject, point: JSONObject = re
     val value = point.getDouble("value")
     return when (record.getString("measure")) {
         "jump_height" -> metricNumber(value, "jump_height_cm", locale) + " " + getString(R.string.ui_cm)
+        "active_days" -> getString(R.string.leaderboard_days, value.toInt())
+        "volume" -> getString(R.string.feature_kg, String.format(locale, "%,d", value.toLong()))
         "flight_time" -> getString(R.string.records_ms, metricNumber(value, "flight_time_ms", locale))
         "form_hold" -> getString(R.string.records_seconds, metricNumber(value / 1000, "hold_s", locale))
         "balance_stance" -> getString(R.string.records_seconds, String.format(locale, "%.1f", value / 1000))
@@ -61,26 +63,6 @@ private fun MainActivity.recordsScreen(data: JSONObject) {
     text(getString(R.string.records_intro), 14)
     val all = data.getJSONArray("records").objects()
     if (all.isEmpty()) notice(getString(R.string.records_empty))
-    all.filter { it.getString("measure") == "jump_height" }.forEach { height ->
-        val head = row(top = 14, center = true)
-        section(R.string.records_height, head).apply { text = getString(R.string.records_height) + recordQualifier(height) }
-            .layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-        newChip(height, head)
-        // The previous best is drawn as a tick on the same ruler.
-        val previous = height.optJSONObject("previous")?.getDouble("value")
-        page.addView(HeightRule(this, recordJump(height.getDouble("value")), listOfNotNull(previous)), LinearLayout.LayoutParams(-1, dp(138)))
-        text(recordNote(height), 14)
-    }
-    val timed = all.filter { it.getString("measure") in listOf("flight_time", "form_hold") }
-    if (timed.isNotEmpty()) {
-        val group = settingsGroup()
-        timed.forEachIndexed { index, record ->
-            if (index > 0) divider(group, inset = false)
-            val label = if (record.getString("measure") == "flight_time") getString(R.string.records_flight) + recordQualifier(record)
-                else getString(R.string.records_hold, record.getString(if (locale.language == "bg") "name_bg" else "name_en"))
-            recordRow(label, record, group)
-        }
-    }
     val field = all.filter { it.getString("source") == "measurement" }
     if (field.isNotEmpty()) {
         section(R.string.ft_records).setPadding(0, dp(22), 0, dp(4))
@@ -112,12 +94,33 @@ private fun MainActivity.recordsScreen(data: JSONObject) {
             }
         }
     }
+    // Jumps come after strength and field tests: Talos is a training app; the jump is one test among many.
+    all.filter { it.getString("measure") == "jump_height" }.forEach { height ->
+        val head = row(top = 14, center = true)
+        section(R.string.records_height, head).apply { text = getString(R.string.records_height) + recordQualifier(height) }
+            .layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        newChip(height, head)
+        // The previous best is drawn as a tick on the same ruler.
+        val previous = height.optJSONObject("previous")?.getDouble("value")
+        page.addView(HeightRule(this, recordJump(height.getDouble("value")), listOfNotNull(previous)), LinearLayout.LayoutParams(-1, dp(138)))
+        text(recordNote(height), 14)
+    }
+    val timed = all.filter { it.getString("measure") in listOf("flight_time", "form_hold") }
+    if (timed.isNotEmpty()) {
+        val group = settingsGroup()
+        timed.forEachIndexed { index, record ->
+            if (index > 0) divider(group, inset = false)
+            val label = if (record.getString("measure") == "flight_time") getString(R.string.records_flight) + recordQualifier(record)
+                else getString(R.string.records_hold, record.getString(if (locale.language == "bg") "name_bg" else "name_en"))
+            recordRow(label, record, group)
+        }
+    }
     howMeasured(*listOfNotNull(getString(R.string.records_estimate_note).takeIf { strength.isNotEmpty() },
         getString(R.string.records_excluded, data.getInt("excluded_jumps"))).toTypedArray())
     button(getString(R.string.leaderboard_title), look = ActionTone.TONAL) { leaderboard() }
 }
 
-internal fun MainActivity.leaderboard(measure: String = "jump_height", period: String = "all", message: String? = null) {
+internal fun MainActivity.leaderboard(measure: String = "active_days", period: String = "all", message: String? = null) {
     val api = featureApi()
     work(getString(R.string.feature_loading), { api.obj("/api/clubs/me/leaderboard?measure=$measure&period=$period") },
         { leaderboardScreen(it, message) }, { home(it) })
@@ -146,7 +149,11 @@ private fun MainActivity.leaderboardScreen(data: JSONObject, message: String?) {
     val kind = JSONObject().put("measure", measure)
     layout(getString(R.string.leaderboard_title), "leaderboard")
     if (message != null) notice(message, caution = true)
-    segments(listOf("jump_height" to R.string.records_height, "flight_time" to R.string.records_flight), measure) { leaderboard(it, period) }
+    // Training first: the board ranks showing up and work done; the jump is one measure among them.
+    segments(listOf("active_days" to R.string.leaderboard_active, "volume" to R.string.leaderboard_volume,
+        "jump_height" to R.string.leaderboard_jump), measure) { leaderboard(it, period) }
+    text(getString(when (measure) { "active_days" -> R.string.leaderboard_active_note; "volume" -> R.string.leaderboard_volume_note
+        else -> R.string.leaderboard_jump_note }), 13).setPadding(0, dp(8), 0, 0)
     segments(listOf("30" to R.string.leaderboard_period_30, "90" to R.string.leaderboard_period_90,
         "all" to R.string.leaderboard_period_all), period) { leaderboard(measure, it) }
     val rows = data.getJSONArray("rows").objects()
@@ -161,7 +168,7 @@ private fun MainActivity.leaderboardScreen(data: JSONObject, message: String?) {
         }
         text(own.getString("name") + "\n" + recordValue(kind, own), 18, parent = head).layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         val value = own.getDouble("value")
-        page.addView(HeightRule(this, recordJump(if (measure == "flight_time") heightFromFlight(value) else value)),
+        if (measure == "jump_height" || measure == "flight_time") page.addView(HeightRule(this, recordJump(if (measure == "flight_time") heightFromFlight(value) else value)),
             LinearLayout.LayoutParams(-1, dp(138)))
     } else if (me != null) notice(getString(R.string.leaderboard_not_ranked))
     if (me != null) {

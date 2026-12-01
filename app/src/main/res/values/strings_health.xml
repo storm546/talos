@@ -23,7 +23,7 @@
     <string name="hc_session_offer">%1$s: %2$s %3$d min — add?</string>
     <string name="hc_session_add">Add</string>
     <string name="hc_session_dismiss">Not this one</string>
-    <string name="hc_session_note">From Health Connect: choose the type and RPE, then save.</string>
+    <string name="hc_session_note">From Health Connect: choose the type and how hard it was, then save.</string>
     <string name="hc_run">Running</string>
     <string name="hc_walk">Walking</string>
     <string name="hc_bike">Cycling</string>

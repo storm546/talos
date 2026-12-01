@@ -22,7 +22,7 @@
     <string name="hc_session_offer">%1$s: %2$s %3$d мин — добавете?</string>
     <string name="hc_session_add">Добавете</string>
     <string name="hc_session_dismiss">Пропуснете</string>
-    <string name="hc_session_note">От Health Connect: изберете вида и RPE, после запазете.</string>
+    <string name="hc_session_note">От Health Connect: изберете вида и колко тежко беше, после запазете.</string>
     <string name="hc_run">Бягане</string>
     <string name="hc_walk">Ходене</string>
     <string name="hc_bike">Колоездене</string>

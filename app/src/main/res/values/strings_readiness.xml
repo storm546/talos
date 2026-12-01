@@ -49,7 +49,7 @@
     <string name="rd_sessions_title">Sessions and load</string>
     <string name="rd_sessions_day">Sessions on this day</string>
     <string name="rd_sessions_empty">No sessions on this day.</string>
-    <string name="rd_session_line">%1$d min × RPE %2$d = %3$d</string>
+    <string name="rd_session_line">%1$d min × effort %2$d = %3$d</string>
     <string name="rd_from_checkin">from the check-in</string>
     <string name="rd_add_session">Add a session</string>
     <string name="rd_kind_practice">Practice</string>
@@ -58,11 +58,11 @@
     <string name="rd_kind_conditioning">Conditioning</string>
     <string name="rd_kind_other">Other</string>
     <string name="rd_minutes">Minutes</string>
-    <string name="rd_rpe">Effort, RPE 0–10</string>
+    <string name="rd_rpe">How hard, 0–10</string>
     <string name="rd_save_session">Save session</string>
-    <string name="rd_session_invalid">Enter minutes 0–600 and an RPE from 0 to 10.</string>
+    <string name="rd_session_invalid">Enter minutes 0–600 and effort from 0 to 10.</string>
     <string name="rd_delete">Delete</string>
-    <string name="rd_load_chart">Daily load, last 28 days (RPE × minutes)</string>
+    <string name="rd_load_chart">Daily load, last 28 days (effort × minutes)</string>
     <string name="rd_week_load">7-day load</string>
     <string name="rd_monotony">Monotony</string>
     <string name="rd_strain">Strain</string>

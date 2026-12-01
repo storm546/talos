@@ -16,6 +16,8 @@ from .input_bounds import SQLITE_MAX, SqlitePath
 
 # measure: (jump field, unit, decimals used for display and for ranking ties)
 JUMP_MEASURES = {"jump_height": ("jump_height_cm", "cm", 1), "flight_time": ("flight_time_ms", "ms", 0)}
+# Leaderboard measures that are not jumps: (unit, decimals). Active days counts any day with logged training.
+TRAINING_MEASURES = {"active_days": ("days", 0), "volume": ("kg", 0)}
 EPLEY_MAX_REPS = 10
 NEW_RECORD_DAYS = 7
 # Smallest detectable change (MDC95 = 1.96 x sqrt 2 x typical error) per view and measure: the one table that decides
@@ -169,6 +171,21 @@ def beats_record(db, athlete_id, source, row_id, catalogue):
                for record in compute_records(db, athlete_id, catalogue)["records"])
 
 
+def training_value(db, athlete_id, measure, since):
+    """Active days: distinct days with a set, workout, training session, form set or jump. Volume: kg x reps."""
+    day = since[:10] if since else None
+    if measure == "volume":
+        return db.execute("SELECT COALESCE(SUM(reps * load_kg), 0) FROM set_logs WHERE athlete_id = ? "
+                          "AND (? IS NULL OR day >= ?)", (athlete_id, day, day)).fetchone()[0]
+    return db.execute(
+        "SELECT COUNT(DISTINCT d) FROM (SELECT day AS d FROM set_logs WHERE athlete_id = :a "
+        "UNION SELECT day FROM training_sessions WHERE athlete_id = :a "
+        "UNION SELECT substr(started_at, 1, 10) FROM workouts WHERE athlete_id = :a "
+        "UNION SELECT substr(created_at, 1, 10) FROM form_sets WHERE athlete_id = :a "
+        "UNION SELECT substr(created_at, 1, 10) FROM jumps WHERE athlete_id = :a) WHERE :d IS NULL OR d >= :d",
+        {"a": athlete_id, "d": day}).fetchone()[0]
+
+
 def display_name(name):
     """First name and last initial: "Maria Ivanova" becomes "Maria I."."""
     parts = name.split()
@@ -204,14 +221,15 @@ def install(app, h):
         return leaderboard_state(db.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone())
 
     @app.get("/api/clubs/me/leaderboard")
-    def leaderboard(measure: Literal["jump_height", "flight_time"] = "jump_height",
+    def leaderboard(measure: Literal["active_days", "volume", "jump_height", "flight_time"] = "jump_height",
                     period: Literal["30", "90", "all"] = "all", view: Literal["front", "side"] = "front",
                     group_id: Annotated[int | None, Query(gt=0, le=SQLITE_MAX)] = None,
                     user=Depends(current_user), db=Depends(get_db)):
         if group_id is not None and h.scoped_group(db, user, group_id)["club_id"] != user["club_id"]:
             raise HTTPException(404, "Group not found")
         since = None if period == "all" else (datetime.now(timezone.utc) - timedelta(days=int(period))).isoformat()
-        field, unit, digits = JUMP_MEASURES[measure]
+        jump = measure in JUMP_MEASURES
+        field, unit, digits = JUMP_MEASURES[measure] if jump else (None, *TRAINING_MEASURES[measure])
         rows, not_shown = [], 0
         for athlete in db.execute(
                 "SELECT * FROM users WHERE role = 'athlete' AND active = 1 AND club_id = ? AND (? IS NULL OR id IN "
@@ -219,6 +237,12 @@ def install(app, h):
                 (user["club_id"], group_id, group_id)):
             if not on_leaderboard(athlete):
                 not_shown += 1
+                continue
+            if not jump:
+                value = training_value(db, athlete["id"], measure, since)
+                if value:
+                    rows.append({"name": display_name(athlete["name"]), "value": round(value), "date": None,
+                                 "fps_class": 0, "you": athlete["id"] == user["id"]})
                 continue
             # The athlete's record under the same rule as their records page, per frame-rate class of this view.
             for (jumps_view, rate), jumps in jump_groups(valid_jumps(db, athlete["id"], since)[0], measure).items():
@@ -235,7 +259,7 @@ def install(app, h):
             tied = index > first and row["value"] == rows[index - 1]["value"]
             row["rank"] = rows[index - 1]["rank"] if tied else index - first + 1
         result = {"measure": measure, "unit": unit, "period": period, "group_id": group_id, "view": view,
-                  "smallest_change": SMALLEST_CHANGE[view][measure], "rows": rows}
+                  "smallest_change": SMALLEST_CHANGE[view][measure] if jump else None, "rows": rows}
         if user["role"] == "athlete":
             result["me"] = leaderboard_state(user)
         else:

@@ -13,10 +13,11 @@ Object.assign(dictionary.bg, {
   recPeriod:'Период', rec30:'30 дни', rec90:'90 дни', recAll:'Цялото време', recMeasure:'Показател', recGroup:'Група',
   recAllGroups:'Целият клуб', recNotShown:'Не са показани (не участват или чакат потвърждение от треньора): ',
   recYou:'Вие', recOptIn:'Покажи ме в класацията на клуба',
-  recOptInNote:'Членовете на клуба виждат само малкото Ви име, първата буква на фамилията и най-добрия Ви скок. Можете да се откажете по всяко време.',
+  recOptInNote:'Членовете на клуба виждат само малкото Ви име, първата буква на фамилията и резултата Ви в класацията. Можете да се откажете по всяко време.',
   recAwaitCoach:'Под 18 години: треньорът също трябва да потвърди участието.', recEmptyBoard:'Още няма класирани спортисти за този период.',
   recStatus:'Участие в класацията', recOptedIn:'Спортистът участва', recOptedOut:'Спортистът не участва', recShown:'Показан', recHidden:'Скрит',
   recAllow:'Потвърдете участието (под 18 г.)', recDisallow:'Оттеглете потвърждението', recUnder18:'Под 18 години',
+  recActive:'Активни дни', recVolume:'Обем (кг × повт.)', recDays:'дни',
   recScale:'обща скала 0–', recCm:'см', recMs:'мс', recKg:'кг', recSec:'сек'
 });
 Object.assign(dictionary.en, {
@@ -32,14 +33,15 @@ Object.assign(dictionary.en, {
   recPeriod:'Period', rec30:'30 days', rec90:'90 days', recAll:'All time', recMeasure:'Measure', recGroup:'Group',
   recAllGroups:'Whole club', recNotShown:'Not shown (not opted in or awaiting the coach’s confirmation): ',
   recYou:'You', recOptIn:'Show me on the club leaderboard',
-  recOptInNote:'Club members see only your first name, last initial and best jump. You can turn this off at any time.',
+  recOptInNote:'Club members see only your first name, last initial and your result on the board. You can turn this off at any time.',
   recAwaitCoach:'Under 18: your coach also needs to confirm.', recEmptyBoard:'No ranked athletes for this period yet.',
   recStatus:'Leaderboard participation', recOptedIn:'Athlete opted in', recOptedOut:'Athlete not opted in', recShown:'Shown', recHidden:'Hidden',
   recAllow:'Confirm participation (under 18)', recDisallow:'Withdraw confirmation', recUnder18:'Under 18',
+  recActive:'Active days', recVolume:'Volume (kg × reps)', recDays:'days',
   recScale:'shared scale 0–', recCm:'cm', recMs:'ms', recKg:'kg', recSec:'s'
 });
-state.board = {measure:'jump_height', period:'all', view:'front', group:''};
-const REC_LABEL = {jump_height:'recHeight', flight_time:'recFlight', heaviest_set:'recHeaviest', estimated_1rm:'recEstimate', form_hold:'recHold'};
+state.board = {measure:'active_days', period:'all', view:'front', group:''};
+const REC_LABEL = {active_days:'recActive', volume:'recVolume', jump_height:'recHeight', flight_time:'recFlight', heaviest_set:'recHeaviest', estimated_1rm:'recEstimate', form_hold:'recHold'};
 const REC_PERIOD = {'30':'rec30', '90':'rec90', all:'recAll'};
 
 async function recordsData(view) {
@@ -59,7 +61,7 @@ function boardJump(measure, value) {
   return {flight_time_ms:flight, jump_height_cm:9.80665 * (flight / 1000) ** 2 / 8 * 100, warnings:[]};
 }
 function recValue(record) {
-  const unit = {cm:'recCm', ms:'recMs', kg:'recKg'}[record.unit];
+  const unit = {cm:'recCm', ms:'recMs', kg:'recKg', days:'recDays'}[record.unit];
   if (record.measure === 'form_hold') return format(record.value / 1000) + ' ' + t('recSec');
   const digits = record.unit === 'ms' ? 'flight_time_ms' : undefined;
   return format(record.value, digits) + ' ' + t(unit) + (record.reps && record.measure === 'heaviest_set' ? ' × ' + record.reps : '');
@@ -160,12 +162,13 @@ function leaderboard(content) {
   const data = state.leaderboard;
   const own = state.user.role === 'athlete';
   const pick = change => { Object.assign(state.board, change); load('leaderboard'); };
+  const jump = data.smallest_change != null;
   const hero = overviewHero(t('recClubBoard'), t('recBoard'), t(REC_LABEL[data.measure]) + ' · ' +
-    t(data.view === 'side' ? 'recSide' : 'recFront') + ' · ' + t(REC_PERIOD[data.period]));
+    (jump ? t(data.view === 'side' ? 'recSide' : 'recFront') + ' · ' : '') + t(REC_PERIOD[data.period]));
   const controls = node('div', null, 'board-controls');
-  controls.append(segmented('recMeasure', [['jump_height', 'recHeight'], ['flight_time', 'recFlight']], data.measure, measure => pick({measure})),
-    segmented('recPeriod', [['30', 'rec30'], ['90', 'rec90'], ['all', 'recAll']], data.period, period => pick({period})),
-    segmented('recView', [['front', 'recFront'], ['side', 'recSide']], data.view, view => pick({view})));
+  controls.append(segmented('recMeasure', [['active_days', 'recActive'], ['volume', 'recVolume'], ['jump_height', 'recHeight'], ['flight_time', 'recFlight']], data.measure, measure => pick({measure})),
+    segmented('recPeriod', [['30', 'rec30'], ['90', 'rec90'], ['all', 'recAll']], data.period, period => pick({period})));
+  if (jump) controls.append(segmented('recView', [['front', 'recFront'], ['side', 'recSide']], data.view, view => pick({view})));
   const groups = state.boardGroups.filter(g => g.club_id === state.user.club_id);
   if (groups.length) {
     const select = node('select'); select.id = 'board-group'; select.setAttribute('aria-label', t('recGroup'));
@@ -177,7 +180,7 @@ function leaderboard(content) {
   }
   hero.append(controls);
   const rows = data.rows;
-  if (rows.length) {
+  if (rows.length && jump) {
     const scale = data.measure === 'jump_height' ? Math.ceil(Math.max(40, rows[0].value * 1.15) / 10) * 10 : 60;
     const board = node('section', null, 'flight-board');
     board.append(node('h2', t(REC_LABEL[data.measure]) + ' · ' + t('recScale') + scale + ' ' + t('recCm')));
@@ -206,17 +209,18 @@ function leaderboard(content) {
   }
   if (!rows.length) content.append(node('p', t('recEmptyBoard'), 'empty'));
   else {
-    const grid = table(['recRank', 'recName', 'recBest', 'recFps', 'date'], t('recBoard'));
+    const grid = table(['recRank', 'recName', 'recBest', ...(jump ? ['recFps', 'date'] : [])], t('recBoard'));
     grid.wrap.classList.add('club-table', 'board-table');
     grid.head.children[0].className = 'num'; grid.head.children[2].className = 'num';
     for (const row of rows) {
       const tr = node('tr', null, row.you ? 'own-row' : null);
       tr.append(node('td', String(row.rank), 'num'), node('td', row.name + (row.you ? ' · ' + t('recYou') : '')),
-        node('td', recValue({...row, unit:data.unit, measure:data.measure}), 'num'), node('td', String(row.fps_class)),
-        node('td', date(row.date)));
+        node('td', recValue({...row, unit:data.unit, measure:data.measure}), 'num'));
+      if (jump) tr.append(node('td', String(row.fps_class)), node('td', date(row.date)));
       grid.body.append(tr);
     }
-    content.append(grid.wrap, node('p', t('recBoardNote').replace('{v}', recValue({value:data.smallest_change, unit:data.unit, measure:data.measure})), 'muted'));
+    content.append(grid.wrap);
+    if (jump) content.append(node('p', t('recBoardNote').replace('{v}', recValue({value:data.smallest_change, unit:data.unit, measure:data.measure})), 'muted'));
   }
   if (!own) content.append(node('p', t('recNotShown') + format(data.not_shown), 'muted board-hidden'));
 }

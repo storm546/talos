@@ -54,9 +54,9 @@
     <string name="workout_set">Set</string>
     <string name="workout_previous">Last</string>
     <string name="workout_reps">Reps</string>
-    <string name="workout_rpe">RPE</string>
+    <string name="workout_rpe">Effort</string>
     <string name="workout_done_set">Set %1$d of %2$s done</string>
-    <string name="workout_set_invalid">Enter reps from 1 to 200, a load up to 1000 kg and RPE up to 10.</string>
+    <string name="workout_set_invalid">Enter reps from 1 to 200, a load up to 1000 kg and effort up to 10.</string>
     <string name="workout_add_set">+ Set</string>
     <string name="workout_link">Superset with next</string>
     <string name="workout_unlink">Split superset</string>
@@ -143,7 +143,7 @@
     <string name="timer_done">Timer finished</string>
     <string name="timer_total">Total time</string>
     <string name="timer_log">Log %1$d min as conditioning</string>
-    <string name="timer_log_note">Adds the minutes to today\'s check-in. Add your effort (RPE) there and save.</string>
+    <string name="timer_log_note">Adds the minutes to today\'s check-in. Add how hard it was there and save.</string>
     <string name="timer_again">New timer</string>
     <string name="timer_channel">Running timers</string>
     <string name="timer_done_channel">Finished timers</string>

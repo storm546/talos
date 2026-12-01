@@ -623,26 +623,17 @@ class MainActivity : Activity() {
         text(getString(R.string.checkin_scale), 14)
         if (message != null) notice(message, caution = true)
         val keys = listOf("sleep", "fatigue", "soreness", "stress", "mood")
-        val groups = listOf(R.string.checkin_sleep, R.string.checkin_fatigue, R.string.checkin_soreness,
-            R.string.checkin_stress, R.string.checkin_mood).mapIndexed { index, label ->
-            text(getString(label), 16)
-            RadioGroup(this).apply {
-                orientation = RadioGroup.HORIZONTAL
-                for (score in 1..5) addView(RadioButton(this@MainActivity).apply {
-                    id = View.generateViewId(); text = score.toString(); tag = score
-                    setTextColor(ink); buttonTintList = ColorStateList.valueOf(green)
-                    minHeight = dp(48); setPadding(0, 0, 0, 0)
-                    segment()
-                    contentDescription = getString(label) + ": " + score
-                    isChecked = score == saved?.optInt(keys[index], 0)
-                }, RadioGroup.LayoutParams(0, -2, 1f))
-                page.addView(this)
-            }
+        val groups = listOf(R.string.checkin_sleep to R.array.checkin_sleep_words, R.string.checkin_fatigue to R.array.checkin_fatigue_words,
+            R.string.checkin_soreness to R.array.checkin_soreness_words, R.string.checkin_stress to R.array.checkin_stress_words,
+            R.string.checkin_mood to R.array.checkin_mood_words).mapIndexed { index, (label, words) ->
+            scalePicker(getString(label), 1..5, resources.getStringArray(words).toList(), saved?.optInt(keys[index], 0))
         }
         fun optional(key: String) = if (saved == null || saved.isNull(key)) "" else saved.getString(key)
+        section(R.string.checkin_training).setPadding(0, dp(22), 0, 0)
         val minutes = field(getString(R.string.checkin_minutes), optional("training_minutes"), InputType.TYPE_CLASS_NUMBER)
-        val rpe = field(getString(R.string.checkin_rpe), optional("rpe"), InputType.TYPE_CLASS_NUMBER)
-        text(getString(R.string.checkin_optional), 14)
+        val effort = scalePicker(getString(R.string.checkin_rpe), 0..10, resources.getStringArray(R.array.effort_words).toList(),
+            optional("rpe").toIntOrNull(), small = true, optional = true)
+        text(getString(R.string.checkin_optional), 14).setPadding(0, dp(8), 0, 0)
         section(R.string.rd_morning).setPadding(0, dp(18), 0, 0)
         val healthSlot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; page.addView(this) }
         val restingHr = field(getString(R.string.rd_resting_hr_field), optional("resting_hr"), InputType.TYPE_CLASS_NUMBER)
@@ -663,16 +654,13 @@ class MainActivity : Activity() {
             validation.visibility = View.VISIBLE
         }
         button(getString(R.string.checkin_save), primary = true) {
-            val unanswered = groups.firstOrNull { it.checkedRadioButtonId == View.NO_ID }
-            if (unanswered != null) {
+            if (groups.any { it.value() == null }) {
                 showValidation(getString(R.string.checkin_choose_scores))
                 return@button
             }
             val body = try { checkinBody(
-                groups.map { group ->
-                    group.findViewById<RadioButton>(group.checkedRadioButtonId).tag as Int
-                },
-                minutes.text.toString(), rpe.text.toString(), restingHr.text.toString(), hrv.text.toString(),
+                groups.map { it.value()!! },
+                minutes.text.toString(), effort.value()?.toString() ?: "", restingHr.text.toString(), hrv.text.toString(),
                 bedtime.text.toString(), wakeTime.text.toString()) } catch (e: AppError) {
                 showValidation(errorMessage(e)); return@button
             }

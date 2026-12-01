@@ -54,7 +54,7 @@
     <string name="workout_set">Сер.</string>
     <string name="workout_previous">Преди</string>
     <string name="workout_reps">Повт.</string>
-    <string name="workout_rpe">RPE</string>
+    <string name="workout_rpe">Усилие</string>
     <string name="workout_done_set">Серия %1$d на %2$s е направена</string>
     <string name="workout_set_invalid">Въведете от 1 до 200 повторения, тежест до 1000 кг и усилие до 10.</string>
     <string name="workout_add_set">+ Серия</string>
@@ -143,7 +143,7 @@
     <string name="timer_done">Таймерът приключи</string>
     <string name="timer_total">Общо време</string>
     <string name="timer_log">Запишете %1$d мин кондиция</string>
-    <string name="timer_log_note">Добавя минутите към днешното отбелязване. Попълнете усилието (RPE) и запазете.</string>
+    <string name="timer_log_note">Добавя минутите към днешното отбелязване. Попълнете колко тежко беше и запазете.</string>
     <string name="timer_again">Нов таймер</string>
     <string name="timer_channel">Активни таймери</string>
     <string name="timer_done_channel">Приключили таймери</string>

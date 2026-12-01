@@ -226,6 +226,35 @@ def test_leaderboard_shows_opted_in_athletes_with_short_names(api, auth):
     assert client.get("/api/clubs/me/leaderboard?view=top", headers=athlete2).status_code == 422
 
 
+def test_leaderboard_ranks_training_not_only_jumps(api, auth):
+    client, _ = api
+    people = []
+    for index, name in enumerate(("Ana Petrova", "Boris Kolev")):
+        _, headers = make_athlete(client, auth, email=f"tr{index}@demo.test")
+        with main.database(api[1]) as db:
+            db.execute("UPDATE users SET name = ? WHERE email = ?", (name, f"tr{index}@demo.test"))
+        client.patch("/api/me/profile", json={"leaderboard_opt_in": True}, headers=headers)
+        people.append(headers)
+    squat = exercise_id(client, people[0])
+    log_set(client, people[0], squat, 5, 100, offset=-1)
+    log_set(client, people[0], squat, 5, 100, offset=-1)  # same day counts once
+    old = log_set(client, people[0], squat, 5, 80, offset=-2)
+    with main.database(api[1]) as db:  # the API accepts only recent days; age this one past the 30-day window
+        db.execute("UPDATE set_logs SET day = ? WHERE id = ?", ((datetime.now(timezone.utc) - timedelta(days=40)).date().isoformat(), old))
+    log_set(client, people[1], squat, 10, 60, offset=-2)
+    jump(client, people[1], 50)  # a jump today is an active day too
+    days = {row["name"]: row["value"] for row in board(client, people[0], measure="active_days")["rows"]}
+    assert days["Ana P."] == 2 and days["Boris K."] == 2
+    recent = {row["name"]: row["value"] for row in board(client, people[0], measure="active_days", period="30")["rows"]}
+    assert recent["Ana P."] == 1 and recent["Boris K."] == 2
+    volume = board(client, people[0], measure="volume")
+    assert volume["unit"] == "kg" and volume["smallest_change"] is None
+    ranked = {row["name"]: (row["value"], row["rank"]) for row in volume["rows"]}
+    assert ranked["Ana P."][0] == 1400 and ranked["Boris K."][0] == 600
+    assert ranked["Ana P."][1] < ranked["Boris K."][1]
+    assert [row["rank"] for row in volume["rows"]] == sorted(row["rank"] for row in volume["rows"])
+
+
 def test_withdrawn_consent_or_deactivation_removes_an_athlete(api, auth):
     client, path = api
     athlete1 = user_id(path, "athlete1")

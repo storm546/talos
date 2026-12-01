@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="records_title">Records</string>
-    <string name="records_intro">Your best results from jumps, sets and holds you have already recorded.</string>
-    <string name="records_empty">No records yet. They appear after your first jump or weighted set.</string>
+    <string name="records_intro">Your best lifts, holds, field tests and jumps.</string>
+    <string name="records_empty">No records yet. They appear after your first weighted set, field test or jump.</string>
     <string name="records_new">New record</string>
     <string name="records_height">Jump height</string>
     <string name="records_flight">Flight time</string>
@@ -16,6 +16,13 @@
     <string name="records_set">%1$s × %2$d</string>
     <string name="records_seconds">%1$s s</string>
     <string name="records_ms">%1$s ms</string>
+    <string name="leaderboard_active">Active days</string>
+    <string name="leaderboard_volume">Volume</string>
+    <string name="leaderboard_jump">Jump</string>
+    <string name="leaderboard_days">%1$d days</string>
+    <string name="leaderboard_active_note">Days with any logged training: a gym set, a session, a form set or a jump.</string>
+    <string name="leaderboard_volume_note">Total weight moved: kilograms × reps from every logged set.</string>
+    <string name="leaderboard_jump_note">Best countermovement jump, front camera view.</string>
     <string name="leaderboard_title">Leaderboard</string>
     <string name="leaderboard_period_30">30 days</string>
     <string name="leaderboard_period_90">90 days</string>
@@ -25,7 +32,7 @@
     <string name="leaderboard_your_place">Your place</string>
     <string name="leaderboard_not_ranked">You are not on the leaderboard for this period.</string>
     <string name="leaderboard_opt_in">Show me on the club leaderboard</string>
-    <string name="leaderboard_opt_in_note">Club members see only your first name, the first letter of your surname and your best jump. Nothing else is shared, and you can turn this off at any time.</string>
+    <string name="leaderboard_opt_in_note">Club members see only your first name, the first letter of your surname and your result on the board. Nothing else is shared, and you can turn this off at any time.</string>
     <string name="leaderboard_await_coach">You are under 18, so your coach also needs to confirm before you appear.</string>
     <string name="leaderboard_empty">No one is ranked for this period yet.</string>
     <string name="records_view_front">front view</string>

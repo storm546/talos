@@ -49,7 +49,7 @@
     <string name="rd_sessions_title">Тренировки и натоварване</string>
     <string name="rd_sessions_day">Тренировки в този ден</string>
     <string name="rd_sessions_empty">Няма тренировки в този ден.</string>
-    <string name="rd_session_line">%1$d мин × RPE %2$d = %3$d</string>
+    <string name="rd_session_line">%1$d мин × усилие %2$d = %3$d</string>
     <string name="rd_from_checkin">от дневния отчет</string>
     <string name="rd_add_session">Добавете тренировка</string>
     <string name="rd_kind_practice">Тренировка</string>
@@ -58,11 +58,11 @@
     <string name="rd_kind_conditioning">Кондиция</string>
     <string name="rd_kind_other">Друго</string>
     <string name="rd_minutes">Минути</string>
-    <string name="rd_rpe">Усилие, RPE 0–10</string>
+    <string name="rd_rpe">Колко тежко, 0–10</string>
     <string name="rd_save_session">Запазете тренировката</string>
-    <string name="rd_session_invalid">Въведете минути 0–600 и RPE от 0 до 10.</string>
+    <string name="rd_session_invalid">Въведете минути 0–600 и усилие от 0 до 10.</string>
     <string name="rd_delete">Изтрийте</string>
-    <string name="rd_load_chart">Дневно натоварване, последните 28 дни (RPE × минути)</string>
+    <string name="rd_load_chart">Дневно натоварване, последните 28 дни (усилие × минути)</string>
     <string name="rd_week_load">Натоварване за 7 дни</string>
     <string name="rd_monotony">Монотонност</string>
     <string name="rd_strain">Напрежение</string>
