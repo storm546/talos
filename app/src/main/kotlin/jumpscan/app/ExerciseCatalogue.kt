@@ -59,7 +59,7 @@ private fun MainActivity.cataloguePills(labels: List<String>, selection: Int, pi
     }
     fun select(index: Int) = pills.forEachIndexed { position, pill ->
         pill.isSelected = position == index
-        styleButton(pill, false, if (pill.isSelected) ActionTone.TONAL else ActionTone.SECONDARY)
+        styleButton(pill, false, if (pill.isSelected) ActionTone.PRIMARY else ActionTone.SECONDARY)
     }
     select(selection)
     pills.forEachIndexed { index, pill -> pill.setOnClickListener { select(index); pick(index) } }
