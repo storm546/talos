@@ -12,10 +12,11 @@ import android.widget.TextView
 
 internal val settle = PathInterpolator(.2f, 0f, 0f, 1f)
 
-internal fun View.pressFeedback() = setOnTouchListener { view, event ->
+// Every press scales; only main actions also give a light tick, so tapping around the app does not buzz.
+internal fun View.pressFeedback(haptic: Boolean = false) = setOnTouchListener { view, event ->
     if (view.isEnabled) {
         val down = event.actionMasked == MotionEvent.ACTION_DOWN
-        if (down) view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        if (down && haptic) view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
         if (ValueAnimator.areAnimatorsEnabled() && (down || event.actionMasked in listOf(MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP))) {
             val scale = if (down) .97f else 1f
             view.animate().scaleX(scale).scaleY(scale).setStartDelay(0).setDuration(if (down) 75 else 220)

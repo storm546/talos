@@ -77,7 +77,7 @@ internal fun Context.styleButton(button: Button, primary: Boolean, tone: ActionT
     minHeight = resources.getDimensionPixelSize(R.dimen.touch_target)
     textSize = 16f
     stateListAnimator = null
-    pressFeedback()
+    pressFeedback(haptic = tone == ActionTone.PRIMARY)
 }
 
 internal fun MainActivity.skeleton(parent: LinearLayout) = LinearLayout(this).apply {
