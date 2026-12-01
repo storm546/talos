@@ -101,7 +101,7 @@ def run():
     def headers(user):
         return {"Authorization": f"Bearer bench-{user}"}
 
-    with TemporaryDirectory(dir=Path(__file__).parent, prefix="test-") as temporary:
+    with TemporaryDirectory(prefix="talos-benchmark-") as temporary:
         path = Path(temporary) / "benchmark.db"
         populate(path)
         with (TestClient(main.create_app(path), raise_server_exceptions=False) as client,

@@ -68,6 +68,7 @@ class MainActivity : Activity() {
     private val ink by lazy { getColor(R.color.ink) }
     private val muted by lazy { getColor(R.color.muted) }
     private val warning by lazy { getColor(R.color.warning) }
+    internal var gymData: GymData? = null
     private val labels = linkedMapOf(
         "fps" to R.string.fps,
         "flight_time_ms" to R.string.flight_time_ms,
@@ -85,6 +86,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WorkoutDraft.bindLegacy(this)
         test = prefs.getString("jump_test", "cmj") ?: "cmj"
         formChoice = FormChoice(prefs.getString("exercise", "squat") ?: "squat", prefs.getString("exercise_side", null))
         val retained = lastNonConfigurationInstance as? RetainedResult
@@ -373,6 +375,7 @@ class MainActivity : Activity() {
                 }
                 Triple(newToken, user.getString("name"), user.getLong("id"))
             }, { (newToken, name, id) ->
+            gymData = null
                 val prior = prefs.getLong("user_id", 0)
                 if (prior != id || base() != address) {
                     clearFlightMemory()
@@ -510,6 +513,7 @@ class MainActivity : Activity() {
 
     private fun signOutLocal() {
         clearFlightMemory(); showExperimental = false
+        gymData = null
         prefs.edit().remove("token").remove("name").remove("email").remove("user_id").apply()
         selectedSession = null
         resultSession = null

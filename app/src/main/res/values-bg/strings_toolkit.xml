@@ -1,17 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="tools_title">Инструменти</string>
-    <string name="tools_measure">Измерване</string>
-    <string name="tools_train">Тренировка</string>
-    <string name="tools_fuel">Хранене</string>
-    <string name="tools_body">Тяло</string>
     <string name="tools_club">Клуб</string>
-    <string name="tools_ask">Въпроси</string>
-    <string name="tools_pinned">Закачени</string>
-    <string name="tools_recent">Последно използвани</string>
-    <string name="tools_pin_hint">Задръжте инструмент, за да го закачите най-горе. Закачват се до четири.</string>
-    <string name="tools_pinned_now">„%1$s“ е закачен</string>
-    <string name="tools_unpinned_now">„%1$s“ е откачен</string>
     <string name="tool_jump">Тест със скок</string>
     <string name="tool_jump_note">Запис или видео на скок</string>
     <string name="tool_jump_history">История на скоковете</string>
@@ -40,12 +29,8 @@
     <string name="workout_start">Започнете</string>
     <string name="workout_streak">Тази седмица: %1$s</string>
     <string name="workout_empty">Празна тренировка</string>
-    <string name="workout_empty_note">Добавяте упражнения в движение</string>
     <string name="workout_today_plan">План за днес: %1$s</string>
     <string name="workout_templates">Шаблони</string>
-    <string name="workout_template_mine">Мой</string>
-    <string name="workout_template_club">Клубен</string>
-    <string name="workout_start_note">Редовете се попълват от последната Ви тренировка. Тренировката остава на телефона, докато не я завършите.</string>
     <string name="workout_status">Начало %1$s · %2$d от %3$d серии</string>
     <string name="workout_empty_hint">Добавете първото упражнение, за да започнете.</string>
     <string name="workout_superset_tag">Суперсерия %1$s</string>
@@ -181,12 +166,9 @@
     <string name="ask_training_draft">Според готовността и последните ми тренировки, каква тренировка да направя днес?</string>
     <string name="today_open_details">Подробно</string>
     <string name="today_hours_unit">ч</string>
-    <string name="today_sleep_need">нужда %1$s–%2$s ч</string>
     <string name="today_load_7d">7 дни</string>
-    <string name="today_load_usual">обичайно %1$s седмично</string>
     <string name="today_steps_unit">крачки</string>
     <string name="today_reps_unit">повт.</string>
-    <string name="today_days_unit">дни</string>
     <string name="today_s_unit">сек</string>
     <string name="today_steps">Крачки</string>
     <string name="today_quick_photo">Снимка на храна</string>
@@ -200,7 +182,6 @@
     <string name="today_ring_kcal">ккал от %1$s</string>
     <string name="today_ring_protein">белтъчини, г от %1$s</string>
     <string name="today_ring_load">натоварване, 7 дни · обичайно %1$s</string>
-    <string name="today_load_today">днес</string>
     <string name="today_exercises_unit">упр.</string>
     <string name="today_briefing_by">Написано от езиковия модел по Вашите изводи</string>
     <string name="food_ring_of">%1$s от %2$s</string>

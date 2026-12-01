@@ -61,11 +61,13 @@ Other server-side items:
 |---|---|---|
 | Docker base image `python:3.13-slim` | Debian packages under many licences | CHECK: only matters if the image itself is distributed; the repository ships only the Dockerfile |
 | Swagger UI at `/docs`, ReDoc at `/redoc` | Loaded at runtime from jsDelivr (swagger-ui-dist, Apache-2.0; ReDoc, MIT) and Google Fonts; not bundled | OK |
-| Dashboard fonts (`server/static/dashboard.css`) | `system-ui, -apple-system, "Segoe UI", sans-serif`; no font files bundled | OK |
+| Dashboard fonts (`server/static/fonts/`) | Self-hosted Space Grotesk and JetBrains Mono (woff2), notices `OFL-SpaceGrotesk.txt` and `OFL-JetBrainsMono.txt` beside them; see the fonts section below | OK (SIL OFL 1.1) |
 | Dashboard icons | Favicon is an inline SVG drawn for the project; overview-card icons are Unicode characters (✓ ◷ ↗ ≋) rendered by the viewer's system font; no icon library | OK |
 | Open Food Facts product data (fetched per barcode, not bundled) | Saved as club foods with `source` "Open Food Facts" and the product URL | ODbL 1.0 (database), DbCL 1.0 (contents) | OK: attribution is stored with each scanned food and shown in the app; the club database is not redistributed. CHECK: if foods are ever exported or shared beyond the club, the ODbL share-alike terms apply to that extract |
-| OpenStreetMap data (nearby supermarkets and greengrocers, fetched per request from the Overpass API, not bundled; SPEC 10.6) | Shop name, brand and position, cached in server memory for one day per ~1 km cell, never written to disk | ODbL 1.0 | OK: "© OpenStreetMap contributors, ODbL" is returned with every result and shown in the app under the store list. CHECK: the public Overpass instance has a fair-use policy; a busy club should run or choose its own instance (`JUMPSCAN_OVERPASS_URL`) |
+| OpenStreetMap data (nearby supermarkets and greengrocers, fetched per request from the Overpass API, or from Nominatim search as the fallback, not bundled; SPEC 10.6) | Shop name, brand and position, cached in server memory for one day per ~1 km cell, never written to disk | ODbL 1.0 | OK: "© OpenStreetMap contributors, ODbL" is returned with every result and shown in the app under the store list. CHECK: the public Overpass instance has a fair-use policy; a busy club should run or choose its own instance (`JUMPSCAN_OVERPASS_URL`) |
 | `server/data/foods.csv` | Subset of about 330 foods from USDA FoodData Central, Foundation Foods (2025-12-18) and SR Legacy (2018-04); header states CC0 1.0. Bulgarian names are the project's own | OK (CC0; USDA asks for, but does not require, citation; the file header already cites it) |
+| `server/data/common_catalog.sqlite` | 13 588 foods from USDA FoodData Central (SR Legacy April 2018, Foundation Foods, FNDDS), per 100 g with servings and micronutrients; the file's `metadata` table records dataset, source URL and licence | OK (CC0 1.0) |
+| `server/data/catalog_bg.csv` | Bulgarian names for catalogue foods, keyed by source and FDC id; the project's own translations | OK (project's own work, GPL-3.0 with the repository) |
 
 ## 3. Android app and core (Kotlin, shipped in the APK)
 

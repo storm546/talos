@@ -18,6 +18,7 @@ from fastapi import Depends, Header, HTTPException, Query
 from pydantic import AfterValidator, Field, StringConstraints, ValidationError, create_model
 
 from . import readiness_api as rd, training_nutrition_api as tn
+from .exercise_catalogue import Equipment, Muscle
 from .display_dates import display_date
 from .response_data import json_chunks
 
@@ -79,6 +80,8 @@ TEMPERATURE = 0.2
 # Intent router (SPEC 10.4): word stems in Bulgarian and English choose a smaller tool set; a message that matches no
 # intent gets every tool. Staff always get the athlete list so they can name an athlete.
 INTENTS = {
+    "catalogue": (r"\bdumbbells?\b|\bkettlebells?\b|\bbarbells?\b|\bcable\b|\blats\b|дъмбел|пудовк|щанг|скрипец|мускул",
+                  ("list_exercises",)),
     "food": (r"food|ate\b|eat|meal|breakfast|lunch|dinner|snack|calorie|kcal|protein|carb|\bfat\b|gram|yog|chicken|"
              r"rice|banana|oat|potato|egg|храна|хран|ядох|изядох|ям\b|закуск|обяд|вечер|междинн|калори|ккал|протеин|"
              r"белтък|въглехидрат|мазнин|грам|\d+ ?г\b|кисело|мляко|ориз|яйц|орех|пъстърв|weigh|тежа|тегло|кантар",
@@ -410,7 +413,9 @@ def build_tools(h, operations):
     read("list_comments", "list_comments", "Read the athlete's comment thread.", **target, **paging)
     read("list_plans", "list_plans", "List visible training plans.")
     read("get_plan", "get_plan", "Read a visible training plan.", plan_id=(record_id, ...))
-    read("list_exercises", "list_exercises", "List scoped exercises and their IDs.")
+    read("list_exercises", "list_exercises", "Find scoped exercises and IDs by muscle, equipment or name; "
+         "returns primary and secondary muscles, equipment and measure.", muscle=(Muscle | None, None),
+         equipment=(Equipment | None, None), q=(Annotated[str, Field(max_length=100)] | None, None))
     read("list_set_logs", "list_set_logs", "List logged sets for an athlete (required for staff).",
          **optional_target, **days, **paging)
     read("training_summary", "training_summary", "Read weekly load and progression suggestions.",
@@ -650,14 +655,14 @@ def install(app, h, operations):
             h.require_role(user, "admin", "coach")
         return tool.invoke(args, user, db, emit)
 
-    def run_tool(name, raw, user, db, actions, language, today):
+    def run_tool(name, raw, user, db, actions, language, today, external):
         tool = tools.get(name)
         if tool is None:
             return {"error": "Unknown tool"}
         try:
             args = tool.arguments(raw)
             # Privacy: with an external model, nothing about a minor goes into the conversation, whoever asks.
-            minors = minor_ids(db) if model_is_external() else set()
+            minors = minor_ids(db) if external else set()
             if args.get("athlete_id") in minors:
                 return {"status": 403, "error": MINOR_DATA_DETAIL}
             result = invoke(name, tool, args, user, db)
@@ -669,6 +674,15 @@ def install(app, h, operations):
         except HTTPException as error:
             return {"status": error.status_code, "error": error.detail}
         if tool.body is None:
+            if name == 'list_exercises':
+                promoted = {row['target'] for row in db.execute(
+                    "SELECT audit.target FROM audit JOIN users ON users.id = json_extract(audit.detail, '$.athlete_id') "
+                    "WHERE audit.action = 'exercise_shared' AND users.under_18 = 1 AND NOT EXISTS "
+                    "(SELECT 1 FROM audit AS later WHERE later.target = audit.target AND later.id > audit.id "
+                    "AND later.action IN ('exercise_deleted', 'exercise_created'))")} if minors else set()
+                keys = ('id', 'name', 'name_en', 'muscles_primary', 'muscles_secondary', 'equipment', 'measure')
+                return {'data': [{key: exercise[key] for key in keys} for exercise in result
+                                 if exercise['owner_id'] not in minors and str(exercise['id']) not in promoted]}
             return {"data": without_minors(result, minors) if minors else result}
         action = {"tool": name, "args": args, "human_summary": describe_action(name, args, user, db, language, result, today)}
         actions.append(action)
@@ -689,6 +703,9 @@ def install(app, h, operations):
                 conversation(db, user_id, conversation_id)
                 history = turns(db, conversation_id, 6)
         chain, active = model_chain(), 0
+        if user['role'] == 'athlete' and user['under_18']:
+            chain = [entry for entry in chain if not model_is_external(entry[0])]
+        external = any(model_is_external(entry[0]) for entry in chain)
         names = route_tools([body.message] + [turn["message"] for turn in history[:1]], user["role"])
         offered = [d for d in definitions if names is None or d["function"]["name"] in names]
         today = datetime.now(timezone.utc).date()
@@ -753,7 +770,7 @@ def install(app, h, operations):
                         raise HTTPException(409, "Assistant data changed; start a new conversation.")
                     for call in clean_calls:
                         result = run_tool(call["function"]["name"], call["function"]["arguments"], fresh, db, actions,
-                                          language, today)
+                                          language, today, external)
                         messages.append({"role": "tool", "tool_call_id": call["id"], "content": tool_content(result)})
 
         proposal = None

@@ -85,7 +85,7 @@ def test_exercise_create_validate_delete(api, auth):
     created = client.post("/api/exercises", json=body, headers=coach)
     assert created.status_code == 201 and created.json()["name"] == "Мостче"
     assert client.post("/api/exercises", json=body, headers=coach).status_code == 409
-    assert client.post("/api/exercises", json=body, headers=auth("athlete1")).status_code == 403
+    assert client.post("/api/exercises", json=body, headers=auth("athlete1")).status_code == 409
     for bad in ({**body, "kind": "cardio"}, {**body, "name": " "}, {**body, "extra": 1}, {"kind": "strength"},
                 {**body, "name": "x" * 101}):
         assert client.post("/api/exercises", json=bad, headers=coach).status_code == 422
@@ -731,8 +731,9 @@ def test_seed_training_nutrition_is_idempotent_and_synthetic(api):
         assert db.execute("SELECT COUNT(*) FROM plans WHERE group_id IS NOT NULL").fetchone()[0] == 2  # one per demo group
         assert db.execute("SELECT COUNT(DISTINCT athlete_id) FROM set_logs").fetchone()[0] == 6
         assert db.execute("SELECT COUNT(DISTINCT day) FROM weights WHERE athlete_id = (SELECT id FROM users WHERE email = 'athlete1@demo.test')").fetchone()[0] == 12
-        assert db.execute("SELECT COUNT(*) FROM exercises").fetchone()[0] == 2 * len(  # seed and library (SPEC 10.8)
-            {name for name, *_ in EXERCISES} | {name for name, *_ in programs_api.LIBRARY}) and before["foods"] >= 300
+        assert db.execute("SELECT COUNT(*) FROM exercises").fetchone()[0] == 2 * len(
+            {name for name, *_ in EXERCISES} | {name for name, *_ in programs_api.LIBRARY}) + 2
+        assert before["foods"] >= 300
     seed(path)
     seed(path)
     with main.database(path) as db:

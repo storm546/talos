@@ -29,15 +29,12 @@
     <string name="week_kcal">Среден енергиен прием</string>
     <string name="week_protein">Среден прием на белтъчини</string>
     <string name="week_of_target">%1$s от %2$s</string>
-    <string name="week_grams">%1$s г</string>
     <string name="week_weight">Тренд на теглото</string>
     <string name="week_weight_change">%1$s → %2$s кг</string>
     <string name="week_summary_note">Обобщено от езиковия модел само по числата по-долу.</string>
     <string name="week_summary_pending">Обобщението се подготвя…</string>
     <string name="week_summary_unavailable">Обобщението не е налично в момента.</string>
     <string name="week_no_data">Тази седмица още няма записи. Направете отчет, запишете тренировка или храна и седмицата ще се попълни.</string>
-    <string name="week_failed">Седмицата не можа да се зареди. Проверете връзката и опитайте отново.</string>
-    <string name="week_card_line">%1$s %2$d%% · %3$s</string>
     <string name="adj_question">Не сте на 100%?</string>
     <string name="adj_title">Не съм на 100% днес</string>
     <string name="adj_intro">Кажете на Talos какъв е денят и планът ще се съобрази. Треньорът вижда само, че не сте на 100%, никога причината.</string>
@@ -54,8 +51,6 @@
     <string name="adj_flag">Не сте на 100%% днес: %1$s, %2$s</string>
     <string name="adj_change">Промяна</string>
     <string name="adj_rest_day">Ден за почивка</string>
-    <string name="adj_rest_note">Избрахте почивка днес. Планът продължава утре.</string>
-    <string name="adj_lighter_note" formatted="false">По-леко днес: една серия по-малко и 90 % от тежестта.</string>
     <string name="adj_failed">Не се записа. Проверете връзката и опитайте отново.</string>
     <string name="share_record">Споделяне</string>
     <string name="share_record_label">Споделете рекорда: %1$s</string>

@@ -32,7 +32,7 @@ METRICS = {
 
 @contextmanager
 def temporary_directory():
-    with tempfile.TemporaryDirectory(prefix="test-", dir=Path(__file__).parent) as directory:
+    with tempfile.TemporaryDirectory(prefix="talos-test-") as directory:
         yield Path(directory)
 
 
@@ -732,7 +732,7 @@ def test_seed_command_is_idempotent_and_environment_selects_database(monkeypatch
         path = directory / "seed.db"
         monkeypatch.setenv("JUMPSCAN_DB", str(path))
         for _ in range(2):
-            result = subprocess.run([sys.executable, "-m", "server.seed"], capture_output=True, text=True, check=True)
+            result = subprocess.run([sys.executable, "-m", "server.seed"], cwd=Path(__file__).parent.parent, capture_output=True, text=True, check=True)
             assert "Synthetic demo data" in result.stdout
         with main.database(path) as db:
             assert db.execute("SELECT COUNT(*) FROM clubs").fetchone()[0] == 2
@@ -778,7 +778,7 @@ def test_reset_demo_rebuilds_only_demo_data(api, auth, monkeypatch):
 
     monkeypatch.setenv("JUMPSCAN_DB", str(path))
     for _ in range(2):
-        subprocess.run([sys.executable, "-m", "server.seed", "--reset-demo"], capture_output=True, text=True, check=True)
+        subprocess.run([sys.executable, "-m", "server.seed", "--reset-demo"], cwd=Path(__file__).parent.parent, capture_output=True, text=True, check=True)
     assert client.get("/api/me", headers=demo_auth).status_code == 401
     login = client.post("/api/auth/login", json={"email": "athlete1@demo.test", "password": "demo1234"})
     assert login.status_code == 200 and login.json()["user"]["id"] == demo_id

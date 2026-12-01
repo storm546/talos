@@ -12,39 +12,9 @@ from typing import Literal
 
 from fastapi import Depends, HTTPException, Request
 
-# name, kind, lower body. Common gym and home exercises; Bulgarian names like the rest of the club catalogue.
-LIBRARY = (
-    ("Клякане със щанга", "strength", 1), ("Предно клякане", "strength", 1), ("Гоблет клякане", "strength", 1),
-    ("Клякане без тежест", "strength", 1), ("Мъртва тяга", "strength", 1), ("Румънска тяга", "strength", 1),
-    ("Лег преса", "strength", 1), ("Напади с дъмбели", "strength", 1), ("Български сплит клек", "strength", 1),
-    ("Хип тръст", "strength", 1), ("Глутеус мост", "strength", 1), ("Сгъване на бедрата на машина", "strength", 1),
-    ("Разгъване на бедрата на машина", "strength", 1), ("Повдигане на пръсти", "strength", 1),
-    ("Лежанка", "strength", 0), ("Лежанка с дъмбели на наклон", "strength", 0), ("Лицеви опори", "strength", 0),
-    ("Кофички", "strength", 0), ("Раменна преса със щанга", "strength", 0), ("Раменна преса с дъмбели", "strength", 0),
-    ("Странично повдигане с дъмбели", "strength", 0), ("Разгъване за трицепс на скрипец", "strength", 0),
-    ("Набирания", "strength", 0), ("Обърнато гребане", "strength", 0), ("Гребане със щанга", "strength", 0),
-    ("Гребане с дъмбел", "strength", 0), ("Вертикален скрипец", "strength", 0), ("Хоризонтален скрипец", "strength", 0),
-    ("Фейс пул", "strength", 0), ("Сгъване за бицепс с дъмбели", "strength", 0),
-    ("Планк", "mobility", 0), ("Повдигане на крака от вис", "strength", 0), ("Мобилност за глезени", "mobility", 0),
-    ("Леко бягане", "conditioning", 0), ("Скачане на въже", "conditioning", 0), ("Гребен ергометър", "conditioning", 0),
-)
+from .exercise_catalogue import LIBRARY, LIBRARY_VERSION, V1_SIZE, db_values
 
-# English names for the program preview in the English app; adopted templates use the club's (Bulgarian) names.
-NAMES_EN = {
-    "Клякане със щанга": "Back squat", "Предно клякане": "Front squat", "Гоблет клякане": "Goblet squat",
-    "Клякане без тежест": "Bodyweight squat", "Мъртва тяга": "Deadlift", "Румънска тяга": "Romanian deadlift",
-    "Лег преса": "Leg press", "Напади с дъмбели": "Dumbbell lunge", "Български сплит клек": "Bulgarian split squat",
-    "Хип тръст": "Hip thrust", "Глутеус мост": "Glute bridge", "Сгъване на бедрата на машина": "Leg curl",
-    "Разгъване на бедрата на машина": "Leg extension", "Повдигане на пръсти": "Calf raise",
-    "Лежанка": "Bench press", "Лежанка с дъмбели на наклон": "Incline dumbbell press", "Лицеви опори": "Push-up",
-    "Кофички": "Dip", "Раменна преса със щанга": "Overhead press", "Раменна преса с дъмбели": "Dumbbell shoulder press",
-    "Странично повдигане с дъмбели": "Lateral raise", "Разгъване за трицепс на скрипец": "Triceps pushdown",
-    "Набирания": "Pull-up", "Обърнато гребане": "Inverted row", "Гребане със щанга": "Barbell row",
-    "Гребане с дъмбел": "Dumbbell row", "Вертикален скрипец": "Lat pulldown", "Хоризонтален скрипец": "Seated cable row",
-    "Фейс пул": "Face pull", "Сгъване за бицепс с дъмбели": "Dumbbell curl",
-    "Планк": "Plank", "Повдигане на крака от вис": "Hanging leg raise", "Мобилност за глезени": "Ankle mobility",
-    "Леко бягане": "Easy run", "Скачане на въже": "Jump rope", "Гребен ергометър": "Rowing machine",
-}
+NAMES_EN = {name: metadata['name_en'] for name, _, _, metadata in LIBRARY}
 DAYS_EN = {"Горна A": "Upper A", "Долна A": "Lower A", "Горна B": "Upper B", "Долна B": "Lower B",
            "Бутане": "Push", "Дърпане": "Pull", "Крака": "Legs", "У дома": "Home"}
 HOLDS = {"Планк"}  # reps are holds of 30-45 s
@@ -96,15 +66,35 @@ PROGRAMS = {
 
 def init_schema(db):
     db.execute("CREATE TABLE IF NOT EXISTS club_library (club_id INTEGER PRIMARY KEY REFERENCES clubs(id) ON DELETE CASCADE)")
-    for (club_id,) in db.execute("SELECT id FROM clubs WHERE id NOT IN (SELECT club_id FROM club_library)").fetchall():
+    if 'version' not in {row['name'] for row in db.execute('PRAGMA table_info(club_library)')}:
+        db.execute('ALTER TABLE club_library ADD COLUMN version INTEGER NOT NULL DEFAULT 1')
+    for (club_id,) in db.execute('SELECT clubs.id FROM clubs LEFT JOIN club_library ON club_library.club_id = clubs.id '
+                                 'WHERE COALESCE(version, 0) < ?', (LIBRARY_VERSION,)).fetchall():
         add_library(db, club_id)
 
 
 def add_library(db, club_id):
-    """Once per club: names the club already has are kept as they are."""
-    if db.execute("INSERT OR IGNORE INTO club_library(club_id) VALUES (?)", (club_id,)).rowcount:
-        db.executemany("INSERT OR IGNORE INTO exercises(club_id, name, kind, lower_body) VALUES (?, ?, ?, ?)",
-                       [(club_id, *row) for row in LIBRARY])
+    installed = db.execute('SELECT version FROM club_library WHERE club_id = ?', (club_id,)).fetchone()
+    version = installed['version'] if installed else 0
+    if version >= LIBRARY_VERSION:
+        return
+    for index, (name, kind, lower, metadata) in enumerate(LIBRARY):
+        values = db_values(metadata)
+        changed = db.execute(
+            f"UPDATE exercises SET {', '.join(key + ' = ?' for key in values)} "
+            "WHERE club_id = ? AND owner_id IS NULL AND casefold(name) = ? AND muscles_primary = '[]' "
+            "AND muscles_secondary = '[]' AND equipment IS NULL AND measure = 'weight_reps' "
+            "AND name_en IS NULL AND cues_bg IS NULL AND cues_en IS NULL",
+            (*values.values(), club_id, name.casefold())).rowcount
+        if changed or (version == 1 and index < V1_SIZE):
+            continue
+        if db.execute('SELECT 1 FROM exercises WHERE club_id = ? AND casefold(name) = ?',
+                      (club_id, name.casefold())).fetchone() is None:
+            db.execute(f"INSERT INTO exercises(club_id, name, kind, lower_body, {', '.join(values)}) "
+                       f"VALUES (?, ?, ?, ?, {', '.join('?' for _ in values)})",
+                       (club_id, name, kind, lower, *values.values()))
+    db.execute('INSERT INTO club_library(club_id, version) VALUES (?, ?) '
+               'ON CONFLICT(club_id) DO UPDATE SET version = excluded.version', (club_id, LIBRARY_VERSION))
 
 
 def public(key, program):
@@ -132,8 +122,8 @@ def install(app, h):
                 raise HTTPException(403, "Consent must be recorded by a coach or admin before recording workout templates")
             shared = None if user["role"] == "athlete" else user["club_id"]
             add_library(db, user["club_id"])
-            ids = {row["name"]: row["id"] for row in db.execute("SELECT id, name FROM exercises WHERE club_id = ?",
-                                                               (user["club_id"],))}
+            ids = {row["name"]: row["id"] for row in db.execute(
+                "SELECT id, name FROM exercises WHERE club_id = ? AND owner_id IS NULL", (user["club_id"],))}
             program, created, skipped = PROGRAMS[key], [], set()
             for name, items in program["days"].items():
                 title = f"{program['title_bg']} · {name}" if len(program["days"]) > 1 else program["title_bg"]

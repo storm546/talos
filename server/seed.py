@@ -9,7 +9,9 @@ import random
 import secrets
 from statistics import median
 
-from .main import FormSet, Jump, database, database_path, init_db, password_hash
+from .main import FormSet, Jump, audit, database, database_path, init_db, password_hash
+from .exercise_catalogue import db_values
+from .programs_api import NAMES_EN, add_library
 from .readiness_api import copy_checkin_load
 from .training_nutrition_api import recipe_servings
 
@@ -233,6 +235,8 @@ def seed(path=None, *, reset=False, readiness=True):
 
         if new_athletes:
             seed_training_nutrition(db, user_ids, athlete_ids, groups, club_ids, today, new_athletes)
+            if 'athlete1' in new_athletes:
+                seed_exercise_catalogue(db, demo_club_id, athlete_ids['athlete1'], user_ids['coach'])
             if readiness:
                 seed_readiness(db, athlete_ids, today, new_athletes)
         copy_checkin_load(db)
@@ -450,15 +454,36 @@ def seed_food_v2(db, club_id):
             "recipe": (recipe[0], "serving", round(total / servings, 1))}
 
 
+def seed_exercise_catalogue(db, club_id, athlete_id, coach_id):
+    for name, name_en, equipment, primary, secondary, actor_id, owner_id in (
+        ('Хак клек', 'Hack squat', 'machine', ['quads'], ['glutes'], athlete_id, athlete_id),
+        ('Качване на ниска платформа с дъмбели', 'Low dumbbell step-up', 'dumbbell', ['quads', 'glutes'],
+         ['abductors'], coach_id, None),
+    ):
+        if db.execute('SELECT 1 FROM exercises WHERE club_id = ? AND casefold(name) = ? '
+                      'AND (? IS NULL OR owner_id IS NULL OR owner_id = ?)',
+                      (club_id, name.casefold(), owner_id, owner_id)).fetchone():
+            continue
+        values = db_values(dict(name=name, name_en=name_en, equipment=equipment, muscles_primary=primary,
+                                muscles_secondary=secondary))
+        cursor = db.execute(f"INSERT INTO exercises(club_id, owner_id, kind, lower_body, {', '.join(values)}) "
+                            f"VALUES (?, ?, 'strength', 1, {', '.join('?' for _ in values)})",
+                            (club_id, owner_id, *values.values()))
+        audit(db, actor_id, 'exercise_created', cursor.lastrowid)
+
+
 def seed_training_nutrition(db, user_ids, athlete_ids, groups, club_ids, today, new_athletes):
     """Seed synthetic exercises, plans, sets and nutrition in the demo clubs."""
     exercise_ids = {}
     for club_id in club_ids:
+        add_library(db, club_id)
         for name, kind, lower in EXERCISES:
+            if name in NAMES_EN:
+                continue
             db.execute("INSERT OR IGNORE INTO exercises(club_id, name, kind, lower_body) VALUES (?, ?, ?, ?)",
                        (club_id, name, kind, lower))
     demo_club_id = club_ids[0]
-    for row in db.execute("SELECT id, name FROM exercises WHERE club_id = ?", (demo_club_id,)):
+    for row in db.execute("SELECT id, name FROM exercises WHERE club_id = ? AND owner_id IS NULL", (demo_club_id,)):
         exercise_ids[row["name"]] = row["id"]
     starts_on = (today - timedelta(days=today.weekday() + 14)).isoformat()
     plans = {}
@@ -473,6 +498,8 @@ def seed_training_nutrition(db, user_ids, athlete_ids, groups, club_ids, today, 
             "VALUES (?, ?, ?, NULL, ?, 6, ?, ?)",
             (demo_club_id, title, groups[group_name], starts_on, PLAN_NOTE, user_ids["coach"]))
         for position, (weekday, name, sets, reps, reps_max, load, rpe) in enumerate(PLAN_ITEMS):
+            if name not in exercise_ids:
+                continue
             db.execute(
                 "INSERT INTO plan_items(plan_id, weekday, exercise_id, sets, reps, reps_max, load_kg, rpe_target, "
                 "position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -491,7 +518,7 @@ def seed_training_nutrition(db, user_ids, athlete_ids, groups, club_ids, today, 
             for session, days_ago in enumerate((12, 10, 8, 5, 3, 1)):
                 day = (today - timedelta(days=days_ago)).isoformat()
                 for weekday, name, sets, reps, reps_max, load, rpe in PLAN_ITEMS:
-                    if weekday != weekdays[session % len(weekdays)]:
+                    if weekday != weekdays[session % len(weekdays)] or name not in exercise_ids:
                         continue
                     for set_no in range(1, sets + 1):
                         if variant == 1:  # reaches the top of every range: a progression suggestion
@@ -556,7 +583,7 @@ def seed_workout_templates(db, user_ids, exercise_ids, club_id):
             row = db.execute("INSERT INTO workout_templates(owner_id, club_id, title, items) VALUES (?, ?, ?, ?) RETURNING id", (
                 user_ids[owner], club_id if shared else None, title, json.dumps([
                     {"exercise_id": exercise_ids[name], "sets": sets, "reps": reps, "load_kg": load, "rest_s": rest,
-                     "superset": superset} for name, sets, reps, load, rest, superset in items]))).fetchone()
+                     "superset": superset} for name, sets, reps, load, rest, superset in items if name in exercise_ids]))).fetchone()
         ids.append(row[0])
     return ids[0]
 

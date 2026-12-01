@@ -30,15 +30,12 @@
     <string name="week_kcal">Average energy intake</string>
     <string name="week_protein">Average protein</string>
     <string name="week_of_target">%1$s of %2$s</string>
-    <string name="week_grams">%1$s g</string>
     <string name="week_weight">Weight trend</string>
     <string name="week_weight_change">%1$s → %2$s kg</string>
     <string name="week_summary_note">Phrased by the language model from the numbers below only.</string>
     <string name="week_summary_pending">Preparing the summary…</string>
     <string name="week_summary_unavailable">The summary is unavailable right now.</string>
     <string name="week_no_data">Nothing logged this week yet. Check in, log a workout or a meal and the week fills itself.</string>
-    <string name="week_failed">The week could not be loaded. Check the connection and try again.</string>
-    <string name="week_card_line">%1$s %2$d%% · %3$s</string>
     <string name="adj_question">Not feeling 100%?</string>
     <string name="adj_title">Not feeling 100% today</string>
     <string name="adj_intro">Tell Talos how today is and your plan adapts. Your coach sees only that you are not at 100%, never the reason.</string>
@@ -55,8 +52,6 @@
     <string name="adj_flag">Not 100%% today: %1$s, %2$s</string>
     <string name="adj_change">Change</string>
     <string name="adj_rest_day">Rest day</string>
-    <string name="adj_rest_note">You chose rest today. Your plan is back tomorrow.</string>
-    <string name="adj_lighter_note" formatted="false">Lighter today: one set fewer and 90% of the load.</string>
     <string name="adj_failed">Could not save. Check the connection and try again.</string>
     <string name="share_record">Share</string>
     <string name="share_record_label">Share the record: %1$s</string>
