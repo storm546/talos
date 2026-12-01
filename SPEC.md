@@ -755,7 +755,7 @@ Built in waves; each wave ships as a beta.
   large countdown, audio and vibration cues, keeps running with the screen off (foreground service); a
   finished timer can be logged as a conditioning session (check-in training minutes).
 
-**Wave 2 — readiness and load (revised 2026-11-22 from local validation notes)**
+**Wave 2 — readiness and load (revised 2026-11-22)**
 Every score is JumpScan's own method from published sports science, shows "still learning" until it has
 enough data, explains what shaped it, and is framed as information for athlete and coach, never medical advice.
 - **Personal baselines:** per athlete, rolling 28-day mean and SD (minimum 7 values, else "still learning") of
