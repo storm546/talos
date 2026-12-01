@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from . import coaching as co
 from . import food_sources as fs
 from . import training_nutrition as tn
+from .exercise_catalogue import DEFAULTS as EXERCISE_COLUMNS, Equipment, Measure, Muscle, db_values, exercise_json
 from .weight_trend import daily_trend
 from .input_bounds import Offset, SQLITE_MAX, SqlitePath
 
@@ -32,15 +33,15 @@ LOG_DAYS_BACK = 30
 # kcal of one diary row: a food entry from its food, a quick add as typed (food_logs LEFT JOIN foods).
 LOG_KCAL = "COALESCE(food_logs.grams * foods.kcal / 100, food_logs.kcal)"
 
-SCHEMA = """
-    CREATE TABLE IF NOT EXISTS exercises (
+EXERCISES_TABLE = """
+    CREATE TABLE IF NOT EXISTS {table} (
         id INTEGER PRIMARY KEY,
         club_id INTEGER NOT NULL REFERENCES clubs(id) ON DELETE CASCADE,
         name TEXT NOT NULL,
         kind TEXT NOT NULL CHECK(kind IN ('strength', 'plyometric', 'mobility', 'conditioning')),
-        lower_body INTEGER NOT NULL DEFAULT 0 CHECK(lower_body IN (0, 1)),
-        UNIQUE(club_id, name)
-    );
+        lower_body INTEGER NOT NULL DEFAULT 0 CHECK(lower_body IN (0, 1))
+    );"""
+SCHEMA = EXERCISES_TABLE.format(table='exercises') + """
     CREATE TABLE IF NOT EXISTS plans (
         id INTEGER PRIMARY KEY,
         club_id INTEGER NOT NULL REFERENCES clubs(id) ON DELETE CASCADE,
@@ -186,6 +187,7 @@ FOOD_LOG_INDEXES = """CREATE INDEX IF NOT EXISTS food_logs_athlete ON food_logs(
 SCHEMA = SCHEMA.format(food_logs=FOOD_LOGS.format(name="food_logs"), food_log_indexes=FOOD_LOG_INDEXES)
 OLD_LOG_COLUMNS = "id, athlete_id, day, meal, food_id, grams, client_id, created_at"
 NEW_COLUMNS = {
+    "exercises": EXERCISE_COLUMNS,
     "set_logs": {"workout_id": "INTEGER REFERENCES workouts(id) ON DELETE SET NULL"},
     "foods": {"servings": "TEXT", "brand": "TEXT NOT NULL DEFAULT ''", "barcode": "TEXT",
               "source_url": "TEXT NOT NULL DEFAULT ''", "catalog_id": "TEXT", "nutrients": "TEXT",
@@ -206,6 +208,24 @@ def recipe_servings(total, servings_count):
 def init_schema(db):
     """Idempotent: tables, the under_18 column on older databases and the bundled food list."""
     db.executescript(SCHEMA)
+    if any(row['origin'] == 'u' for row in db.execute('PRAGMA index_list(exercises)')):
+        db.execute('PRAGMA foreign_keys = OFF')
+        try:
+            with db:
+                db.execute('BEGIN IMMEDIATE')
+                db.execute(EXERCISES_TABLE.format(table='exercises_catalogue'))
+                old_columns = {row['name'] for row in db.execute('PRAGMA table_info(exercises)')}
+                for name, declaration in EXERCISE_COLUMNS.items():
+                    if name in old_columns:
+                        db.execute(f'ALTER TABLE exercises_catalogue ADD COLUMN {name} {declaration}')
+                columns = ', '.join(sorted(old_columns))
+                db.execute(f'INSERT INTO exercises_catalogue ({columns}) SELECT {columns} FROM exercises')
+                db.execute('DROP TABLE exercises')
+                db.execute('ALTER TABLE exercises_catalogue RENAME TO exercises')
+                if db.execute('PRAGMA foreign_key_check').fetchone() is not None:
+                    raise sqlite3.IntegrityError('Invalid foreign key during exercise catalogue migration')
+        finally:
+            db.execute('PRAGMA foreign_keys = ON')
     columns = {row["name"] for row in db.execute("PRAGMA table_info(users)")}
     if "under_18" not in columns:
         db.execute("ALTER TABLE users ADD COLUMN under_18 INTEGER NOT NULL DEFAULT 0 CHECK(under_18 IN (0, 1))")
@@ -214,6 +234,8 @@ def init_schema(db):
         for name, declaration in additions.items():
             if name not in columns:
                 db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {declaration}")
+    db.execute('CREATE UNIQUE INDEX IF NOT EXISTS exercises_club_name ON exercises(club_id, name) WHERE owner_id IS NULL')
+    db.execute('CREATE UNIQUE INDEX IF NOT EXISTS exercises_owner_name ON exercises(owner_id, name) WHERE owner_id IS NOT NULL')
     if "label" not in {row["name"] for row in db.execute("PRAGMA table_info(food_logs)")}:
         # SQLite cannot drop NOT NULL in place: rebuild food_logs once, keeping every row and id.
         db.executescript(f"""BEGIN; {FOOD_LOGS.format(name="food_logs_v2")}
@@ -276,12 +298,38 @@ def stripped(value):
     return value.strip()
 
 
-class ExerciseBody(StrictModel):
+ExerciseKind = Literal["strength", "plyometric", "mobility", "conditioning"]
+Cue = Annotated[str, Field(min_length=1, max_length=120)]
+
+
+class ExerciseMetadata(StrictModel):
+    muscles_primary: list[Muscle] = Field(default_factory=list, max_length=20)
+    muscles_secondary: list[Muscle] = Field(default_factory=list, max_length=20)
+    equipment: Equipment | None = None
+    measure: Measure = 'weight_reps'
+    name_en: str | None = Field(default=None, min_length=1, max_length=100)
+    cues_bg: list[Cue] | None = Field(default=None, max_length=4)
+    cues_en: list[Cue] | None = Field(default=None, max_length=4)
+
+    @field_validator('name_en', 'cues_bg', 'cues_en')
+    @classmethod
+    def clean_metadata(cls, value):
+        return [stripped(cue) for cue in value] if isinstance(value, list) else stripped(value) if value is not None else None
+
+
+class ExerciseBody(ExerciseMetadata):
     name: str = Field(min_length=1, max_length=100)
-    kind: Literal["strength", "plyometric", "mobility", "conditioning"]
+    kind: ExerciseKind
     lower_body: bool = False
     club_id: int | None = Field(default=None, gt=0, le=SQLITE_MAX)
     _name = field_validator("name")(stripped)
+
+
+class ExercisePatch(ExerciseMetadata):
+    name: str = Field(default='', min_length=1, max_length=100)
+    kind: ExerciseKind = 'strength'
+    lower_body: bool = False
+    _name = field_validator('name')(stripped)
 
 
 class PlanItem(StrictModel):
@@ -619,9 +667,10 @@ def install(app, h):
             athlete_id = user["id"]
         return h.athlete_access(db, user, athlete_id)
 
-    def exercise_in_club(db, club_id, exercise_id):
-        row = db.execute("SELECT * FROM exercises WHERE id = ?", (exercise_id,)).fetchone()
-        if row is None or row["club_id"] != club_id:
+    def exercise_in_club(db, club_id, exercise_id, owner_id=None):
+        row = db.execute('SELECT id FROM exercises WHERE id = ? AND club_id = ? AND (owner_id IS NULL OR owner_id = ?)',
+                         (exercise_id, club_id, owner_id)).fetchone()
+        if row is None:
             raise HTTPException(422, "Unknown exercise")
         return row
 
@@ -695,40 +744,104 @@ def install(app, h):
 
     # --- exercises ---
 
+    exercise_select = ('SELECT exercises.*, users.name AS owner_name FROM exercises '
+                       'LEFT JOIN users ON users.id = exercises.owner_id ')
+
+    def exercise_row(db, exercise_id):
+        return db.execute(exercise_select + 'WHERE exercises.id = ?', (exercise_id,)).fetchone()
+
+    def scoped_exercise(db, user, exercise_id):
+        row = exercise_row(db, exercise_id)
+        if (row is None or (user['role'] != 'admin' and row['club_id'] != user['club_id']) or
+                (user['role'] == 'athlete' and row['owner_id'] not in (None, user['id']))):
+            raise HTTPException(404, 'Exercise not found')
+        return row
+
+    def check_exercise_name(db, club_id, name, owner_id, exercise_id=None):
+        if db.execute('SELECT 1 FROM exercises WHERE club_id = ? AND casefold(name) = ? AND id IS NOT ? '
+                      'AND (? IS NULL OR owner_id IS NULL OR owner_id = ?)',
+                      (club_id, name.casefold(), exercise_id, owner_id, owner_id)).fetchone():
+            raise HTTPException(409, 'An exercise with this name is already visible')
+
     @app.get("/api/exercises")
     def list_exercises(club_id: Annotated[int | None, Query(gt=0, le=SQLITE_MAX)] = None,
+                       muscle: Muscle | None = None, equipment: Equipment | None = None,
+                       q: Annotated[str | None, Query(max_length=100)] = None,
                        user=Depends(current_user), db=Depends(get_db)):
-        if user["role"] != "admin":
-            club_id = user["club_id"]
-        return [{**dict(r), "lower_body": bool(r["lower_body"])} for r in db.execute(
-            "SELECT * FROM exercises WHERE (? IS NULL OR club_id = ?) ORDER BY name, id", (club_id, club_id))]
+        role = user['role']
+        club_id = club_id if role == 'admin' else user['club_id']
+        if club_id is None and role != 'admin':
+            return []
+        folded = (q or '').strip().casefold()
+        rows = db.execute(exercise_select +
+                          'WHERE (? IS NULL OR exercises.club_id = ?) AND (? OR owner_id IS NULL OR owner_id = ?) '
+                          'AND (? IS NULL OR equipment = ?) '
+                          "AND (instr(casefold(exercises.name), ?) OR instr(casefold(COALESCE(name_en, '')), ?)) "
+                          'ORDER BY exercises.name, exercises.id',
+                          (club_id, club_id, role != 'athlete', user['id'], equipment, equipment, folded, folded))
+        exercises = map(exercise_json, rows)
+        return [row for row in exercises if muscle is None or muscle in row['muscles_primary'] + row['muscles_secondary']]
 
-    @app.post("/api/exercises", status_code=201)
-    def add_exercise(body: ExerciseBody, user=Depends(current_user), db=Depends(get_db)):
-        require_role(user, "admin", "coach")
-        club_id = staff_club(db, user, body.club_id)
-        try:
-            cursor = db.execute("INSERT INTO exercises(club_id, name, kind, lower_body) VALUES (?, ?, ?, ?)",
-                                (club_id, body.name, body.kind, body.lower_body))
-        except sqlite3.IntegrityError:
-            raise HTTPException(409, "An exercise with this name already exists in the club") from None
-        audit(db, user["id"], "exercise_created", cursor.lastrowid)
-        db.commit()
-        return {"id": cursor.lastrowid, "club_id": club_id, "name": body.name, "kind": body.kind,
-                "lower_body": body.lower_body}
+    @app.post('/api/exercises', status_code=201, dependencies=[Depends(current_user)])
+    def add_exercise(body: ExerciseBody, request: Request, db=Depends(get_db)):
+        with h.authorized_write(db, request) as (user, _):
+            owner_id = user['id'] if user['role'] == 'athlete' else None
+            if owner_id is not None:
+                need_consent(user, 'exercises')
+                if body.club_id is not None:
+                    raise HTTPException(422, 'club_id applies to staff only')
+            club_id = staff_club(db, user, body.club_id)
+            check_exercise_name(db, club_id, body.name, owner_id)
+            values = db_values(body.model_dump(exclude={'club_id'}))
+            cursor = db.execute(f"INSERT INTO exercises(club_id, owner_id, {', '.join(values)}) "
+                                f"VALUES (?, ?, {', '.join('?' for _ in values)})", (club_id, owner_id, *values.values()))
+            audit(db, user['id'], 'exercise_created', cursor.lastrowid)
+            return exercise_json(exercise_row(db, cursor.lastrowid))
 
-    @app.delete("/api/exercises/{exercise_id}", status_code=204)
-    def delete_exercise(exercise_id: SqlitePath, user=Depends(current_user), db=Depends(get_db)):
-        require_role(user, "admin", "coach")
-        row = db.execute("SELECT club_id FROM exercises WHERE id = ?", (exercise_id,)).fetchone()
-        if row is None or (user["role"] == "coach" and row["club_id"] != user["club_id"]):
-            raise HTTPException(404, "Exercise not found")
-        try:
-            db.execute("DELETE FROM exercises WHERE id = ?", (exercise_id,))
-        except sqlite3.IntegrityError:
-            raise HTTPException(409, "The exercise is used by a plan or by logged sets") from None
-        audit(db, user["id"], "exercise_deleted", exercise_id)
-        db.commit()
+    @app.patch('/api/exercises/{exercise_id}', dependencies=[Depends(current_user)])
+    def change_exercise(exercise_id: SqlitePath, body: ExercisePatch, request: Request, db=Depends(get_db)):
+        with h.authorized_write(db, request) as (user, _):
+            row = scoped_exercise(db, user, exercise_id)
+            if (user['role'] == 'athlete') != (row['owner_id'] is not None):
+                raise HTTPException(403, 'Not permitted to edit this exercise')
+            if user['role'] == 'athlete':
+                need_consent(user, 'exercises')
+            values = db_values(body.model_dump(exclude_unset=True))
+            if 'name' in values and values['name'].casefold() != row['name'].casefold():
+                check_exercise_name(db, row['club_id'], values['name'], row['owner_id'], exercise_id)
+            if values:
+                db.execute(f"UPDATE exercises SET {', '.join(key + ' = ?' for key in values)} WHERE id = ?",
+                           (*values.values(), exercise_id))
+                audit(db, user['id'], 'exercise_changed', exercise_id)
+            return exercise_json(exercise_row(db, exercise_id))
+
+    @app.post('/api/exercises/{exercise_id}/share', dependencies=[Depends(current_user)])
+    def share_exercise(exercise_id: SqlitePath, request: Request, db=Depends(get_db)):
+        with h.authorized_write(db, request) as (user, _):
+            require_role(user, 'admin', 'coach')
+            row = scoped_exercise(db, user, exercise_id)
+            if row['owner_id'] is None:
+                raise HTTPException(409, 'The exercise is already shared with the club')
+            check_exercise_name(db, row['club_id'], row['name'], None, exercise_id)
+            db.execute('UPDATE exercises SET owner_id = NULL WHERE id = ?', (exercise_id,))
+            audit(db, user['id'], 'exercise_shared', exercise_id,
+                  {'athlete_id': row['owner_id']})
+            return exercise_json(exercise_row(db, exercise_id))
+
+    @app.delete('/api/exercises/{exercise_id}', status_code=204, dependencies=[Depends(current_user)])
+    def delete_exercise(exercise_id: SqlitePath, request: Request, db=Depends(get_db)):
+        with h.authorized_write(db, request) as (user, _):
+            row = scoped_exercise(db, user, exercise_id)
+            if (user['role'] == 'athlete') != (row['owner_id'] is not None):
+                raise HTTPException(403, 'Not permitted to delete this exercise')
+            if db.execute("SELECT 1 FROM workout_templates, json_each(items) "
+                          "WHERE json_extract(value, '$.exercise_id') = ? LIMIT 1", (exercise_id,)).fetchone():
+                raise HTTPException(409, 'The exercise is used by a workout template')
+            try:
+                db.execute('DELETE FROM exercises WHERE id = ?', (exercise_id,))
+            except sqlite3.IntegrityError:
+                raise HTTPException(409, 'The exercise is used by a plan or by logged sets') from None
+            audit(db, user['id'], 'exercise_deleted', exercise_id)
 
     # --- plans ---
 
@@ -813,7 +926,7 @@ def install(app, h):
             if previous is not None:
                 return JSONResponse(status_code=200, content=set_row(previous))
         check_log_day(body.day)
-        exercise_in_club(db, user["club_id"], body.exercise_id)
+        exercise_in_club(db, user["club_id"], body.exercise_id, user['id'])
         if body.plan_id is not None:
             plan = db.execute("SELECT * FROM plans WHERE id = ?", (body.plan_id,)).fetchone()
             if plan is None or not plan_visible(db, user, plan):
@@ -897,7 +1010,7 @@ def install(app, h):
                 raise HTTPException(422, "A template cannot move to another club")
             club_id = exercise_club = club_id or staff_club(db, user, body.club_id)
         for item in body.items:
-            exercise_in_club(db, exercise_club, item.exercise_id)
+            exercise_in_club(db, exercise_club, item.exercise_id, user['id'] if user['role'] == 'athlete' else None)
         return club_id, json.dumps([item.model_dump() for item in body.items])
 
     @app.get("/api/workout-templates")
@@ -2113,7 +2226,8 @@ def export_data(db, athlete_id):
             "nutrition_target": None if target is None else dict(target),
             "coaching_program": None if program is None else {**dict(program), "applied": bool(program["applied"])},
             "complete_diary_days": complete_days, "recipes": recipes, "workouts": workouts,
-            "workout_templates": templates}
+            "workout_templates": templates, "exercises": (exercise_json(row) for row in db.execute(
+                'SELECT * FROM exercises WHERE owner_id = ? ORDER BY id', (athlete_id,)))}
 
 
 def delete_data(db, athlete_id):
@@ -2123,3 +2237,4 @@ def delete_data(db, athlete_id):
                   "nutrition_day_complete"):
         db.execute(f"DELETE FROM {table} WHERE athlete_id = ?", (athlete_id,))
     db.execute("DELETE FROM foods WHERE owner_id = ?", (athlete_id,))
+    db.execute('DELETE FROM exercises WHERE owner_id = ?', (athlete_id,))
