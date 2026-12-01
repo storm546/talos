@@ -37,6 +37,13 @@ For Docker bridge networking, a proxy on the same host normally appears as the D
 Use a stable proxy address and set that value, rather than assuming host loopback reaches the container.
 For a direct Docker run, pass `-e FORWARDED_ALLOW_IPS=<proxy address>`; Compose requires the variable too.
 
+Optional settings, all read by the server at start (SPEC 6.4 and 10.6): `JUMPSCAN_LLM_URL`, `JUMPSCAN_LLM_MODEL`
+and `JUMPSCAN_LLM_KEY_FILE` connect the language model (without them the assistant answers 503 and the rest works);
+`JUMPSCAN_LLM_FALLBACK` lists further models; `JUMPSCAN_LLM_TIMEOUT` (default 60 s); `JUMPSCAN_VISION_MODEL` and
+`JUMPSCAN_VISION_TIMEOUT` (default 90 s) for food photos; `JUMPSCAN_OVERPASS_URL` and `JUMPSCAN_NOMINATIM_URL` for
+nearby stores (default the public OpenStreetMap services). Add them under `environment:` in the Compose file or
+as `Environment=` lines in the systemd unit.
+
 ```sh
 export FORWARDED_ALLOW_IPS=<proxy-address-as-seen-by-the-container>
 docker compose up -d --build
