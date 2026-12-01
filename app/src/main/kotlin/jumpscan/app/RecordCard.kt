@@ -30,8 +30,8 @@ internal object RecordCard {
         val hero = context.getColor(R.color.hero); val heroTop = context.getColor(R.color.hero_top)
         val signal = context.getColor(R.color.signal); val ink = context.getColor(R.color.on_hero)
         val muted = 0x99DBDBD8.toInt()
-        val grotesk = res.getFont(R.font.spacegrotesk_bold); val regular = res.getFont(R.font.spacegrotesk_regular)
-        val mono = res.getFont(R.font.jetbrainsmono_regular)
+        val grotesk = res.getFont(R.font.firasans_xcond_bold); val regular = res.getFont(R.font.firasans_regular)
+        val mono = res.getFont(R.font.jetbrainsmono_bold)
         val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = LinearGradient(0f, 0f, 0f, HEIGHT.toFloat(), heroTop, hero, Shader.TileMode.CLAMP) }
         canvas.drawRect(0f, 0f, WIDTH.toFloat(), HEIGHT.toFloat(), pen)
         pen.shader = null

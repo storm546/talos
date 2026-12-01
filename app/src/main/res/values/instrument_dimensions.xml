@@ -3,7 +3,7 @@
     <dimen name="space_gap">12dp</dimen>
     <dimen name="space_panel">16dp</dimen>
     <dimen name="space_feature">20dp</dimen>
-    <dimen name="radius_panel">14dp</dimen>
+    <dimen name="radius_panel">6dp</dimen>
     <dimen name="lift_panel">1dp</dimen>
     <dimen name="lift_feature">3dp</dimen>
     <dimen name="touch_target">48dp</dimen>

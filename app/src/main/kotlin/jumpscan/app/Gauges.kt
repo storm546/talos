@@ -46,12 +46,12 @@ internal class FuelGauge(context: Context, private val arcs: List<Pair<Double?, 
             r -= if (i == 0) 18 * d else 11 * d
         }
         pen.style = Paint.Style.FILL; pen.shader = null; pen.textAlign = Paint.Align.CENTER
-        pen.typeface = resources.getFont(R.font.spacegrotesk_bold)
+        pen.typeface = resources.getFont(R.font.firasans_xcond_bold)
         pen.color = context.getColor(if (over) R.color.warning else R.color.ink)
         pen.textSize = 38 * d
         val shown = if (big == null || time >= 1f) bigText else metricNumber(big * time, "kcal", locale)
         canvas.drawText(shown, cx, cy + 6 * d, pen)
-        pen.typeface = resources.getFont(R.font.spacegrotesk_regular); pen.color = context.getColor(R.color.muted); pen.textSize = 12 * d
+        pen.typeface = resources.getFont(R.font.firasans_regular); pen.color = context.getColor(R.color.muted); pen.textSize = 12 * d
         canvas.drawText(label, cx, cy + 24 * d, pen)
     }
 }
@@ -74,7 +74,7 @@ internal class StreakRing(context: Context, private val weeks: Int, private val 
             val fill = ((time * n - i).coerceIn(0f, 1f)) // segments fill in turn
             if (i < done && fill > 0) { pen.color = context.getColor(R.color.accent); canvas.drawArc(box, from, each * fill, false, pen) }
         }
-        pen.style = Paint.Style.FILL; pen.textAlign = Paint.Align.CENTER; pen.typeface = resources.getFont(R.font.spacegrotesk_bold)
+        pen.style = Paint.Style.FILL; pen.textAlign = Paint.Align.CENTER; pen.typeface = resources.getFont(R.font.firasans_xcond_bold)
         pen.color = context.getColor(R.color.ink); pen.textSize = r * .9f
         canvas.drawText("${(weeks * time).toInt().coerceAtMost(weeks)}", width / 2f, height / 2f + pen.textSize * .35f, pen)
     }
@@ -119,7 +119,7 @@ internal class WeekStrip(context: Context, private val days: List<Boolean>, priv
                 canvas.drawCircle(cx, cy, r + 3.5f * d, pen)
             }
             pen.style = Paint.Style.FILL; pen.textAlign = Paint.Align.CENTER; pen.textSize = 11 * d
-            pen.typeface = resources.getFont(R.font.spacegrotesk_regular)
+            pen.typeface = resources.getFont(R.font.firasans_regular)
             pen.color = context.getColor(if (i == today) R.color.ink else R.color.muted)
             canvas.drawText(letters[i], cx, cy + r + 17 * d, pen)
         }

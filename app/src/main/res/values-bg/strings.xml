@@ -218,6 +218,7 @@
     <string name="checkin_mood">Настроение</string>
     <string name="checkin_minutes">Минути тренировка (0–600)</string>
     <string name="checkin_rpe">Колко тежко беше?</string>
+    <string name="scale_optional">По желание</string>
     <string name="checkin_training">Тренировка днес</string>
     <string name="checkin_optional">По желание: попълнете минутите и колко тежко беше заедно или оставете и двете празни. Докоснете избраното число отново, за да го изчистите.</string>
     <string name="checkin_save">Запазете оценките</string>

@@ -22,6 +22,26 @@ internal fun Context.shape(fill: Int, radius: Int, border: Int? = null) = Gradie
     border?.let { setStroke(px(1), it) }
 }
 
+/**
+ * Graphite & Iron block: flat fill, 2dp edge, a hard 3dp shadow under it. [pressed] sinks the face onto the shadow,
+ * so a press reads as pushing a plate down rather than a ripple.
+ */
+internal fun Context.ironBlock(fill: Int, edge: Int = getColor(R.color.edge), shadow: Int = getColor(R.color.hard_shadow),
+                               radius: Int = 4, pressed: Boolean = false): LayerDrawable {
+    val corner = px(radius).toFloat(); val drop = px(3)
+    val base = GradientDrawable().apply { setColor(shadow); cornerRadius = corner }
+    val face = GradientDrawable().apply { setColor(fill); cornerRadius = corner; setStroke(px(2), edge) }
+    return LayerDrawable(arrayOf(base, face)).apply {
+        if (pressed) { setLayerInset(0, 0, drop, 0, 0); setLayerInset(1, 0, drop, 0, 0) } else setLayerInset(1, 0, 0, 0, drop)
+    }
+}
+
+internal fun Context.ironStates(fill: Int, edge: Int = getColor(R.color.edge), shadow: Int = getColor(R.color.hard_shadow),
+                                radius: Int = 4) = StateListDrawable().apply {
+    addState(intArrayOf(android.R.attr.state_pressed), ironBlock(fill, edge, shadow, radius, pressed = true))
+    addState(intArrayOf(), ironBlock(fill, edge, shadow, radius))
+}
+
 internal enum class ActionTone { PRIMARY, SECONDARY, TONAL, TEXT }
 
 internal fun Context.styleButton(button: Button, primary: Boolean, tone: ActionTone = if (primary) ActionTone.PRIMARY else ActionTone.SECONDARY) = button.apply {
@@ -39,28 +59,24 @@ internal fun Context.styleButton(button: Button, primary: Boolean, tone: ActionT
     }
     setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
         intArrayOf(getColor(R.color.muted), getColor(foreground))))
-    fun fill(color: Int) = shape(color, 12)
-    // Filled buttons get depth: lighter at the top, a faint light rim along the top edge (not flat colour).
-    fun raised(color: Int, border: Int? = null) = if (tone == ActionTone.TEXT) fill(color) else LayerDrawable(arrayOf(
-        GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(lighter(color, .22f), color)).apply {
-            cornerRadius = px(12).toFloat(); border?.let { setStroke(px(2), it) } },
-        GradientDrawable().apply { cornerRadius = px(12).toFloat(); setStroke(px(1), getColor(R.color.on_hero) and 0xFFFFFF or 0x2E000000) }))
-    val states = StateListDrawable().apply {
-        addState(intArrayOf(-android.R.attr.state_enabled), fill(getColor(R.color.hover)))
-        addState(intArrayOf(android.R.attr.state_focused), raised(normal, getColor(if (primary) R.color.ink else R.color.accent)))
-        addState(intArrayOf(), raised(normal))
+    // Iron blocks: the primary is a yellow plate on a dark shadow; others are outlined plates. Text buttons stay flat.
+    val edge = getColor(if (tone == ActionTone.PRIMARY) R.color.signal else R.color.edge)
+    val shadow = getColor(if (tone == ActionTone.PRIMARY) R.color.signal_shadow else R.color.hard_shadow)
+    val states = if (tone == ActionTone.TEXT) StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_pressed), shape(getColor(R.color.hover), 4))
+        addState(intArrayOf(), shape(normal, 4))
+    } else StateListDrawable().apply {
+        addState(intArrayOf(-android.R.attr.state_enabled), ironBlock(getColor(R.color.hover), getColor(R.color.line), getColor(R.color.hover)))
+        addState(intArrayOf(android.R.attr.state_pressed), ironBlock(normal, edge, shadow, pressed = true))
+        addState(intArrayOf(android.R.attr.state_focused), ironBlock(normal, getColor(R.color.ink), shadow))
+        addState(intArrayOf(), ironBlock(normal, edge, shadow))
     }
     backgroundTintList = null
-    background = RippleDrawable(ColorStateList.valueOf(getColor(R.color.accent_pressed)),
-        states, null)
-    isAllCaps = false
+    background = states
+    isAllCaps = tone != ActionTone.TEXT
     minHeight = resources.getDimensionPixelSize(R.dimen.touch_target)
-    textSize = 15f
+    textSize = 16f
     stateListAnimator = null
-    if (tone == ActionTone.PRIMARY) { // a soft glow in the button's own colour
-        elevation = px(6).toFloat()
-        if (android.os.Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = normal; outlineAmbientShadowColor = normal }
-    }
     pressFeedback()
 }
 
@@ -104,6 +120,7 @@ internal fun MainActivity.card(parent: LinearLayout = page, hero: Boolean = fals
 
 internal fun MainActivity.section(label: Int, parent: LinearLayout = page) = text(getString(label), 20, parent = parent).apply {
     instrumentType(display = true)
+    isAllCaps = true
     if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
 }
 

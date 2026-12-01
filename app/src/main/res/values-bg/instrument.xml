@@ -13,6 +13,7 @@
     <string name="manual_start">Ръчно начало</string>
     <string name="ready_explainer">Поставете телефона и отстъпете назад. Отброяването започва, когато се виждате в цял ръст.</string>
     <string name="colour_theme">Цвят</string>
+    <string name="colour_iron">Сигнално жълто</string>
     <string name="colour_ember">Жар</string>
     <string name="colour_ocean">Океан</string>
     <string name="colour_forest">Гора</string>

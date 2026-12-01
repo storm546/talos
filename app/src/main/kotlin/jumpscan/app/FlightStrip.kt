@@ -72,8 +72,8 @@ internal class FlightView(context: Context, private val flight: FlightStrip?, pr
     private val heading = (label ?: context.getString(if (flight == null) R.string.flight_demo else R.string.flight_last)).uppercase(locale)
     private val caption = context.getString(R.string.flight_replay)
     private val airtime = flight?.let { "${it.durationMs} ${context.getString(R.string.ui_ms)}" }
-    private val digits = resources.getFont(R.font.jetbrainsmono_regular)
-    private val bold = resources.getFont(R.font.spacegrotesk_bold)
+    private val digits = resources.getFont(R.font.jetbrainsmono_bold)
+    private val bold = resources.getFont(R.font.firasans_xcond_bold)
     private val demo = intArrayOf(50,17, 44,26, 56,25, 35,35, 67,32, 31,25, 72,19, 46,48, 54,48, 40,62, 61,62, 42,78, 58,78, 36,80, 65,80)
     private val heightCm = flight?.heightCm?.toFloat() ?: 20f
     private val poses: List<FloatArray>

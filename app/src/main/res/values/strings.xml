@@ -218,6 +218,7 @@
     <string name="checkin_mood">Mood</string>
     <string name="checkin_minutes">Training minutes (0–600)</string>
     <string name="checkin_rpe">How hard was it?</string>
+    <string name="scale_optional">Optional</string>
     <string name="checkin_training">Training today</string>
     <string name="checkin_optional">Optional: add both minutes and how hard it was, or leave both empty. Tap a picked number again to clear it.</string>
     <string name="checkin_save">Save check-in</string>

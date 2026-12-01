@@ -56,7 +56,7 @@ internal class Dial(context: Context) : View(context) {
         }
         pen.style = Paint.Style.FILL
         pen.textAlign = Paint.Align.CENTER
-        pen.typeface = resources.getFont(R.font.jetbrainsmono_regular)
+        pen.typeface = resources.getFont(R.font.jetbrainsmono_bold)
         pen.textSize = radius * .45f
         pen.color = context.getColor(R.color.ink)
         val reading = caption
@@ -73,7 +73,7 @@ internal class Dial(context: Context) : View(context) {
 
 /** One ruler per jump on a shared scale, oldest on the left, so heights compare at a glance. */
 internal class RulerWall(context: Context, private val jumps: List<Pair<Instant, Double>>, private val baseline: Double?) : View(context) {
-    private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = resources.getFont(R.font.jetbrainsmono_regular) }
+    private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = resources.getFont(R.font.jetbrainsmono_bold) }
     private val dashes = android.graphics.DashPathEffect(floatArrayOf(5f, 5f), 0f)
     private val locale = resources.configuration.locales[0]
     private val date = DateTimeFormatter.ofPattern(if (locale.language == "bg") "dd.MM" else "MM/dd", locale)
@@ -143,7 +143,7 @@ internal fun MainActivity.heightTrace(jumps: List<Pair<Instant, Double>>, label:
 internal class SeriesPlot(context: Context, private val bars: List<Double?>, private val target: Double? = null,
                           private val dots: List<Double?> = emptyList(), private val line: List<Double?> = emptyList(),
                           private val first: String = "", private val last: String = "") : View(context) {
-    private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = resources.getFont(R.font.jetbrainsmono_regular) }
+    private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = resources.getFont(R.font.jetbrainsmono_bold) }
     private val dashes = android.graphics.DashPathEffect(floatArrayOf(5f, 5f), 0f)
     private val locale = resources.configuration.locales[0]
     private var time = 1f

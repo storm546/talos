@@ -31,7 +31,7 @@ internal class PlateView(context: Context) : View(context) {
         canvas.drawRoundRect(RectF(14 * d, mid - 12 * d, 22 * d, mid + 12 * d), 2 * d, 2 * d, pen) // collar
         var x = 26 * d
         pen.textAlign = Paint.Align.CENTER
-        pen.typeface = resources.getFont(R.font.jetbrainsmono_regular)
+        pen.typeface = resources.getFont(R.font.jetbrainsmono_bold)
         pen.textSize = 10 * d
         for (plate in plates) {
             val h = (height - 26 * d) * (0.34f + 0.66f * (plate / 25.0).toFloat().coerceAtMost(1f))
@@ -64,7 +64,7 @@ internal fun MainActivity.kgText(value: Double) = getString(R.string.feature_kg,
 internal fun MainActivity.segments(labels: List<String>, selected: Int, parent: LinearLayout = page, pick: (Int) -> Unit) {
     val group = RadioGroup(this).apply {
         orientation = RadioGroup.HORIZONTAL
-        background = shape(getColor(R.color.hover), 10)
+        background = shape(getColor(R.color.hover), 4, getColor(R.color.edge))
         setPadding(dp(3), dp(3), dp(3), dp(3))
     }
     labels.forEachIndexed { index, label ->

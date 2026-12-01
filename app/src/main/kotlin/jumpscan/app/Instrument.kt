@@ -5,8 +5,9 @@ import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
 import android.widget.TextView
 
-/** Colour themes: (bright accent for dark mode and filled buttons, deep accent for light mode); ember is colors.xml. */
+/** Colour themes: (bright accent for dark mode and filled buttons, deep accent for light mode); iron is colors.xml. */
 internal val COLOUR_THEMES = linkedMapOf(
+    "iron" to (0xFFFFD400.toInt() to 0xFF7A5A00.toInt()),
     "ember" to (0xFFFF965B.toInt() to 0xFF9F4114.toInt()),
     "ocean" to (0xFF5EB8FF.toInt() to 0xFF1F5FA8.toInt()),
     "forest" to (0xFF7FD88F.toInt() to 0xFF2E6B3A.toInt()),
@@ -21,7 +22,7 @@ internal fun Context.instrumentTheme(): Context {
         uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
             if (choice == "light") Configuration.UI_MODE_NIGHT_NO else Configuration.UI_MODE_NIGHT_YES
     })
-    val (bright, deep) = COLOUR_THEMES[settings.getString("colour", "ember")]?.takeIf { settings.getString("colour", "ember") != "ember" }
+    val (bright, deep) = COLOUR_THEMES[settings.getString("colour", "iron")]?.takeIf { settings.getString("colour", "iron") != "iron" }
         ?: return moded
     val night = moded.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     val accent = if (night) bright else deep
@@ -45,15 +46,16 @@ private fun blend(color: Int, toward: Int, amount: Float): Int {
 }
 
 internal fun TextView.instrumentType(display: Boolean = false, numeric: Boolean = false) {
-    // Mono only for large readouts; small inline numbers and sentences read better in Space Grotesk with tabular figures.
+    // Graphite & Iron: condensed bold for display and controls, Fira Sans for sentences (both carry Cyrillic),
+    // bold mono for large readouts. Small inline numbers stay in Fira with tabular figures.
     val readout = numeric && textSize >= 24 * resources.displayMetrics.scaledDensity
     typeface = resources.getFont(when {
-        readout -> R.font.jetbrainsmono_regular
-        display -> R.font.spacegrotesk_bold
-        else -> R.font.spacegrotesk_regular
+        readout -> R.font.jetbrainsmono_bold
+        display -> R.font.firasans_xcond_bold
+        else -> R.font.firasans_regular
     })
     if (numeric) fontFeatureSettings = "tnum"
-    if (display) letterSpacing = -.025f
+    if (display) letterSpacing = .01f
     breakStrategy = android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY
 }
 

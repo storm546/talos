@@ -75,7 +75,7 @@ private fun MainActivity.bodyPage(rows: List<JSONObject>, message: String?) {
     }
     // New entry; height and sex are remembered on this phone only.
     section(R.string.body_new).setPadding(0, dp(22), 0, 0)
-    val sexes = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL; background = shape(getColor(R.color.hover), 10); setPadding(dp(3), dp(3), dp(3), dp(3)) }
+    val sexes = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL; background = shape(getColor(R.color.hover), 4, getColor(R.color.edge)); setPadding(dp(3), dp(3), dp(3), dp(3)) }
     page.addView(sexes, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
     val buttons = listOf("male" to R.string.body_male, "female" to R.string.body_female).associate { (key, label) ->
         key to RadioButton(this).apply {

@@ -45,17 +45,18 @@ internal fun MainActivity.navigation(destinations: List<UiTile>, selected: Int, 
 }
 
 internal fun RadioButton.segment(inverse: Boolean = false) {
-    val selected = context.getColor(if (inverse) R.color.segment_selected else R.color.accent)
+    // Picked segment: a flat yellow plate; the rest sit flush in the track (segments live inside a tinted track).
+    val selected = context.getColor(R.color.signal)
     val rest = context.getColor(if (inverse) R.color.hero else R.color.hover)
     val density = resources.displayMetrics.density
     buttonDrawable = null
     background = StateListDrawable().apply {
-        addState(intArrayOf(android.R.attr.state_checked), context.shape(selected, 8))
-        addState(intArrayOf(android.R.attr.state_focused), context.shape(rest, 8, selected))
-        addState(intArrayOf(), context.shape(rest, 8))
+        addState(intArrayOf(android.R.attr.state_checked), context.shape(selected, 3))
+        addState(intArrayOf(android.R.attr.state_focused), context.shape(rest, 3, selected))
+        addState(intArrayOf(), context.shape(rest, 3))
     }
     setTextColor(ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(
-        context.getColor(if (inverse) R.color.signal else R.color.paper), context.getColor(if (inverse) R.color.on_hero else R.color.ink))))
+        context.getColor(R.color.on_action), context.getColor(if (inverse) R.color.on_hero else R.color.ink))))
     minHeight = (48 * density).toInt()
     minWidth = 0
     gravity = Gravity.CENTER
@@ -81,8 +82,8 @@ internal fun MainActivity.appearanceSheet() {
         }.isSelected = key == selected
     }
     section(R.string.colour_theme, panel)
-    val colour = settings.getString("colour", "ember")
-    val names = mapOf("ember" to R.string.colour_ember, "ocean" to R.string.colour_ocean, "forest" to R.string.colour_forest,
+    val colour = settings.getString("colour", "iron")
+    val names = mapOf("iron" to R.string.colour_iron, "ember" to R.string.colour_ember, "ocean" to R.string.colour_ocean, "forest" to R.string.colour_forest,
         "lavender" to R.string.colour_lavender, "ruby" to R.string.colour_ruby)
     COLOUR_THEMES.forEach { (key, tones) ->
         button(getString(names.getValue(key)), primary = key == colour, parent = panel) {

@@ -13,7 +13,7 @@ internal class HeightRule(context: Context, row: JSONObject, private val history
     private val side = row.optJSONArray("warnings")?.let { list -> (0 until list.length()).any { list.optString(it) == "single_leg_view" } } == true
     private val band = (9.81 / 4 * row.optDouble("flight_time_ms", 0.0) / 1000 * (if (side) .0879 else .0321) * 100).toFloat()
     private val ink = context.getColor(R.color.ink); private val accent = context.getColor(R.color.accent); private val muted = context.getColor(R.color.muted)
-    private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = resources.getFont(R.font.jetbrainsmono_regular) }
+    private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = resources.getFont(R.font.jetbrainsmono_bold) }
     private val value = format(cm); private val unit = context.getString(R.string.ui_cm)
     private val error = "± ${format(band)} $unit"
     private var reference: Float? = null

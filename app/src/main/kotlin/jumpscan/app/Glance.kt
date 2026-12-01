@@ -54,12 +54,12 @@ internal class FactorGauge(context: Context, private val states: List<String>, p
             canvas.drawArc(box, 150f + i * (each + gap), each * time, false, pen)
         }
         pen.style = Paint.Style.FILL; pen.textAlign = Paint.Align.CENTER; pen.alpha = 255
-        pen.typeface = resources.getFont(R.font.spacegrotesk_bold); pen.color = context.getColor(R.color.on_hero)
+        pen.typeface = resources.getFont(R.font.firasans_xcond_bold); pen.color = context.getColor(R.color.on_hero)
         // The status word fits inside the arc whatever the language: shrink it until it does.
         pen.textSize = r * .34f
         while (pen.measureText(word) > r * 1.55f && pen.textSize > 9 * d) pen.textSize -= d
         canvas.drawText(word, width / 2f, box.centerY() + pen.textSize * .3f, pen)
-        pen.typeface = resources.getFont(R.font.jetbrainsmono_regular); pen.color = context.getColor(R.color.on_hero)
+        pen.typeface = resources.getFont(R.font.jetbrainsmono_bold); pen.color = context.getColor(R.color.on_hero)
         pen.textSize = 10.5f * resources.configuration.fontScale * d
         canvas.drawText(sub, width / 2f, box.centerY() + r * .42f, pen)
     }
@@ -86,7 +86,7 @@ internal class DayRing(context: Context, private val fraction: Double?, private 
             canvas.drawArc(box, -90f, (360 * fraction.coerceIn(0.0, 1.0) * time).toFloat(), false, pen)
         }
         pen.style = Paint.Style.FILL; pen.textAlign = Paint.Align.CENTER
-        pen.typeface = resources.getFont(R.font.jetbrainsmono_regular); pen.color = context.getColor(R.color.ink)
+        pen.typeface = resources.getFont(R.font.jetbrainsmono_bold); pen.color = context.getColor(R.color.ink)
         pen.textSize = r * (if (reading.length > 4) .36f else .44f)
         val shown = if (count == null || time >= 1f) reading else metricNumber(count * time, "kcal", locale)
         canvas.drawText(shown, width / 2f, height / 2f + pen.textSize * .35f, pen)
@@ -354,12 +354,9 @@ internal fun MainActivity.actionChips(vararg entries: UiTile, parent: LinearLayo
                 minHeight = dp(48); gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(6), dp(12), dp(6))
                 compoundDrawablePadding = dp(8)
                 setCompoundDrawablesRelativeWithIntrinsicBounds(lineIcon(tile.icon, ink).apply { setBounds(0, 0, dp(18), dp(18)) }, null, null, null)
-                background = getColor(if (primary) R.color.signal else R.color.hover).let { color ->
-                    android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(lighter(color, .22f), color))
-                        .apply { cornerRadius = dp(22).toFloat(); setStroke(dp(1), getColor(R.color.on_hero) and 0xFFFFFF or 0x28000000) } }
-                if (primary) { elevation = dp(4).toFloat(); if (android.os.Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = getColor(R.color.accent); outlineAmbientShadowColor = getColor(R.color.accent) } }
+                background = if (primary) ironStates(getColor(R.color.signal), getColor(R.color.signal), getColor(R.color.signal_shadow), 4)
+                    else ironStates(getColor(R.color.surface), radius = 4)
                 isClickable = true; isFocusable = true
-                foreground = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(getColor(R.color.accent_pressed)), null, shape(ink, 22))
                 setOnClickListener { tile.action() }
                 pressFeedback()
             }, LinearLayout.LayoutParams(0, -1, 1f).apply { if (index > 0) marginStart = dp(8) })

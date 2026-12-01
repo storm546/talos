@@ -274,6 +274,7 @@ class MainActivity : Activity() {
             text = title
             typeSize(if (backable) 21 else 28)
             instrumentType(display = true)
+            isAllCaps = true
             setTextColor(ink)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -326,8 +327,8 @@ class MainActivity : Activity() {
             backgroundTintList = null
             background = GradientDrawable().apply {
                 setColor(getColor(R.color.surface))
-                cornerRadius = dp(13).toFloat()
-                setStroke(dp(1), ColorStateList(arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf()),
+                cornerRadius = dp(4).toFloat()
+                setStroke(dp(2), ColorStateList(arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf()),
                     intArrayOf(green, getColor(R.color.line))))
             }
             minHeight = dp(48)
@@ -417,7 +418,7 @@ class MainActivity : Activity() {
         selectedSession?.let { text(getString(R.string.chosen_session, sessionLabel(it)), 14, green) }
         val types = RadioGroup(this).apply {
             orientation = RadioGroup.HORIZONTAL
-            background = shape(getColor(R.color.hover), 10)
+            background = shape(getColor(R.color.hover), 4, getColor(R.color.edge))
             setPadding(dp(3), dp(3), dp(3), dp(3))
         }
         listOf(Triple("cmj", R.string.ui_cmj_short, R.string.cmj),

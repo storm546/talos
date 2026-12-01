@@ -206,7 +206,7 @@ internal class FramingGuide(context: Context) : View(context) {
         }
         if (number > 0) {
             canvas.drawColor(Color.argb(150, 20, 22, 25))
-            paint.typeface = resources.getFont(R.font.spacegrotesk_bold)
+            paint.typeface = resources.getFont(R.font.firasans_xcond_bold)
             paint.textAlign = Paint.Align.CENTER
             paint.textSize = 104 * density
             paint.color = signal

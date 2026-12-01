@@ -1,19 +1,23 @@
 <resources>
-    <color name="paper">#141619</color>
-    <color name="surface">#212428</color>
-    <color name="surface_top">#25282C</color>
-    <color name="ink">#F4F1E9</color>
-    <color name="muted">#B6B4AE</color>
-    <color name="line">#676A6C</color>
-    <color name="accent">#FF965B</color>
-    <color name="accent_pressed">#33FF965B</color>
-    <color name="hover">#36393D</color>
-    <color name="hero">#211F21</color>
-    <color name="hero_top">#2C292A</color>
-    <color name="signal">#FF965B</color>
-    <color name="on_hero">#DBDBD8</color>
+    <!-- Dark: Graphite & Iron. Graphite ground and surface tiers, safety yellow as the one signal. -->
+    <color name="paper">#121315</color>
+    <color name="surface">#1B1D20</color>
+    <color name="surface_top">#202226</color>
+    <color name="ink">#ECEAE4</color>
+    <color name="muted">#A3A19B</color>
+    <color name="line">#3A3D42</color>
+    <color name="edge">#3A3D42</color>
+    <color name="hard_shadow">#000000</color>
+    <color name="signal_shadow">#8A7300</color>
+    <color name="accent">#FFD400</color>
+    <color name="accent_pressed">#33FFD400</color>
+    <color name="hover">#26282C</color>
+    <color name="hero">#0B0C0D</color>
+    <color name="hero_top">#17181A</color>
+    <color name="signal">#FFD400</color>
+    <color name="on_hero">#ECEAE4</color>
     <color name="hero_good">#98D7C8</color>
-    <color name="notice">#423520</color>
+    <color name="notice">#3A3214</color>
     <color name="warning">#FFD186</color>
     <color name="error">#FF9C93</color>
     <color name="ready">#98D7C8</color>
@@ -21,6 +25,7 @@
     <color name="macro_protein">#98D7C8</color>
     <color name="macro_carbs">#F2C46D</color>
     <color name="macro_fat">#B9A6F0</color>
-    <color name="tonal">#453127</color>
-    <color name="on_action">#211A15</color>
+    <color name="tonal">#2A2614</color>
+    <color name="on_action">#111111</color>
+    <color name="segment_selected">#ECEAE4</color>
 </resources>

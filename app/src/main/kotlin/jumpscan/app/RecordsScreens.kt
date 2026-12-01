@@ -129,7 +129,7 @@ internal fun MainActivity.leaderboard(measure: String = "active_days", period: S
 private fun MainActivity.segments(choices: List<Pair<String, Int>>, current: String, pick: (String) -> Unit) {
     val group = RadioGroup(this).apply {
         orientation = RadioGroup.HORIZONTAL
-        background = shape(getColor(R.color.hover), 10)
+        background = shape(getColor(R.color.hover), 4, getColor(R.color.edge))
         setPadding(dp(3), dp(3), dp(3), dp(3))
     }
     for ((value, label) in choices) group.addView(RadioButton(this).apply {

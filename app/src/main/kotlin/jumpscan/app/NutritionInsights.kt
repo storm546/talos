@@ -291,7 +291,7 @@ internal fun MainActivity.insights(day: String = diaryDay, days: Int = 7, messag
 private fun MainActivity.insightPage(day: String, days: Int, data: Insight, message: String?) {
     layout(getString(R.string.nutr_insights), "insights")
     if (message != null) notice(message)
-    val period = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL; background = shape(getColor(R.color.hover), 10); setPadding(dp(3), dp(3), dp(3), dp(3)) }
+    val period = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL; background = shape(getColor(R.color.hover), 4, getColor(R.color.edge)); setPadding(dp(3), dp(3), dp(3), dp(3)) }
     page.addView(period, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
     for (option in listOf(7, 30, 90)) period.addView(RadioButton(this).apply {
         id = android.view.View.generateViewId(); text = getString(R.string.insight_days, option); textSize = 13f; segment()
@@ -448,7 +448,7 @@ private fun MainActivity.goalForm(day: String, days: Int, data: Insight, message
     var phase = goal?.optString("phase")?.takeIf { it in listOf("maintain", "lose", "gain") } ?: "maintain"
     var end = goal?.optString("end_date")?.takeIf { it.length == 10 } ?: LocalDate.now().plusWeeks(8).toString()
     trend?.let { valueRow(getString(R.string.insight_trend_now), "${short(it)} kg", page) }
-    val phases = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL; background = shape(getColor(R.color.hover), 10); setPadding(dp(3), dp(3), dp(3), dp(3)) }
+    val phases = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL; background = shape(getColor(R.color.hover), 4, getColor(R.color.edge)); setPadding(dp(3), dp(3), dp(3), dp(3)) }
     page.addView(phases, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
     val target = decimalField(R.string.goal_target_weight, goal?.takeIf { !it.isNull("target_weight_kg") }?.let { number(it, "target_weight_kg") }.orEmpty())
     val endButton = button(getString(R.string.goal_end_date, localDate(end, locale))) {}
