@@ -1,7 +1,7 @@
 'use strict';
 const dictionary = {
   bg: {
-    language:'Език', title:'Анализ на скокове и приземяване', intro:'Историята на отбора и промяната спрямо първите скокове на всеки спортист.',
+    language:'Език', title:'Тренировки, хранене и готовност', intro:'Историята на отбора: тренировки, хранене, готовност и техника.',
     signIn:'Вход', signOut:'Изход', email:'Имейл', password:'Парола', name:'Име', role:'Роля', club:'Клуб',
     admin:'Администратор', coach:'Треньор', athlete:'Спортист', team:'Отбор', users:'Потребители', clubs:'Клубове', audit:'Дневник',
     ownHistory:'Моите скокове', loading:'Зареждане…', error:'Заявката не бе изпълнена. Проверете данните и опитайте отново.',
@@ -26,7 +26,7 @@ const dictionary = {
     confirmDelete:'Потвърдете изтриването', deleted:'Скоковете са изтрити.', active:'Активен', inactive:'Неактивен', status:'Състояние',
     deactivate:'Деактивирайте', reactivate:'Активирайте', resetPassword:'Нова парола', newPassword:'Нова парола (поне 8 знака)',
     passwordNote:'Всички текущи сесии на потребителя ще бъдат прекратени.', actions:'Действия', action:'Действие', target:'Обект', actor:'Извършител', detail:'Подробности',
-    previous:'Предишни', next:'Следващи', noRows:'Няма записи.', guideTitle:'Как да четем числата',
+    previous:'Предишни', next:'Следващи', noRows:'Няма записи.', guideTitle:'Как да четем числата от скоковете',
     guide:'Стойностите са приблизителни оценки от една камера на телефон. Ако отношението е под 1, коленете са по-близо едно до друго от глезените. Следете промяната спрямо първите скокове на всеки спортист при сходни условия на заснемане. Видеото остава на телефона.',
     login_success:'Успешен вход', login_failure:'Неуспешен вход', user_created:'Създаден потребител', consent_changed:'Променено съгласие',
     user_activated:'Активиран потребител', user_deactivated:'Деактивиран потребител', password_reset:'Сменена парола',
@@ -96,7 +96,7 @@ const dictionary = {
     proposalGone:'Предложението е използвано или изтекло.', assistantError:'Помощникът не успя да отговори.'
   },
   en: {
-    language:'Language', title:'Jump and landing analysis', intro:'See how each athlete’s results have changed since their first jumps.',
+    language:'Language', title:'Training, food and readiness', intro:'The team’s history: training, food, readiness and technique.',
     signIn:'Sign in', signOut:'Sign out', email:'Email', password:'Password', name:'Name', role:'Role', club:'Club',
     admin:'Admin', coach:'Coach', athlete:'Athlete', team:'Team', users:'Users', clubs:'Clubs', audit:'Audit log',
     ownHistory:'My jumps', loading:'Loading…', error:'Request failed. Check your entries and try again.',
@@ -121,7 +121,7 @@ const dictionary = {
     confirmDelete:'Confirm deletion', deleted:'Jumps deleted.', active:'Active', inactive:'Inactive', status:'Status',
     deactivate:'Deactivate', reactivate:'Reactivate', resetPassword:'Reset password', newPassword:'New password (at least 8 characters)',
     passwordNote:'All current sessions for this user will end.', actions:'Actions', action:'Action', target:'Target', actor:'Actor', detail:'Detail',
-    previous:'Previous', next:'Next', noRows:'No records.', guideTitle:'How to read these numbers',
+    previous:'Previous', next:'Next', noRows:'No records.', guideTitle:'How to read the jump numbers',
     guide:'Values are estimates from one phone camera. A ratio below 1 means the knees are closer together than the ankles. Compare with the athlete’s first jumps filmed under similar conditions. Video stays on the phone.',
     login_success:'Successful login', login_failure:'Failed login', user_created:'User created', consent_changed:'Consent changed',
     user_activated:'User activated', user_deactivated:'User deactivated', password_reset:'Password reset',
@@ -200,9 +200,9 @@ Object.assign(dictionary.bg, {
   increasedAsymmetry:'По-голяма разлика между коленете спрямо първите скокове. Спортисти: ',
   noIncrease:'Няма отчетено увеличение на разликата между коленете.', percentagePoints:'процентни пункта',
   todayPlan:'Днешен план', todayRest:'Няма планирани упражнения за днес.', latestJump:'Последен скок',
-  dashboardIntro:'Проследявайте скоковете, техниката и тренировките на едно място.', theme:'Сменете темата',
+  dashboardIntro:'Тренировки, хранене, готовност и техника на едно място.', theme:'Сменете темата',
   themeDark:'Тъмна тема', themeLight:'Светла тема', holdTime:'Време на задържане (сек)', inBand:'Време в диапазона (сек)',
-  accent:'Акцентен цвят', ember:'Жар', ocean:'Океан', forest:'Гора', lavender:'Лавандула', ruby:'Рубин',
+  accent:'Акцентен цвят', ember:'Сигнално жълто', ocean:'Океан', forest:'Гора', lavender:'Лавандула', ruby:'Рубин',
   sourceLive:'На живо', sourceVideo:'Запис', sideLeft:'Ляво', sideRight:'Дясно',
   noTargetShort:'Няма зададена цел', openAppCheckin:'Отбележете как се чувствате в приложението Talos.',
   mealBreakdown:'Подробности за храненията', kcalUnit:'ккал', gramUnit:'г', descentMs:'Спускане (мс)', ascentMs:'Изправяне (мс)',
@@ -227,9 +227,9 @@ Object.assign(dictionary.en, {
   increasedAsymmetry:'The knees bend less evenly than on the first jumps. Athletes: ',
   noIncrease:'No increase in the difference between knees.', percentagePoints:'percentage points',
   todayPlan:'Today’s plan', todayRest:'Nothing scheduled for today.', latestJump:'Latest jump',
-  dashboardIntro:'Track jumps, technique and training in one place.', theme:'Switch theme',
+  dashboardIntro:'Training, food, readiness and technique in one place.', theme:'Switch theme',
   themeDark:'Dark theme', themeLight:'Light theme', holdTime:'Hold time (s)', inBand:'Time in range (s)',
-  accent:'Accent colour', ember:'Ember', ocean:'Ocean', forest:'Forest', lavender:'Lavender', ruby:'Ruby',
+  accent:'Accent colour', ember:'Safety yellow', ocean:'Ocean', forest:'Forest', lavender:'Lavender', ruby:'Ruby',
   sourceLive:'Live', sourceVideo:'Video', sideLeft:'Left', sideRight:'Right',
   noTargetShort:'No target set', openAppCheckin:'Use the Talos app to check in.',
   mealBreakdown:'Meal breakdown', kcalUnit:'kcal', gramUnit:'g', descentMs:'Descent (ms)', ascentMs:'Ascent (ms)',
@@ -1872,7 +1872,7 @@ function render(focusSelector=null) {
   updateThemeLabel();
   $('accent').setAttribute('aria-label', t('accent'));
   for (const option of $('accent').options) option.textContent = t(option.value);
-  const content=$('content');content.replaceChildren();$('session').replaceChildren();const jumpView=['today','team','history','sessions','sessionsMine','records','leaderboard'].includes(state.view);$('guide').hidden=!jumpView;$('guide').replaceChildren(...(jumpView?[node('h2',t('guideTitle')),node('p',t('guide'))]:[]));
+  const content=$('content');content.replaceChildren();$('session').replaceChildren();const jumpView=Boolean(state.user)&&['today','team','history','sessions','sessionsMine'].includes(state.view);$('guide').hidden=!jumpView;$('guide').replaceChildren(...(jumpView?[node('h2',t('guideTitle')),node('p',t('guide'))]:[]));
   $('workspace').hidden = !state.user;
   document.body.classList.toggle('authenticated', Boolean(state.user));
   $('assistant')?.replaceChildren();
