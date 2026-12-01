@@ -28,6 +28,9 @@ private val MUSCLE_PART = mapOf("chest" to "chest", "front_delts" to "deltoids",
     "neck" to "neck")
 private val PLAIN_PARTS = setOf("hair", "head", "hands", "feet", "ankles", "knees")
 
+/** Calories, protein, steps: the app's own colours for them, readable on light and dark. */
+private val RING_COLOURS = listOf(R.color.accent, R.color.macro_protein, R.color.macro_fat)
+
 internal class FigureGoal(val label: String, val fraction: Double?, val reading: String, val card: String)
 
 private class BodyModel(val parts: List<Pair<String, Path>>, val outline: Path?, val bounds: RectF)
@@ -90,16 +93,23 @@ internal class VitruvianFigure(context: Context, private val female: Boolean, pr
             val a = Math.toRadians(t.toDouble()); val r0 = if (t % 30 == 0) 174f else 176f
             canvas.drawLine(cx + r0 * Math.sin(a).toFloat(), cy - r0 * Math.cos(a).toFloat(), cx + 179 * Math.sin(a).toFloat(), cy - 179 * Math.cos(a).toFloat(), pen)
         }
+        // One colour per goal ring, each on a faint track of its own colour; the caption words carry the same colours.
         goals.take(3).forEachIndexed { i, g ->
-            val r = 170f - i * 6
-            stroke(if (i == 0) ink else faint, if (i == 0) 1.1f else .7f); canvas.drawCircle(cx, cy, r, pen)
+            val r = 170f - i * 8
+            stroke(RING_COLOURS[i].let { context.getColor(it) }, 3.2f); pen.alpha = 50; canvas.drawCircle(cx, cy, r, pen); pen.alpha = 255
             val f = (g.fraction ?: 0.0).coerceIn(0.0, 1.0)
-            if (f > 0) { stroke(accent, 2.6f - i * .5f); canvas.drawArc(RectF(cx - r, cy - r, cx + r, cy + r), -90f, (359.9 * f * time).toFloat(), false, pen) }
+            if (f > 0) canvas.drawArc(RectF(cx - r, cy - r, cx + r, cy + r), -90f, (359.9 * f * time).toFloat(), false, pen)
         }
-        val caption = goals.take(3).joinToString("  ·  ") { g -> g.label.uppercase() + " " + (g.fraction?.let { "${Math.round(it * 100)}%" } ?: "—") }
-        pen.style = Paint.Style.FILL; pen.color = ink; pen.textSize = 10f; pen.letterSpacing = .12f; pen.textAlign = Paint.Align.CENTER
+        pen.style = Paint.Style.FILL; pen.textSize = 10f; pen.letterSpacing = .12f; pen.textAlign = Paint.Align.LEFT
         pen.typeface = resources.getFont(R.font.firasans_xcond_bold)
-        canvas.drawTextOnPath(caption, Path().apply { addArc(RectF(cx - 184, cy - 184, cx + 184, cy + 184), -160f, 140f) }, 0f, 0f, pen)
+        val words = goals.take(3).map { g -> g.label.uppercase() + " " + (g.fraction?.let { "${Math.round(it * 100)}%" } ?: "—") }
+        val gap = pen.measureText("   ·   ")
+        val top = Path().apply { addArc(RectF(cx - 184, cy - 184, cx + 184, cy + 184), -160f, 140f) }
+        var x = (184 * Math.toRadians(140.0).toFloat() - words.sumOf { pen.measureText(it).toDouble() }.toFloat() - gap * (words.size - 1)) / 2
+        words.forEachIndexed { i, w ->
+            if (i > 0) { pen.color = faint; canvas.drawTextOnPath("   ·   ", top, x, 0f, pen); x += gap }
+            pen.color = context.getColor(RING_COLOURS[i]); canvas.drawTextOnPath(w, top, x, 0f, pen); x += pen.measureText(w)
+        }
         // The body, fitted to the square's height.
         val b = model.bounds
         val k = 270f / b.height()
@@ -183,11 +193,12 @@ internal fun MainActivity.figureCard(data: JSONObject?, parent: LinearLayout, op
     // The readings under the figure; each opens its card.
     val line = LinearLayout(this)
     panel.addView(line, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-    goals.forEach { g ->
+    goals.forEachIndexed { index, g ->
         val cell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(6), dp(8), dp(8)); minimumHeight = dp(52)
             background = ironStates(getColor(R.color.surface), radius = 4)
             isClickable = true; isFocusable = true; contentDescription = "${g.label}: ${g.reading}"
+            RING_COLOURS.getOrNull(index)?.let { addView(View(context).apply { background = shape(getColor(it), 2) }, LinearLayout.LayoutParams(dp(18), dp(4)).apply { bottomMargin = dp(4) }) }
             addView(TextView(context).apply { text = g.label; textSize = 12f; isAllCaps = true; maxLines = 1; instrumentType(display = true); setTextColor(getColor(R.color.muted)) })
             addView(TextView(context).apply { text = g.reading; textSize = 12f; maxLines = 2; typeface = resources.getFont(R.font.jetbrainsmono_bold); setTextColor(getColor(R.color.ink)) })
             pressFeedback()
