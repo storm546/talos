@@ -127,6 +127,18 @@ def form(c):
             "notes": len(s.get("warnings") or [])}
 
 
+def figure(c):
+    """The Today figure (SPEC 10.9): sex from the latest tape measurement that has one, and hard sets per primary
+    muscle over the last 7 days; an exercise with several primary muscles counts the set for each."""
+    row = c.db.execute("SELECT json_extract(data, '$.sex') FROM measurements WHERE athlete_id = ? AND kind = 'body' "
+                       "AND json_extract(data, '$.sex') IS NOT NULL ORDER BY created_at DESC LIMIT 1", (c.uid,)).fetchone()
+    first = (c.date - timedelta(days=6)).isoformat()
+    sets = c.db.execute("SELECT m.value, COUNT(*) FROM set_logs s JOIN exercises e ON e.id = s.exercise_id, "
+                        "json_each(e.muscles_primary) m WHERE s.athlete_id = ? AND s.day BETWEEN ? AND ? GROUP BY m.value",
+                        (c.uid, first, c.day)).fetchall()
+    return {"sex": row and row[0], "sets": dict(sets)}
+
+
 def adjustment(c):
     return week_api.adjustment(c.db, c.uid, c.day)
 
@@ -142,7 +154,7 @@ def unread(c):
 
 SECTIONS = {"readiness": readiness, "checkin": checkin, "plan": plan, "training": training, "nutrition": nutrition,
             "weight": weight, "records": records, "next_session": next_session, "unread": unread,
-            "adjustment": adjustment, "week": week, "body": body, "form": form}
+            "adjustment": adjustment, "week": week, "body": body, "form": form, "figure": figure}
 EVERYONE = {"next_session"}  # the rest is the athlete's own data; staff get null
 
 

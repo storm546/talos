@@ -121,3 +121,20 @@ def test_staff_get_only_the_next_session_and_the_day_is_bounded(api, auth):
     for bad in (day(-2), day(2), "2026-13-01", "yesterday"):
         assert client.get("/api/me/today", params={"day": bad}, headers=headers).status_code == 422
     assert client.get("/api/me/today").status_code == 401
+
+
+def test_figure_counts_sets_per_primary_muscle_and_takes_sex_from_the_tape(api, auth):
+    client, _ = api
+    coach = auth("coach")
+    athlete, headers = make_athlete(client, auth)
+    assert today(client, headers)["figure"] == {"sex": None, "sets": {}}
+    squat = exercise_id(client, coach)
+    for n in (1, 2):
+        assert client.post("/api/set-logs", headers=headers, json={
+            "exercise_id": squat, "day": day(), "set_no": n, "reps": 5, "load_kg": 60, "rpe": None}).status_code == 201
+    assert client.post("/api/measurements", headers=headers, json={
+        "kind": "body", "waist_cm": 72, "hip_cm": 98, "neck_cm": 33, "height_cm": 165, "sex": "female", "client_id": "f1"}).status_code == 201
+    figure = today(client, headers)["figure"]
+    primary = client.get("/api/exercises", headers=headers).json()
+    muscles = next(e for e in primary if e["id"] == squat)["muscles_primary"]
+    assert figure == {"sex": "female", "sets": {m: 2 for m in muscles}} and muscles

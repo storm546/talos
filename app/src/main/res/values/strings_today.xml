@@ -48,4 +48,17 @@
     <string name="timer_voice">Voice cues: rounds, last 10 seconds, end of rest</string>
     <string name="voice_ten_seconds">10 seconds</string>
     <string name="voice_rest_over">Rest over</string>
+    <string name="figure_title">Your day</string>
+    <string name="figure_change">Style</string>
+    <string name="figure_kcal">Calories</string>
+    <string name="figure_protein">Protein</string>
+    <string name="figure_streak">Streak</string>
+    <string name="figure_style_off">Plain rings, no figure</string>
+    <string name="figure_sex_auto">Figure: from body measurements</string>
+    <string name="figure_sex_man">Figure: man</string>
+    <string name="figure_sex_woman">Figure: woman</string>
+    <string name="figure_muscles_said">Sets this week: %1$s</string>
+    <string name="figure_style_vitruvian">Leonardo figure</string>
+    <string name="figure_note">After Leonardo’s study of proportions. Rings on the circle: calories, protein, steps. The square’s base: training days this week; its frame: today’s readiness. Each muscle fills with this week’s sets. Tap the body to turn it round.</string>
+    <string name="figure_streak_short">%1$d WK</string>
 </resources>

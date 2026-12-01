@@ -179,7 +179,8 @@ internal fun todayDrawOrder(keys: List<String>) = keys.filter { it == "readiness
 
 /** The whole Today, redrawn when the aggregate or the phone's steps change. */
 private fun MainActivity.drawToday(cards: LinearLayout, data: JSONObject?) {
-    val section = TODAY_CARDS.joinToString { sectionOf(it, data).toString() } + healthSteps
+    val section = TODAY_CARDS.joinToString { sectionOf(it, data).toString() } + healthSteps + data?.opt("figure") + figureStyle() +
+        getSharedPreferences("today", Context.MODE_PRIVATE).getString("figure_sex", "")
     if (cards.getTag(R.id.today_sections) == section) return
     cards.setTag(R.id.today_sections, section)
     val briefing = cards.findViewWithTag<View>("today-briefing")
@@ -187,7 +188,8 @@ private fun MainActivity.drawToday(cards: LinearLayout, data: JSONObject?) {
     val keys = todayOrder().filter { it !in hiddenCards() }
     if ("readiness" in keys) vitalsPanel(data, findingsFor("readiness", data), cards, { panel -> adjustment(panel, data) }) { openCard("readiness") }
     briefing?.let { cards.addView(it) }
-    dayRings(data, { findingsFor(it, data) }, cards) { openCard(it) }
+    if (figureStyle() == "off" || data == null) dayRings(data, { findingsFor(it, data) }, cards) { openCard(it) }
+    else figureCard(data, cards) { openCard(it) }
     metricRows(keys.filter { it !in setOf("readiness", "nutrition", "training") }, data, { findingsFor(it, data) },
         { getString(cardTitle(it)) }, cards) { openCard(it) }
     cards.arrive()

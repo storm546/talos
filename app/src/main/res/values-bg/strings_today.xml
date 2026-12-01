@@ -48,4 +48,17 @@
     <string name="timer_voice">Гласови подсказки: кръгове, последни 10 секунди, край на почивката</string>
     <string name="voice_ten_seconds">10 секунди</string>
     <string name="voice_rest_over">Почивката свърши</string>
+    <string name="figure_title">Твоят ден</string>
+    <string name="figure_change">Изглед</string>
+    <string name="figure_kcal">Калории</string>
+    <string name="figure_protein">Белтъчини</string>
+    <string name="figure_streak">Поредица</string>
+    <string name="figure_style_off">Обикновени кръгове, без фигура</string>
+    <string name="figure_sex_auto">Фигура: от телесните мерки</string>
+    <string name="figure_sex_man">Фигура: мъж</string>
+    <string name="figure_sex_woman">Фигура: жена</string>
+    <string name="figure_muscles_said">Серии тази седмица: %1$s</string>
+    <string name="figure_style_vitruvian">Фигура на Леонардо</string>
+    <string name="figure_note">По изследването на пропорциите на Леонардо. Кръговете: калории, белтъчини, крачки. Основата на квадрата: дните с тренировка тази седмица, рамката: готовността днес. Всеки мускул се запълва с тазседмичните серии. Докосни тялото, за да го завъртиш.</string>
+    <string name="figure_streak_short">%1$d СЕДМ.</string>
 </resources>
