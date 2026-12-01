@@ -80,7 +80,14 @@ internal class VitruvianFigure(context: Context, private val female: Boolean, pr
         canvas.save(); canvas.scale(s, s); canvas.translate(12f, 24f)
         val cx = 200f; val cy = 172f
         val ready = when (readiness) { "good" -> accent; "take_care" -> Color.rgb(0xE8, 0x74, 0x2C); "normal" -> context.getColor(R.color.muted); else -> faint }
-        stroke(ready, if (readiness == "good" || readiness == "take_care") 2f else 1.1f); canvas.drawRect(60f, 60f, 340f, 340f, pen)
+        // A faint square with the readiness colour on its corners only, so it does not fight the rings.
+        stroke(faint, 1f); canvas.drawRect(60f, 60f, 340f, 340f, pen)
+        stroke(ready, 3f); pen.strokeCap = Paint.Cap.SQUARE
+        for ((x, y) in listOf(60f to 60f, 340f to 60f, 60f to 340f, 340f to 340f)) {
+            val dx = if (x < cx) 22f else -22f; val dy = if (y < cy) 22f else -22f
+            canvas.drawLine(x, y, x + dx, y, pen); canvas.drawLine(x, y, x, y + dy, pen)
+        }
+        pen.strokeCap = Paint.Cap.ROUND
         label(canvas, readinessWord.uppercase(), 56f, 54f, 10f, ready, Paint.Align.RIGHT)
         days.forEachIndexed { i, on ->
             val x0 = 60f + i * 40
@@ -96,7 +103,7 @@ internal class VitruvianFigure(context: Context, private val female: Boolean, pr
         // One colour per goal ring, each on a faint track of its own colour; the caption words carry the same colours.
         goals.take(3).forEachIndexed { i, g ->
             val r = 170f - i * 8
-            stroke(RING_COLOURS[i].let { context.getColor(it) }, 3.2f); pen.alpha = 50; canvas.drawCircle(cx, cy, r, pen); pen.alpha = 255
+            stroke(RING_COLOURS[i].let { context.getColor(it) }, 4f); pen.alpha = 40; canvas.drawCircle(cx, cy, r, pen); pen.alpha = 255
             val f = (g.fraction ?: 0.0).coerceIn(0.0, 1.0)
             if (f > 0) canvas.drawArc(RectF(cx - r, cy - r, cx + r, cy + r), -90f, (359.9 * f * time).toFloat(), false, pen)
         }
@@ -110,16 +117,16 @@ internal class VitruvianFigure(context: Context, private val female: Boolean, pr
             if (i > 0) { pen.color = faint; canvas.drawTextOnPath("   ·   ", top, x, 0f, pen); x += gap }
             pen.color = context.getColor(RING_COLOURS[i]); canvas.drawTextOnPath(w, top, x, 0f, pen); x += pen.measureText(w)
         }
-        // The body, fitted to the square's height.
+        // The body, fitted to the square's height, as in Leonardo's drawing.
         val b = model.bounds
-        val k = 270f / b.height()
+        val k = 278f / b.height()
         canvas.save(); canvas.translate(cx - b.centerX() * k, 340f - b.bottom * k); canvas.scale(k, k)
         val line = 1.1f / k
         model.outline?.let { pen.style = Paint.Style.FILL; pen.color = track; canvas.drawPath(it, pen); stroke(faint, line); canvas.drawPath(it, pen) }
         var talus: RectF? = null
         for ((slug, path) in model.parts) {
             val n = sets[slug] ?: 0
-            val level = when { n == 0 -> 0f; n < 6 -> .35f; n < 12 -> .65f; else -> 1f } * time
+            val level = when { n == 0 -> 0f; n < 6 -> .5f; n < 12 -> .8f; else -> 1f } * time
             pen.style = Paint.Style.FILL
             pen.color = if (slug in PLAIN_PARTS) mix(track, faint, .35f) else mix(track, accent, level)
             canvas.drawPath(path, pen)
@@ -145,11 +152,7 @@ internal fun Context.figureStyle() = figurePrefs().getString("figure", "vitruvia
 /** The figure card; with the style "off" Today keeps the three plain rings instead (dayRings). */
 internal fun MainActivity.figureCard(data: JSONObject?, parent: LinearLayout, open: (String) -> Unit) {
     val panel = card(parent).apply { tag = "card-figure" }
-    val head = row(panel, center = true)
-    text(getString(R.string.figure_title), 17, parent = head).apply { instrumentType(display = true); isAllCaps = true }
-        .layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-    button(getString(R.string.figure_change), parent = head, look = ActionTone.TEXT) {}
-        .also { b -> b.setOnClickListener { figureMenu(b) }; b.layoutParams = LinearLayout.LayoutParams(-2, -2) }
+    figureHead(panel)
     val sex = figurePrefs().getString("figure_sex", "auto")
     val female = if (sex == "auto") data?.optJSONObject("figure")?.optString("sex") == "female" else sex == "female"
 
@@ -207,6 +210,15 @@ internal fun MainActivity.figureCard(data: JSONObject?, parent: LinearLayout, op
         line.addView(cell, LinearLayout.LayoutParams(0, -2, 1f).apply { if (line.childCount > 0) marginStart = dp(6) })
     }
     text(getString(R.string.figure_note), 12, parent = panel).setPadding(0, dp(8), 0, 0)
+}
+
+/** "Your day" with the Style menu; the plain rings get it too, so the figure can always be turned back on. */
+internal fun MainActivity.figureHead(parent: LinearLayout) {
+    val head = row(parent, center = true)
+    text(getString(R.string.figure_title), 17, parent = head).apply { instrumentType(display = true); isAllCaps = true }
+        .layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+    button(getString(R.string.figure_change), parent = head, look = ActionTone.TEXT) {}
+        .also { b -> b.setOnClickListener { figureMenu(b) }; b.layoutParams = LinearLayout.LayoutParams(-2, -2) }
 }
 
 private fun MainActivity.figureMenu(anchor: View) {

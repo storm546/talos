@@ -188,6 +188,7 @@ private fun MainActivity.drawToday(cards: LinearLayout, data: JSONObject?) {
     val keys = todayOrder().filter { it !in hiddenCards() }
     if ("readiness" in keys) vitalsPanel(data, findingsFor("readiness", data), cards, { panel -> adjustment(panel, data) }) { openCard("readiness") }
     briefing?.let { cards.addView(it) }
+    if (figureStyle() == "off" && data != null) figureHead(cards)
     if (figureStyle() == "off" || data == null) dayRings(data, { findingsFor(it, data) }, cards) { openCard(it) }
     else figureCard(data, cards) { openCard(it) }
     metricRows(keys.filter { it !in setOf("readiness", "nutrition", "training") }, data, { findingsFor(it, data) },
