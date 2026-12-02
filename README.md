@@ -4,6 +4,7 @@
 
 **[Опитайте на живо](https://talos.stormlabs.cloud)**  ·  [Документация](Talos-документация.pdf)  ·  [Презентация](Talos-презентация.pdf)  ·  [Листовка](Talos-листовка.pdf)  ·  [Изтеглете APK](https://github.com/storm546/talos/releases/latest)
 
+[![CI](https://github.com/storm546/talos/actions/workflows/ci.yml/badge.svg)](https://github.com/storm546/talos/actions/workflows/ci.yml)
 ![license](https://img.shields.io/badge/license-GPL--3.0-ff965b?style=flat-square)
 ![kotlin](https://img.shields.io/badge/Kotlin-Android-212428?style=flat-square&logo=kotlin&logoColor=white)
 ![mediapipe](https://img.shields.io/badge/MediaPipe-Pose-212428?style=flat-square)
