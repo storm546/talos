@@ -18,6 +18,21 @@ internal fun MainActivity.assistantScreen(message: String? = null, draft: String
     val chat = assistantChat
     layout(getString(R.string.assistant_title), "assistant")
     text(getString(R.string.assistant_intro), 17)
+    val api = featureApi()
+    val quota = text("", 13).apply {
+        visibility = View.GONE
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+    }
+    fun refreshQuota() = workInline({ runCatching { api.obj("/api/assistant/usage", readTimeoutMs = 5_000) }.getOrNull() }, refresh@{ usage ->
+        if (usage == null) return@refresh
+        val remaining = usage.getInt("remaining")
+        val minutes = (usage.optInt("next_slot_seconds") + 59) / 60
+        quota.text = if (remaining == 0) getString(R.string.ai_quota_reset, minutes)
+            else getString(R.string.ai_quota_remaining, remaining, usage.getInt("limit"))
+        quota.setTextColor(getColor(if (remaining <= 3) R.color.warning else R.color.muted))
+        quota.visibility = View.VISIBLE
+    }, {})
+    refreshQuota()
     if (chat.turns.isEmpty()) notice(getString(R.string.ui_assistant_empty))
     var lastAnswer: View? = null
     for ((question, answer) in chat.turns) {
@@ -30,7 +45,6 @@ internal fun MainActivity.assistantScreen(message: String? = null, draft: String
         }
     }
     if (message != null) notice(message, caution = true)
-    val api = featureApi()
     chat.proposal?.let { proposal ->
         text(getString(R.string.assistant_proposal), 18, green)
         // The server summary carries consequential details (audience, cancellation, notes) the app cannot rebuild.
@@ -102,6 +116,7 @@ internal fun MainActivity.assistantScreen(message: String? = null, draft: String
                 send.isEnabled = true
                 thinking.text = error
                 thinking.setTextColor(getColor(R.color.warning))
+                refreshQuota()
             })
         }
     }

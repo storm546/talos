@@ -48,6 +48,7 @@ class MainActivity : Activity() {
     private fun pending() = PendingUploads(pendingRoot, base(), athleteId())
     internal var formChoice = FormChoice("squat", null)
     internal var showExperimental = false
+    internal var formFromWorkout = false
     internal var lastForm: FormResult? = null
     internal var lastField: FieldRun? = null
     private var pendingTrial: PhoneTrial? = null
@@ -94,6 +95,7 @@ class MainActivity : Activity() {
         lastForm = retained?.form
         assistantChat = retained?.chat ?: AssistantChat()
         savedInstanceState?.getString("form_exercise")?.let { formChoice = FormChoice(it, savedInstanceState.getString("form_side")) }
+        formFromWorkout = savedInstanceState?.getBoolean("form_from_workout") == true
         savedInstanceState?.getInt("phone_trial")?.takeIf { it in 1..23 }?.let {
             pendingTrial = PhoneTrial(it, savedInstanceState.getInt("phone_fps").takeIf { fps -> fps > 0 })
         }
@@ -101,7 +103,7 @@ class MainActivity : Activity() {
         else if (savedInstanceState?.getString("screen") == "profile") profile()
         else if (lastForm != null && retained?.screen == "form_result") formResult(lastForm!!.metrics, lastForm)
         else if (analysis != null && retained?.screen in listOf("frames", "result")) { if (edits != null) frameEditor() else result() } else if (intent.data?.scheme == "talos") home() else if (!openVideo(intent)) {
-            if (token().isEmpty()) login() else home()
+            if (token().isEmpty() && !prefs.getBoolean("offline_mode", false)) login() else home()
         }
         sendPending(automatic = true)
         scheduleReminder(this)
@@ -146,6 +148,7 @@ class MainActivity : Activity() {
         super.onSaveInstanceState(outState)
         outState.putString("form_exercise", formChoice.exercise)
         outState.putString("form_side", formChoice.side)
+        outState.putBoolean("form_from_workout", formFromWorkout)
         outState.putString("screen", screen)
         pendingTrial?.let {
             outState.putInt("phone_trial", it.number)
@@ -375,7 +378,7 @@ class MainActivity : Activity() {
                 }
                 Triple(newToken, user.getString("name"), user.getLong("id"))
             }, { (newToken, name, id) ->
-            gymData = null
+                gymData = null
                 val prior = prefs.getLong("user_id", 0)
                 if (prior != id || base() != address) {
                     clearFlightMemory()
@@ -388,12 +391,16 @@ class MainActivity : Activity() {
                     }
                 }
                 prefs.edit().putString("server", address).putString("token", newToken)
-                    .putString("name", name).putString("email", emailValue).putLong("user_id", id).apply()
+                    .putString("name", name).putString("email", emailValue).putLong("user_id", id)
+                    .remove("offline_mode").apply()
                 if (analysis != null) result() else home()
                 sendPending(automatic = true)
             }, { login(it, showServer = connection.visibility == View.VISIBLE, server = address) })
         }
-        button(getString(R.string.continue_offline)) { if (analysis != null) result() else home() }
+        button(getString(R.string.continue_offline)) {
+            prefs.edit().putBoolean("offline_mode", true).apply()
+            if (analysis != null) result() else home()
+        }
         button(getString(R.string.ui_server_settings)) {
             connection.visibility = if (connection.visibility == View.VISIBLE) View.GONE else View.VISIBLE
             if (connection.visibility == View.VISIBLE) connection.post {
@@ -476,6 +483,8 @@ class MainActivity : Activity() {
         val options = listOf("dark" to R.string.dark_mode, "light" to R.string.light_mode, "system" to R.string.system_mode)
         eyebrow(getString(R.string.profile_advanced)).setPadding(0, dp(22), 0, 0)
         val group = settingsGroup()
+        settingRow("form", getString(R.string.setup_title), "", group) { gettingStarted() }
+        divider(group)
         settingRow("appearance", getString(R.string.appearance),
             getString(options.first { it.first == settings.getString("appearance", "dark") }.second), group) {
             appearanceSheet()
@@ -743,9 +752,9 @@ class MainActivity : Activity() {
         launchVideo(pick.setType("video/*"), 11)
     }
 
-    private fun filmingGuide(continueAction: () -> Unit) {
+    internal fun filmingGuide(continueAction: () -> Unit) {
         layout(getString(R.string.filming_guide), "guide")
-        text(getString(if (test == "cmj") R.string.film_cmj else R.string.film_drop), 16)
+        text(getString(R.string.form_modes_guide), 16)
         page.addView(ImageView(this).apply {
             setImageResource(R.drawable.filming_guide)
             contentDescription = getString(R.string.guide_diagram)
@@ -755,9 +764,8 @@ class MainActivity : Activity() {
                 R.string.guide_fps, R.string.guide_slow_motion, R.string.guide_still, R.string.guide_light)) {
             text(getString(line)).setPadding(0, dp(8), 0, dp(8))
         }
-        text(getString(R.string.analysis_hint), 14)
-        button(getString(R.string.continue_video), primary = true, action = continueAction)
-        button(getString(R.string.cancel)) { jumpHome() }
+        text(getString(R.string.no_video_upload), 14)
+        button(getString(android.R.string.ok), primary = true, action = continueAction)
     }
 
     @Suppress("DEPRECATION")
@@ -807,7 +815,7 @@ class MainActivity : Activity() {
             else startRecordedForm(uri, FormChoice("squat", null), trial)
         } else if (requestCode in 12..13) {
             val uri = data?.data
-            if (resultCode != RESULT_OK) formHome()
+            if (resultCode != RESULT_OK) leaveFormExercise()
             else if (uri == null) formHome(getString(R.string.no_video_returned))
             else startRecordedForm(uri, formChoice)
         }
@@ -1180,7 +1188,9 @@ class MainActivity : Activity() {
             synchronized(uploadLock) {
                 if (Thread.currentThread().isInterrupted) throw InterruptedException()
                 val names = listOf(queue.enqueueFeature(kind, day, body, clientId)) +
-                    more.map { (extra, values) -> queue.enqueueFeature(extra, day, values, UUID.randomUUID().toString()) }
+                    more.map { (extra, values) ->
+                        queue.enqueueFeature(extra, day, values, values.optString("client_id").ifEmpty { UUID.randomUUID().toString() })
+                    }
                 val sent = linkedMapOf<String, Long>()
                 try { flush(queue, sent, savedBase, savedToken) }
                 catch (error: ApiError) { if (error.status == 401) throw error }
@@ -1188,6 +1198,7 @@ class MainActivity : Activity() {
                 val status = when {
                     sent[names.first()] == NOTHING_COPIED -> R.string.nutr_nothing_to_copy
                     names.all { sent.containsKey(it) } -> R.string.feature_saved
+                    names.any(queue::featureFileRejected) -> R.string.feature_rejected
                     names.any { queue.featurePending(it) } -> R.string.saved_pending
                     else -> R.string.feature_rejected
                 }
@@ -1556,16 +1567,20 @@ class MainActivity : Activity() {
             "home" -> super.onBackPressed()
             "busy" -> leaveWork()
             "diagnostics" -> profile()
+            "setup" -> if (setupDone()) profile() else home()
+            "guide" -> gettingStarted()
             "frames" -> { cancelWork(); edits = null; result() }
             "login" -> if (analysis != null) result() else super.onBackPressed()
             "checkin", "feedback", "body", "assistant" -> profile()
             "history_detail" -> history()
             "technique_history" -> formHome()
             "technique_detail" -> techniqueHistory()
-            "form_video", "form_detail", "form_result" -> formHome()
+            "form_video", "form_detail", "form_result" -> leaveFormExercise()
             "nutrition", "gym" -> home()
             "jump", "history", "field_rom", "field_balance", "field_speed", "field_result" -> formHome()
             "workout_pick" -> workoutActive()
+            "exercise_library" -> workoutStart()
+            "technique_library" -> formHome()
             "workout", "workout_summary", "calculators", "interval_timer", "records", "training", "sessions", "cardio",
             "programs" -> workoutStart()
             "leaderboard", "club" -> profile()

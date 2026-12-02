@@ -13,6 +13,11 @@ class FormStreamTest {
         "calf_raise" to (0.0 to .22), "push_up" to (177.0 to 75.0), "overhead_press" to (88.0 to 178.0),
         "pull_up" to (178.0 to 74.0), "dip" to (178.0 to 75.0), "bent_over_row" to (176.0 to 84.0),
         "biceps_curl" to (174.0 to 54.0), "lateral_raise" to (7.0 to 93.0), "jumping_jack" to (.30 to 1.70),
+        "incline_push_up" to (177.0 to 75.0), "bulgarian_split_squat" to (174.0 to 88.0),
+        "chin_up" to (178.0 to 74.0), "hammer_curl" to (174.0 to 54.0),
+        "bench_press" to (172.0 to 82.0), "leg_extension" to (90.0 to 176.0), "lying_leg_curl" to (172.0 to 86.0),
+        "standing_triceps_pushdown" to (90.0 to 173.0), "crunch" to (130.0 to 59.0),
+        "hanging_leg_raise" to (173.0 to 92.0), "inverted_row" to (175.0 to 85.0), "back_extension" to (104.0 to 172.0),
     )
 
     @Test
@@ -272,19 +277,45 @@ class FormStreamTest {
             place(11, .40, .32); place(13, .40, .46); place(15, .40, .60); place(23, .40, .58)
             place(25, .40, .73); place(27, .40, .88); place(29, .39, .90); place(31, .44, .90)
             when (id) {
-                "lunge", "split_squat", "lateral_lunge", "step_up" -> limb(27, .40, .73, value)
+                "lunge", "split_squat", "lateral_lunge", "step_up", "bulgarian_split_squat" ->
+                    limb(27, .40, .73, value)
                 "glute_bridge", "romanian_deadlift" -> limb(25, .40, .58, value)
                 "calf_raise" -> place(29, .39, .90 - .26 * value)
-                "push_up" -> {
-                    place(11, .24, .46); place(13, .27, .58); place(23, .49, .49); place(27, .76, .54)
+                "push_up", "incline_push_up", "inverted_row" -> {
+                    place(11, .24, .46); place(13, .27, .58); place(23, .49, .49)
+                    place(27, .76, if (id == "incline_push_up") .61 else .54)
                     limb(15, .27, .58, Math.toDegrees(kotlin.math.atan2(-.03, .12)) + value, .11)
                 }
                 "overhead_press" -> {
                     place(13, .51, .27)
                     limb(15, .51, .27, Math.toDegrees(kotlin.math.atan2(-.11, -.05)) + value)
                 }
-                "pull_up" -> { place(13, .40, .18); limb(15, .40, .18, value - 180, .125) }
-                "dip", "biceps_curl" -> limb(15, .40, .46, value)
+                "pull_up", "chin_up" -> { place(13, .40, .18); limb(15, .40, .18, value - 180, .125) }
+                "dip", "biceps_curl", "hammer_curl", "standing_triceps_pushdown" -> limb(15, .40, .46, value)
+                "bench_press" -> {
+                    place(11, .39, .45); place(23, .63, .45); place(13, .39, .50)
+                    limb(15, .39, .50, value)
+                }
+                "leg_extension" -> {
+                    place(25, .57, .58)
+                    limb(27, .57, .58, -90 - value)
+                }
+                "lying_leg_curl" -> {
+                    place(11, .25, .55); place(23, .45, .55); place(25, .60, .55)
+                    limb(27, .60, .55, value - 90)
+                }
+                "crunch" -> {
+                    place(23, .40, .62); place(25, .55, .49); place(27, .67, .62)
+                    limb(11, .40, .62, Math.toDegrees(kotlin.math.atan2(.15, .13)) - value)
+                }
+                "hanging_leg_raise" -> {
+                    place(13, .40, .19)
+                    limb(25, .40, .58, value)
+                }
+                "back_extension" -> {
+                    place(23, .52, .54); place(25, .64, .60); place(27, .76, .66)
+                    limb(11, .52, .54, Math.toDegrees(kotlin.math.atan2(.12, -.06)) + value)
+                }
                 "bent_over_row" -> {
                     place(11, .21, .51); place(13, .21, .65)
                     limb(15, .21, .65, value)

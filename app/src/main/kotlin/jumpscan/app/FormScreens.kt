@@ -58,11 +58,12 @@ private class FormGroup(val label: Int, val icon: String, val ids: Set<String>)
 
 private val formGroups = listOf(
     FormGroup(R.string.ui_group_legs, "legs", setOf("squat", "single_leg_squat", "lunge", "split_squat",
-        "lateral_lunge", "step_up", "calf_raise", "wall_sit")),
-    FormGroup(R.string.ui_group_hinge, "hinge", setOf("glute_bridge", "romanian_deadlift")),
-    FormGroup(R.string.ui_group_push, "push", setOf("push_up", "overhead_press", "dip", "lateral_raise")),
-    FormGroup(R.string.ui_group_pull, "pull", setOf("pull_up", "bent_over_row", "biceps_curl")),
-    FormGroup(R.string.ui_group_core, "core", setOf("plank", "side_plank")),
+        "lateral_lunge", "step_up", "calf_raise", "wall_sit", "bulgarian_split_squat", "leg_extension", "lying_leg_curl")),
+    FormGroup(R.string.ui_group_hinge, "hinge", setOf("glute_bridge", "romanian_deadlift", "back_extension")),
+    FormGroup(R.string.ui_group_push, "push", setOf("push_up", "overhead_press", "dip", "lateral_raise",
+        "bench_press", "incline_push_up", "standing_triceps_pushdown")),
+    FormGroup(R.string.ui_group_pull, "pull", setOf("pull_up", "bent_over_row", "biceps_curl", "chin_up", "hammer_curl", "inverted_row")),
+    FormGroup(R.string.ui_group_core, "core", setOf("plank", "side_plank", "crunch", "hanging_leg_raise")),
     FormGroup(R.string.ui_group_conditioning, "conditioning", emptySet()),
 )
 
@@ -80,12 +81,14 @@ internal fun MainActivity.unitLabel(unit: String) = unit.replace("torso", getStr
 private fun MainActivity.repLabel(key: String) = getString(repFields.getValue(key)).replace(Regex(" \\((°|%|ms|мс)\\)$"), "")
 
 internal fun MainActivity.formHome(message: String? = null) {
+    formFromWorkout = false
     layout(getString(R.string.form_title), "form")
     message?.let { notice(it, caution = true) }
     // One line of purpose, then the actions as pills (DESIGN.md).
     text(getString(R.string.form_modes_guide), 14)
     actionChips(*listOfNotNull(
         lastForm?.let { result -> UiTile(R.string.last_result, "form") { formResult(result.metrics, result) } },
+        UiTile(R.string.guide_library, "training") { showExerciseCatalogue(fromTechnique = true) },
         if (token().isNotEmpty()) UiTile(R.string.ui_form_history, "history") { techniqueHistory() } else null).toTypedArray())
     howMeasured(getString(R.string.ui_form_validated_note))
     toolList(R.string.section_camera_tests, Tools.cameraTests)
@@ -105,13 +108,45 @@ internal fun MainActivity.formHome(message: String? = null) {
         if (showExperimental) {
             eyebrow(getString(R.string.ui_form_experimental))
             text(getString(R.string.ui_form_experimental_note), 13)
-            settingsGroup().let { list ->
-                experimental.forEachIndexed { i, it -> if (i > 0) divider(list); exerciseCard(it, formIcon(it.id), replay, list) }
+            val search = field(getString(R.string.workout_search))
+            val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            page.addView(results)
+            fun update() {
+                results.removeAllViews()
+                val query = search.value()
+                for (group in formGroups) {
+                    val members = experimental.filter {
+                        formGroup(it.id) == group && (it.nameBg.contains(query, true) || it.nameEn.contains(query, true))
+                    }
+                    if (members.isEmpty()) continue
+                    eyebrow(getString(group.label), results)
+                    val list = settingsGroup(results)
+                    members.forEachIndexed { i, exercise ->
+                        if (i > 0) divider(list)
+                        exerciseCard(exercise, group.icon, replay, list)
+                    }
+                }
+                if (results.childCount == 0) text(getString(R.string.workout_no_match), 14, parent = results)
             }
+            search.onChange(::update)
+            update()
         }
         button(getString(if (showExperimental) R.string.ui_form_hide_experimental else R.string.ui_form_show_experimental,
             experimental.size), look = ActionTone.TEXT) { showExperimental = !showExperimental; formHome() }
     }
+}
+
+internal fun MainActivity.formExercise(exercise: FormExercise, fromWorkout: Boolean) {
+    formFromWorkout = fromWorkout
+    layout(getString(R.string.form_title), "form_detail")
+    exerciseCard(exercise, formIcon(exercise.id), false, settingsGroup())
+    text(getString(R.string.no_video_upload), 14)
+}
+
+internal fun MainActivity.leaveFormExercise() {
+    val returnToWorkout = formFromWorkout
+    formFromWorkout = false
+    if (returnToWorkout) workoutActive() else formHome()
 }
 
 /** One exercise as a compact instrument row (DESIGN.md): icon, name and one fact line, "Live" pill, video button. */
@@ -174,7 +209,7 @@ internal fun MainActivity.formVideo() {
             launchVideo(pick.setType("video/*"), 13)
         }
     }
-    if (!exercise.signal.legacy) notice(getString(R.string.form_experimental), caution = true)
+    if (exercise.experimental) notice(getString(R.string.form_experimental), caution = true)
     text(getString(R.string.form_clip_limit), 14)
     text(getString(R.string.no_video_upload), 14)
 }
@@ -307,7 +342,8 @@ internal fun MainActivity.formResult(metrics: JSONObject, result: FormResult? = 
             else -> R.string.form_reason_geometry
         }), 13, parent = panel)
     }
-    if (result != null) button(getString(R.string.ui_another_set)) { formHome() }
+    if (formFromWorkout) button(getString(R.string.workout_title)) { leaveFormExercise() }
+    else if (result != null) button(getString(R.string.ui_another_set)) { formHome() }
     if (token().isNotEmpty()) button(getString(R.string.ui_form_history)) { techniqueHistory() }
 }
 
@@ -339,7 +375,7 @@ class FormResultBridge : Fragment() {
             val result = FormResult(JSONObject(json))
             host.lastForm = result
             if (requestCode != 2) host.formResult(result.metrics, result)
-        } else if (requestCode != 2) host.formHome()
+        } else if (requestCode != 2) host.leaveFormExercise()
         if (requestCode == 2) host.diagnostics()
     }
 }

@@ -150,6 +150,14 @@ def test_estimate_window_is_never_shorter_than_14_days():
     assert result["window_days"] == 14 and result["window_start"] == "2026-11-05"
 
 
+def test_estimate_abstains_when_trend_is_missing_or_balance_is_impossible():
+    food = {d: 1000.0 for d in days("2026-11-09", 10)}
+    weighed = days("2026-11-11", 8)
+    assert tn.energy_balance(food, {}, weighed, END)["reason"] == "trend_unavailable"
+    result = tn.energy_balance(food, {weighed[0]: 70.0, weighed[-1]: 72.0}, weighed, END)
+    assert not result["available"] and result["reason"] == "invalid_energy_balance"
+
+
 # --- guardrails ---
 
 def test_target_guardrails():

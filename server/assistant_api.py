@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
+from email.utils import parsedate_to_datetime
 import ipaddress
 import json
 from math import ceil
@@ -11,6 +12,7 @@ from urllib.parse import urlsplit
 import re
 import secrets
 import time
+from threading import Lock
 from typing import Annotated, Callable, Literal
 
 import httpx
@@ -73,6 +75,9 @@ Workflows:
 """
 RETENTION = 30 * 86400
 WINDOW = 600
+REQUEST_LIMIT = 20
+NANOGPT_URL = "https://nano-gpt.com/api/v1"
+NANOGPT_MODEL = "deepseek/deepseek-v4.1-flash"
 TOOL_ROUNDS = 6
 CALLS_PER_ROUND = 4
 RESULT_BYTES = 8192
@@ -179,13 +184,25 @@ def endpoint(url, model, key_file):
     url, model = url.strip().rstrip("/"), model.strip()
     headers = {}
     if key_file:
-        headers["Authorization"] = "Bearer " + Path(key_file).read_text(encoding="utf-8").strip()
+        key = Path(key_file).read_text(encoding="utf-8").strip()
+        if not key:
+            raise ValueError("Empty model key")
+        headers["Authorization"] = "Bearer " + key
     return url + "/chat/completions", model, headers
+
+
+def model_settings():
+    url = os.environ.get("JUMPSCAN_LLM_URL", "").strip()
+    model = os.environ.get("JUMPSCAN_LLM_MODEL", "").strip()
+    key = os.environ.get("JUMPSCAN_LLM_KEY_FILE")
+    if not url and (nano_key := os.environ.get("JUMPSCAN_NANOGPT_KEY_FILE")):
+        return NANOGPT_URL, model or NANOGPT_MODEL, nano_key
+    return url, model, key
 
 
 def model_is_external(url=None):
     """True when the configured model is not on this machine or the club's private network (a cloud service)."""
-    host = urlsplit(url or os.environ.get("JUMPSCAN_LLM_URL", "")).hostname or ""
+    host = urlsplit(model_settings()[0] if url is None else url).hostname or ""
     if host == "localhost":
         return False
     try:
@@ -218,12 +235,11 @@ MINOR_DATA_DETAIL = "Data of athletes under 18 is not sent to an external (cloud
 
 
 def model_client():
-    url = os.environ.get("JUMPSCAN_LLM_URL", "").strip()
-    model = os.environ.get("JUMPSCAN_LLM_MODEL", "").strip()
+    url, model, key = model_settings()
     if not url or not model:
         raise HTTPException(503, "Assistant model is not configured.")
     try:
-        return endpoint(url, model, os.environ.get("JUMPSCAN_LLM_KEY_FILE"))
+        return endpoint(url, model, key)
     except (OSError, ValueError):
         raise model_unavailable() from None
 
@@ -231,12 +247,18 @@ def model_client():
 def model_chain():
     """The configured model, then the `JUMPSCAN_LLM_FALLBACK` models (comma-separated `url|model|keyfile`, key file
     optional) in order. Malformed entries and unreadable key files are skipped."""
-    return [model_client()] + fallback_models()
+    fallback = fallback_models()
+    try:
+        return [model_client()] + fallback
+    except HTTPException:
+        if fallback:
+            return fallback
+        raise
 
 
-def fallback_models():
+def fallback_models(setting="JUMPSCAN_LLM_FALLBACK"):
     chain = []
-    for entry in os.environ.get("JUMPSCAN_LLM_FALLBACK", "").split(","):
+    for entry in os.environ.get(setting, "").split(","):
         parts = [part.strip() for part in entry.split("|")]
         if len(parts) in (2, 3) and parts[0] and parts[1]:
             try:
@@ -246,17 +268,56 @@ def fallback_models():
     return chain
 
 
+_cooldowns = {}
+_cooldown_lock = Lock()
+
+
+def provider_key(url, model, headers):
+    # Separate model throttles and credentials without retaining the bearer key.
+    return url, model, hash(headers.get("Authorization"))
+
+
+def check_provider(url, model, headers):
+    key = provider_key(url, model, headers)
+    with _cooldown_lock:
+        if _cooldowns.get(key, 0) > time.monotonic():
+            raise ModelBusy()
+        _cooldowns.pop(key, None)
+
+
+def check_model_response(response, url, model, headers):
+    if response.status_code in (402, 429):
+        retry = response.headers.get("Retry-After")
+        seconds = 60 if response.status_code == 402 else 0
+        if retry:
+            try:
+                seconds = int(retry)
+            except ValueError:
+                try:
+                    seconds = ceil(parsedate_to_datetime(retry).timestamp() - time.time())
+                except (ValueError, TypeError, OverflowError):
+                    pass
+        if seconds > 0:
+            with _cooldown_lock:
+                _cooldowns[provider_key(url, model, headers)] = time.monotonic() + min(seconds, 3600)
+        raise ModelBusy()
+    if response.status_code >= 500:
+        raise ModelBusy()
+    response.raise_for_status()
+
+
 def call_model(client, url, model, headers, messages, tools, *, allow_tools, think=True):
     payload = {"model": model, "messages": messages, "temperature": TEMPERATURE, "max_tokens": 4096}
     if not think and "api.nvidia.com" in url:  # NIM reasoning models can think past the timeout on short phrasing jobs
         payload["chat_template_kwargs"] = {"enable_thinking": False}
+    if url.startswith(NANOGPT_URL + "/") and model == NANOGPT_MODEL:
+        payload["reasoning"] = {"enabled": False}
     if tools is not None:
         payload.update(tools=tools, tool_choice="auto" if allow_tools else "none")
+    check_provider(url, model, headers)
     try:
         with client.stream("POST", url, headers=headers, json=payload) as response:
-            if response.status_code == 429 or response.status_code >= 500:
-                raise ModelBusy()
-            response.raise_for_status()
+            check_model_response(response, url, model, headers)
             body = bytearray()
             for chunk in response.iter_bytes(chunk_size=8192):
                 body.extend(chunk)
@@ -596,19 +657,26 @@ def describe_action(name, args, user, db, language, validated, today):
             + f" ({args['weeks']} {weeks}). {exercises}." + details())
 
 
+def usage(db, user_id, now):
+    count, oldest = db.execute(
+        "SELECT COUNT(*), MIN(requested_at) FROM assistant_requests WHERE user_id = ? AND requested_at > ?",
+        (user_id, now - WINDOW)).fetchone()
+    return {"limit": REQUEST_LIMIT, "remaining": max(0, REQUEST_LIMIT - count), "window_seconds": WINDOW,
+            "next_slot_seconds": max(1, ceil(oldest + WINDOW - now)) if oldest is not None else 0}
+
+
 def count_request(db, user_id):
     """20 requests per user in 10 minutes, shared by the assistant and the food photo routes (SPEC 10.6)."""
     with db:
         db.execute("BEGIN IMMEDIATE")
         now = time.time()
         prune(db, now)
-        count, oldest = db.execute("SELECT COUNT(*), MIN(requested_at) FROM assistant_requests WHERE user_id = ?",
-                                   (user_id,)).fetchone()
-        if count < 20:
+        quota = usage(db, user_id, now)
+        if quota["remaining"] > 0:
             db.execute("INSERT INTO assistant_requests VALUES (?, ?)", (user_id, now))
-    if count >= 20:
-        wait = max(1, ceil(oldest + WINDOW - now))
-        raise HTTPException(429, "Assistant request limit reached; try again later.", headers={"Retry-After": str(wait)})
+    if quota["remaining"] == 0:
+        raise HTTPException(429, "Assistant request limit reached; try again later.",
+                            headers={"Retry-After": str(quota["next_slot_seconds"])})
 
 
 def install(app, h, operations):
@@ -625,6 +693,10 @@ def install(app, h, operations):
 
     class Confirm(h.StrictModel):
         proposal_id: opaque_id
+
+    @app.get("/api/assistant/usage")
+    def get_usage(user=Depends(h.current_user), db=Depends(h.get_db)):
+        return usage(db, user["id"], time.time())
 
     def rate_limit(user=Depends(h.current_user), db=Depends(h.get_db)):
         count_request(db, user["id"])

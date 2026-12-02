@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guide_equipment_title">What equipment do you have?</string>
+    <string name="guide_equipment_button">Equipment · %1$s</string>
+    <string name="guide_any_equipment">Any equipment</string>
+    <string name="guide_home_kit">Home gym</string>
+    <string name="guide_local_kit">Neighbourhood gym</string>
+    <string name="guide_commercial_kit">Commercial gym</string>
+    <string name="guide_bodyweight_kit">No equipment</string>
+    <string name="guide_custom_kit">Choose equipment manually</string>
+    <string name="guide_save_kit">Save equipment</string>
+    <string name="guide_no_match">No matches with this equipment. Try another search or change your equipment above.</string>
+    <string name="guide_matches_kit">Works with your equipment</string>
+    <string name="guide_title">Exercise guide</string>
+    <string name="guide_start">Start</string>
+    <string name="guide_finish">Finish</string>
+    <string name="guide_hold">Hold position</string>
+    <string name="guide_muscle_map">Muscles worked</string>
+    <string name="guide_how">How to do it</string>
+    <string name="guide_no_cues">No technique notes for this exercise yet.</string>
+    <string name="guide_primary">Main muscles · %1$s</string>
+    <string name="guide_required">Equipment · %1$s</string>
+    <string name="guide_not_in_kit">Some equipment is missing from your selection.</string>
+    <string name="guide_add">Add to workout</string>
+    <string name="guide_alternatives">Similar exercises</string>
+    <string name="cat_equipment_rack">Rack with safeties</string>
+    <string name="cat_equipment_dip_bars">Dip bars</string>
+    <string name="cat_equipment_low_bar">Low fixed bar</string>
+    <string name="cat_equipment_jump_rope">Jump rope</string>
+    <string name="cat_equipment_rower">Rowing machine</string>
+    <string name="cat_equipment_assisted_station">Assisted pull-up and dip machine</string>
+    <string name="cat_equipment_wearable_weights">Dip belt or weight vest</string>
+    <string name="cat_equipment_back_extension">Back extension bench</string>
+    <string name="cat_equipment_treadmill">Treadmill</string>
+    <string name="cat_equipment_exercise_bike">Exercise bike</string>
+    <string name="cat_equipment_elliptical">Elliptical trainer</string>
+    <string name="today_view_simple">Use simple view</string>
+    <string name="today_view_charts">Show charts</string>
+    <string name="today_day_summary">Your day</string>
+    <string name="today_simple_food">%1$s of %2$s kcal logged</string>
+    <string name="today_simple_kcal">%1$s kcal logged</string>
+    <string name="guide_library">Exercise library</string>
+    <string name="guide_custom_selection">Custom setup</string>
+</resources>

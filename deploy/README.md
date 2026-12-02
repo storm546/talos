@@ -37,12 +37,19 @@ For Docker bridge networking, a proxy on the same host normally appears as the D
 Use a stable proxy address and set that value, rather than assuming host loopback reaches the container.
 For a direct Docker run, pass `-e FORWARDED_ALLOW_IPS=<proxy address>`; Compose requires the variable too.
 
-Optional settings, all read by the server at start (SPEC 6.4 and 10.6): `JUMPSCAN_LLM_URL`, `JUMPSCAN_LLM_MODEL`
-and `JUMPSCAN_LLM_KEY_FILE` connect the language model (without them the assistant answers 503 and the rest works);
-`JUMPSCAN_LLM_FALLBACK` lists further models; `JUMPSCAN_LLM_TIMEOUT` (default 60 s); `JUMPSCAN_VISION_MODEL` and
-`JUMPSCAN_VISION_TIMEOUT` (default 90 s) for food photos; `JUMPSCAN_OVERPASS_URL` and `JUMPSCAN_NOMINATIM_URL` for
-nearby stores (default the public OpenStreetMap services). Add them under `environment:` in the Compose file or
-as `Environment=` lines in the systemd unit.
+Set `JUMPSCAN_NANOGPT_KEY_FILE` to a readable, private file containing the NanoGPT API key to use
+`deepseek/deepseek-v4.1-flash` for text and `nvidia/nemotron-3.5-super-vl` for photos. Mount the file read-only
+inside the container when using Compose. A configured `JUMPSCAN_LLM_URL` takes precedence and uses
+`JUMPSCAN_LLM_MODEL` with its optional `JUMPSCAN_LLM_KEY_FILE`.
+
+Configure text fallbacks with `JUMPSCAN_LLM_FALLBACK` and image-capable fallbacks with `JUMPSCAN_VISION_FALLBACK`.
+Both accept comma-separated `url|model|keyfile` entries. The key file is optional for unauthenticated endpoints.
+The server tries the next provider on timeouts, rate limits, exhausted credit or 5xx responses.
+`JUMPSCAN_LLM_TIMEOUT` defaults to 60 seconds. Use `JUMPSCAN_VISION_MODEL` to override the photo model
+and `JUMPSCAN_VISION_TIMEOUT` to override its 90-second timeout.
+
+Use `JUMPSCAN_OVERPASS_URL` and `JUMPSCAN_NOMINATIM_URL` to override nearby store lookup endpoints.
+Add these settings under `environment:` in the Compose file or as `Environment=` lines in the systemd unit.
 
 ```sh
 export FORWARDED_ALLOW_IPS=<proxy-address-as-seen-by-the-container>

@@ -325,23 +325,32 @@ def parse_foods(content):
                 or not isinstance(per100, dict):
             raise ValueError("Invalid food")
         macros = {key: _number(per100.get(key)) for key in ("calories", "protein", "fat", "carbs")}
-        if any(v is None for v in macros.values()) or macros["calories"] > 1000:
+        if (any(v is None for v in macros.values()) or grams < 0.1 or macros["calories"] > 1000
+                or sum(macros[key] for key in ("protein", "fat", "carbs")) > 105):
             raise ValueError("Invalid nutrition")
         foods.append({"name": name.strip(), "grams": grams, "per100g": macros})
     return foods
 
 
 def ask_model(url, model, headers, text):
-    """One chat-completions call to the configured local model; Unavailable on any failure."""
+    """Parse one meal through a configured chat-completions model."""
+    from . import assistant_api as aa
+
     body = {"model": model, "max_tokens": 2048, "response_format": {"type": "json_object"},
             "messages": [{"role": "system", "content": PROMPT},
                          {"role": "user", "content": json.dumps({"meal_description": text}, ensure_ascii=False)}]}
+    if url.startswith(aa.NANOGPT_URL + "/") and model == aa.NANOGPT_MODEL:
+        body["reasoning"] = {"enabled": False}
     try:
+        aa.check_provider(url, model, headers)
         with httpx.Client(timeout=httpx.Timeout(30.0, connect=2.0), trust_env=False) as client:
-            response = client.post(url, headers=headers, json=body)
-            response.raise_for_status()
-            if len(response.content) > 256 * 1024:
-                raise ValueError("Model reply too large")
-            return parse_foods(response.json()["choices"][0]["message"]["content"])
-    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+            with client.stream("POST", url, headers=headers, json=body) as response:
+                aa.check_model_response(response, url, model, headers)
+                result = bytearray()
+                for chunk in response.iter_bytes(chunk_size=8192):
+                    result.extend(chunk)
+                    if len(result) > 256 * 1024:
+                        raise ValueError("Model reply too large")
+            return parse_foods(json.loads(result)["choices"][0]["message"]["content"])
+    except (aa.ModelBusy, httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError):
         raise Unavailable("Model unavailable") from None

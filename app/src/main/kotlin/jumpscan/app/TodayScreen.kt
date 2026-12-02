@@ -85,6 +85,7 @@ internal fun MainActivity.home(message: String? = null) {
     }
     val status = text(localDate(todayLocal(), locale), 12).apply { tag = "today-status"; instrumentType(numeric = true); setPadding(0, dp(2), 0, 0) }
     if (message != null) notice(message, caution = true)
+    if (!setupDone()) setupCard(page)
     if (!signedIn) {
         card().apply {
             section(R.string.today_signed_out_title, this)

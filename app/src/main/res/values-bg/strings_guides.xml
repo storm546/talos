@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guide_equipment_title">С какво оборудване разполагате?</string>
+    <string name="guide_equipment_button">Оборудване · %1$s</string>
+    <string name="guide_any_equipment">Без ограничение</string>
+    <string name="guide_home_kit">Домашна зала</string>
+    <string name="guide_local_kit">Квартална зала</string>
+    <string name="guide_commercial_kit">Фитнес център</string>
+    <string name="guide_bodyweight_kit">Без оборудване</string>
+    <string name="guide_custom_kit">Изберете оборудване ръчно</string>
+    <string name="guide_save_kit">Запазете оборудването</string>
+    <string name="guide_no_match">Няма съвпадения с това оборудване. Опитайте друго търсене или сменете оборудването по-горе.</string>
+    <string name="guide_matches_kit">Подходящи за Вашето оборудване</string>
+    <string name="guide_title">Как се изпълнява</string>
+    <string name="guide_start">Начало</string>
+    <string name="guide_finish">Край</string>
+    <string name="guide_hold">Задръжте позицията</string>
+    <string name="guide_muscle_map">Натоварени мускули</string>
+    <string name="guide_how">Изпълнение</string>
+    <string name="guide_no_cues">За това упражнение още няма указания.</string>
+    <string name="guide_primary">Основни мускули · %1$s</string>
+    <string name="guide_required">Оборудване · %1$s</string>
+    <string name="guide_not_in_kit">Част от нужното оборудване липсва в избора Ви.</string>
+    <string name="guide_add">Добавете към тренировката</string>
+    <string name="guide_alternatives">Подобни упражнения</string>
+    <string name="cat_equipment_rack">Стойка с предпазители</string>
+    <string name="cat_equipment_dip_bars">Успоредка</string>
+    <string name="cat_equipment_low_bar">Нисък неподвижен лост</string>
+    <string name="cat_equipment_jump_rope">Въже за скачане</string>
+    <string name="cat_equipment_rower">Гребен ергометър</string>
+    <string name="cat_equipment_assisted_station">Машина за асистирани набирания и кофички</string>
+    <string name="cat_equipment_wearable_weights">Колан за тежести или жилетка</string>
+    <string name="cat_equipment_back_extension">Пейка за гръбни разгъвания</string>
+    <string name="cat_equipment_treadmill">Бягаща пътека</string>
+    <string name="cat_equipment_exercise_bike">Велоергометър</string>
+    <string name="cat_equipment_elliptical">Кростренажор</string>
+    <string name="today_view_simple">Опростен изглед</string>
+    <string name="today_view_charts">Покажете графиките</string>
+    <string name="today_day_summary">Вашият ден</string>
+    <string name="today_simple_food">Записани %1$s от %2$s ккал</string>
+    <string name="today_simple_kcal">Записани %1$s ккал</string>
+    <string name="guide_library">Библиотека с упражнения</string>
+    <string name="guide_custom_selection">Мое оборудване</string>
+</resources>

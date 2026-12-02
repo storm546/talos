@@ -112,6 +112,9 @@ internal class PendingUploads(root: File, server: String, owner: Long) {
 
     fun featurePending(name: String): Boolean = files().any { it.name == name }
 
+    fun featureFileRejected(name: String): Boolean =
+        File(directory, "$name.rejected").exists() || File(directory, "$name.rejected.bak").exists()
+
     fun featureRejected(clientId: String): Boolean = directory.listFiles().orEmpty().any {
         it.name.startsWith("feature-") && it.name.removeSuffix(".bak").endsWith("-$clientId.json.rejected")
     }

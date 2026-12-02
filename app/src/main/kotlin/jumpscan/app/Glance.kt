@@ -22,9 +22,9 @@ import kotlin.math.exp
 // Today as an instrument panel (SPEC 10.9): a factor gauge with the vitals, three rings for the day's food and load,
 // then dense rows of number, sparkline and finding. Tapping anything explains its finding in a sheet.
 
-internal fun View.sweepIn(onFrame: (Float) -> Unit) {
-    if (!ValueAnimator.areAnimatorsEnabled()) { onFrame(1f); return }
-    ValueAnimator.ofFloat(0f, 1f).apply {
+internal fun View.sweepIn(onFrame: (Float) -> Unit): ValueAnimator? {
+    if (!ValueAnimator.areAnimatorsEnabled()) { onFrame(1f); return null }
+    return ValueAnimator.ofFloat(0f, 1f).apply {
         duration = 600; interpolator = settle
         addUpdateListener { onFrame(it.animatedValue as Float); invalidate() }
         start()

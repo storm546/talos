@@ -19,7 +19,7 @@ import java.util.UUID
 
 /** One set row of a running workout; values stay as typed until the set is ticked done. */
 internal class LiftSet(var load: String = "", var reps: String = "", var rpe: String = "", var done: Boolean = false,
-                       val previous: String? = null)
+                       val previous: String? = null, val clientId: String = UUID.randomUUID().toString())
 
 internal class LiftExercise(val id: Long, val name: String, var rest: Int, var superset: Int?, val best: Double?,
                             val sets: MutableList<LiftSet>)
@@ -33,7 +33,7 @@ internal class WorkoutDraft(val clientId: String, val startedAt: String, val day
             JSONObject().put("id", ex.id).put("name", ex.name).put("rest", ex.rest).put("superset", ex.superset ?: JSONObject.NULL)
                 .put("best", ex.best ?: JSONObject.NULL).put("sets", JSONArray(ex.sets.map { s ->
                     JSONObject().put("load", s.load).put("reps", s.reps).put("rpe", s.rpe).put("done", s.done)
-                        .put("previous", s.previous ?: JSONObject.NULL)
+                        .put("previous", s.previous ?: JSONObject.NULL).put("client_id", s.clientId)
                 }))
         }))
 
@@ -41,6 +41,13 @@ internal class WorkoutDraft(val clientId: String, val startedAt: String, val day
     fun restsAfter(index: Int): Boolean {
         val group = exercises[index].superset ?: return true
         return exercises.getOrNull(index + 1)?.superset != group
+    }
+
+    fun restsAfter(index: Int, setIndex: Int): Boolean {
+        val group = exercises[index].superset ?: return true
+        val start = (0 until index).lastOrNull { exercises[it].superset != group }?.plus(1) ?: 0
+        val end = (index..exercises.lastIndex).first { restsAfter(it) }
+        return (start..end).all { exercises[it].sets.getOrNull(setIndex)?.done != false }
     }
 
     companion object {
@@ -52,7 +59,8 @@ internal class WorkoutDraft(val clientId: String, val startedAt: String, val day
                     if (ex.isNull("superset")) null else ex.getInt("superset"), if (ex.isNull("best")) null else ex.getDouble("best"),
                     ex.getJSONArray("sets").objects().map { s ->
                         LiftSet(s.getString("load"), s.getString("reps"), s.getString("rpe"), s.getBoolean("done"),
-                            if (s.isNull("previous")) null else s.getString("previous"))
+                            if (s.isNull("previous")) null else s.getString("previous"),
+                            s.optString("client_id").ifEmpty { UUID.randomUUID().toString() })
                     }.toMutableList())
             }.toMutableList())
 
@@ -78,8 +86,12 @@ internal class WorkoutDraft(val clientId: String, val startedAt: String, val day
 internal class GymData(val exercises: List<JSONObject>, val logs: List<JSONObject>) {
     fun lastSession(id: Long): List<JSONObject> {
         val rows = logs.filter { it.getLong("exercise_id") == id }
-        val day = rows.maxOfOrNull { it.getString("day") } ?: return emptyList()
-        return rows.filter { it.getString("day") == day }.sortedBy { it.getInt("set_no") }
+        val latest = rows.maxWithOrNull(compareBy<JSONObject> { it.getString("day") }.thenBy { it.optLong("id") })
+            ?: return emptyList()
+        val day = latest.getString("day")
+        val workout = latest.optLong("workout_id")
+        return rows.filter { it.getString("day") == day && it.optLong("workout_id") == workout }
+            .sortedBy { it.getInt("set_no") }
     }
     fun best(id: Long) = logs.filter { it.getLong("exercise_id") == id && !it.isNull("load_kg") }.maxOfOrNull { it.getDouble("load_kg") }
     fun recent() = logs.sortedByDescending { it.getString("day") }.map { it.getLong("exercise_id") }.distinct()
@@ -98,7 +110,7 @@ private fun MainActivity.newExercise(id: Long, fallbackName: String, item: JSONO
     val gym = gymData
     val info = gym?.exercises?.firstOrNull { it.getLong("id") == id }
     val last = gym?.lastSession(id).orEmpty()
-    val count = item?.optInt("sets", 0)?.takeIf { it > 0 } ?: last.size.takeIf { it > 0 } ?: 3
+    val count = (item?.optInt("sets", 0)?.takeIf { it > 0 } ?: last.size.takeIf { it > 0 } ?: 3).coerceAtMost(50)
     val sets = MutableList(count) { i ->
         val before = last.getOrNull(i) ?: last.lastOrNull()
         val previous = last.getOrNull(i)?.let { if (it.isNull("load_kg")) "× ${it.getInt("reps")}" else "${plain(it.getDouble("load_kg"))} × ${it.getInt("reps")}" }
@@ -114,9 +126,10 @@ private fun MainActivity.newExercise(id: Long, fallbackName: String, item: JSONO
 
 internal fun MainActivity.workoutStart() {
     if (WorkoutDraft.load(this) != null) return workoutActive()
+    if (token().isEmpty()) return workoutChoices(emptyList(), emptyList())
     val api = featureApi()
     work(getString(R.string.feature_loading), {
-        Triple(GymData(api.array("/api/exercises"), api.array("/api/set-logs?limit=500")),
+        Triple(GymData(exerciseGuideData(api.array("/api/exercises")), api.array("/api/set-logs?limit=500")),
             api.array("/api/workout-templates"), api.array("/api/plans"))
     }, { (gym, templates, plans) -> gymData = gym; workoutChoices(templates, plans) },
         { workoutChoices(emptyList(), emptyList(), it) })
@@ -159,6 +172,8 @@ private fun MainActivity.workoutChoices(templates: List<JSONObject>, plans: List
         }
     }
     val more = settingsGroup()
+    settingRow("training", getString(R.string.guide_library), kitTitle(exerciseKit()), more) { showExerciseCatalogue() }
+    divider(more)
     settingRow("index", getString(R.string.programs_title), getString(R.string.programs_note), more) { programs() }
     askButton(getString(R.string.ask_training_draft))
     toolList(R.string.section_training_more, Tools.training)
@@ -255,6 +270,21 @@ internal fun MainActivity.workoutActive(scrollTo: Int = 0) {
         statusChip(getString(R.string.workout_rest_chip, clock(ex.rest * 1000L)), R.color.hover, R.color.ink, title).apply {
             contentDescription = getString(R.string.workout_rest_default, clock(ex.rest * 1000L))
         }
+        iconButton("more", getString(R.string.workout_remove_exercise), title) {
+            android.app.AlertDialog.Builder(this).setMessage(R.string.workout_remove_confirm)
+                .setPositiveButton(R.string.workout_remove_exercise) { _, _ ->
+                    draft.exercises.removeAt(index)
+                    if (restExercise == ex.id && TimerState.kind == "rest") timerCommand(TimerService.STOP)
+                    save()
+                    workoutActive((page.parent as ScrollView).scrollY)
+                }.setNegativeButton(android.R.string.cancel, null).show()
+        }
+        val library = gymData?.exercises.orEmpty()
+        (library.firstOrNull { it.optLong("id") == ex.id } ?: offlineExerciseGuide(ex.name, ex.id))?.let { exercise ->
+            button(getString(R.string.guide_title), parent = block, look = ActionTone.TEXT) {
+                exerciseGuideSheet(exercise, library, exerciseKit(), fromWorkout = true)
+            }
+        }
         val columns = row(block).apply { setPadding(0, dp(6), 0, 0) }
         headerCell(getString(R.string.workout_set), .55f, columns, 0)
         headerCell(getString(R.string.workout_previous), 1.35f, columns)
@@ -293,7 +323,7 @@ internal fun MainActivity.workoutActive(scrollTo: Int = 0) {
                     }
                     set.done = !set.done
                     save(); look(); paint(); updateHead()
-                    if (set.done && draft.restsAfter(index)) startRest(ex)
+                    if (set.done && draft.restsAfter(index, setIndex)) startRest(ex)
                 }
                 pressFeedback()
             }
@@ -303,6 +333,7 @@ internal fun MainActivity.workoutActive(scrollTo: Int = 0) {
         val actions = row(block)
         fun rerender() { save(); workoutActive((page.parent as ScrollView).scrollY) }
         button(getString(R.string.workout_add_set), parent = actions, look = ActionTone.TEXT) {
+            if (ex.sets.size >= 50) return@button snack(getString(R.string.workout_set_limit))
             val last = ex.sets.lastOrNull()
             ex.sets += LiftSet(last?.load.orEmpty(), last?.reps.orEmpty())
             rerender()
@@ -386,20 +417,27 @@ private fun MainActivity.restBar() {
 
 /** The finish summary: duration, sets, volume and records hit, then the workout and its sets go through the queue. */
 private fun MainActivity.finishWorkout(draft: WorkoutDraft) {
-    val sets = draft.exercises.flatMap { ex -> ex.sets.filter { it.done }.mapIndexed { n, set ->
-        setBody(draft.day, ex.id, draft.planId, listOf("${n + 1}", set.reps, set.load, set.rpe))?.put("workout_client_id", draft.clientId)
-    } }
+    val sets = draft.exercises.flatMap { ex ->
+        ex.sets.mapIndexedNotNull { setIndex, set ->
+            if (!set.done) return@mapIndexedNotNull null
+            val body = setBody(draft.day, ex.id, draft.planId, listOf("${setIndex + 1}", set.reps, set.load, set.rpe))
+                ?: return snack(getString(R.string.workout_set_invalid))
+            body.put("workout_client_id", draft.clientId).put("client_id", set.clientId)
+        }
+    }
     if (sets.isEmpty()) return snack(getString(R.string.workout_nothing_done))
-    if (sets.any { it == null }) return snack(getString(R.string.workout_set_invalid))
-    val ended = OffsetDateTime.now(ZoneOffset.UTC).withNano(0)
+    val started = OffsetDateTime.parse(draft.startedAt)
+    val ended = maxOf(OffsetDateTime.now(ZoneOffset.UTC).withNano(0), started)
+    if (ended > started.plusHours(24)) return snack(getString(R.string.workout_duration_limit))
+    WorkoutDraft.save(this, draft)
     val body = JSONObject().put("started_at", draft.startedAt).put("ended_at", ended.toString()).put("title", draft.title)
         .put("template_id", draft.templateId ?: JSONObject.NULL).put("notes", draft.notes)
     if (TimerState.kind == "rest") timerCommand(TimerService.STOP)
     saveFeature(FeatureWrite.WORKOUT, body, day = draft.day, clientId = draft.clientId,
-        more = sets.map { FeatureWrite.SET to it!! }) { status, message ->
+        more = sets.map { FeatureWrite.SET to it }) { status, message ->
         if (status == R.string.feature_saved || status == R.string.saved_pending) {
             WorkoutDraft.clear(this)
-            workoutSummary(draft, Duration.between(OffsetDateTime.parse(draft.startedAt), ended).toMillis(), message)
+            workoutSummary(draft, Duration.between(started, ended).toMillis(), message)
         } else { workoutActive(); snack(message) }
     }
 }
@@ -446,7 +484,7 @@ private fun MainActivity.workoutSummary(draft: WorkoutDraft, durationMs: Long, m
 internal fun MainActivity.exercisePicker(query: String = "") {
     showExerciseCatalogue(query) { exercise ->
         val draft = WorkoutDraft.load(this) ?: return@showExerciseCatalogue workoutStart()
-        draft.exercises += newExercise(exercise.getLong("id"), exercise.getString("name"))
+        draft.exercises += newExercise(exercise.getLong("id"), catalogueName(exercise))
         WorkoutDraft.save(this, draft)
         workoutActive(Int.MAX_VALUE / 2)
     }

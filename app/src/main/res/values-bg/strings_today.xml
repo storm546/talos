@@ -59,6 +59,6 @@
     <string name="figure_sex_woman">Фигура: жена</string>
     <string name="figure_muscles_said">Серии тази седмица: %1$s</string>
     <string name="figure_style_vitruvian">Фигура на Леонардо</string>
-    <string name="figure_note">По изследването на пропорциите на Леонардо. Кръговете: калории, белтъчини, крачки. Основата на квадрата: дните с тренировка тази седмица, рамката: готовността днес. Всеки мускул се запълва с тазседмичните серии. Докосни тялото, за да го завъртиш.</string>
+    <string name="figure_note">Цветът отразява сериите от последните 7 дни. Подпомагащите серии имат наполовина по-малка тежест от преките.</string>
     <string name="figure_streak_short">%1$d СЕДМ.</string>
 </resources>

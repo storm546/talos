@@ -632,11 +632,10 @@ def check_log_day(day):
         raise HTTPException(422, f"day must be from {LOG_DAYS_BACK} days before today through tomorrow (UTC)")
 
 
-def food_macros(food, grams):
+def food_macros(food, grams, *, digits=1):
     factor = grams / 100
-    return {key: round(food[column] * factor, 1)
-            for key, column in (("kcal", "kcal"), ("protein_g", "protein_g"), ("carbs_g", "carbs_g"),
-                                ("fat_g", "fat_g"), ("fibre_g", "fibre_g"))}
+    values = {key: food[key] * factor for key in ("kcal", "protein_g", "carbs_g", "fat_g", "fibre_g")}
+    return values if digits is None else {key: round(value, digits) for key, value in values.items()}
 
 
 def install(app, h):
@@ -1390,7 +1389,7 @@ def install(app, h):
 
     # --- food logs ---
 
-    def iter_food_logs(db, athlete_id, where="", params=(), tail="", tail_params=(), *, oldest_first=False):
+    def iter_food_logs(db, athlete_id, where="", params=(), tail="", tail_params=(), *, oldest_first=False, digits=1):
         order = " ORDER BY food_logs.day, food_logs.id" if oldest_first else " ORDER BY food_logs.day DESC, food_logs.id DESC"
         rows = db.execute(
             "SELECT food_logs.*, foods.name_bg, foods.name_en, foods.kcal AS f_kcal, foods.protein_g AS f_protein_g, "
@@ -1403,7 +1402,7 @@ def install(app, h):
                           "fat_g": r["fat_g"], "fibre_g": 0.0}
             else:
                 macros = food_macros({"kcal": r["f_kcal"], "protein_g": r["f_protein_g"], "carbs_g": r["f_carbs_g"],
-                                      "fat_g": r["f_fat_g"], "fibre_g": r["f_fibre_g"]}, r["grams"])
+                                      "fat_g": r["f_fat_g"], "fibre_g": r["f_fibre_g"]}, r["grams"], digits=digits)
             yield {"id": r["id"], "athlete_id": r["athlete_id"], "day": r["day"], "meal": r["meal"],
                    "food_id": r["food_id"], "name_bg": r["name_bg"] if r["food_id"] else r["label"],
                    "name_en": r["name_en"] or "", "grams": r["grams"], "client_id": r["client_id"],
@@ -1804,7 +1803,7 @@ def install(app, h):
         totals = {key: 0.0 for key in keys}
         by_meal = {meal: 0.0 for meal in MEALS}
         weekly = {}
-        for r in food_log_rows(db, athlete_id, "AND food_logs.day >= ? AND food_logs.day <= ?", (first, day)):
+        for r in iter_food_logs(db, athlete_id, "AND food_logs.day >= ? AND food_logs.day <= ?", (first, day), digits=None):
             bucket = weekly.setdefault(r["day"], {key: 0.0 for key in keys})
             for key in keys:
                 bucket[key] += r[key]
@@ -2116,13 +2115,20 @@ def install(app, h):
         h.assistant_api.count_request(db, user["id"])  # the assistant's shared rate limit
         if user["under_18"] and h.assistant_api.model_is_external():
             raise HTTPException(403, h.assistant_api.MINOR_CLOUD_DETAIL)
-        url, model, headers = h.assistant_api.model_client()  # 503 when the local model is not configured
+        models = h.assistant_api.model_chain()
+        if user["under_18"]:
+            models = [entry for entry in models if not h.assistant_api.model_is_external(entry[0])]
         if not app.state.heavy_slots.acquire(blocking=False):
             raise HTTPException(503, h.BUSY_DETAIL, headers=h.BUSY_HEADERS)
         try:
-            parsed = fs.ask_model(url, model, headers, body.text)
-        except fs.Unavailable:
-            raise HTTPException(503, "The meal model is unavailable. Enter the food manually.") from None
+            for entry in models:
+                try:
+                    parsed = fs.ask_model(*entry, body.text)
+                    break
+                except fs.Unavailable:
+                    continue
+            else:
+                raise HTTPException(503, "The meal model is unavailable. Enter the food manually.")
         finally:
             app.state.heavy_slots.release()
         clause, params = visible_food_sql(user)

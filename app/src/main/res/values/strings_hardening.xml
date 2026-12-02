@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workout_set_limit">This exercise already has 50 sets.</string>
+    <string name="workout_remove_exercise">Remove exercise</string>
+    <string name="workout_remove_confirm">Remove this exercise and its sets from the draft?</string>
+    <string name="guide_camera">Track with camera</string>
+    <string name="figure_front">Front view · Show back</string>
+    <string name="figure_back">Back view · Show front</string>
+    <string name="figure_no_data">Connect to load your muscle activity.</string>
+    <string name="figure_no_sets">No sets logged in the last 7 days.</string>
+    <string name="figure_muscle_details">Muscle activity · Last 7 days</string>
+    <string name="figure_muscle_row">%1$s · %2$d direct · %3$d assisting</string>
+    <string name="ai_quota_remaining">%1$d of %2$d AI requests available · rolling 10 minutes</string>
+    <string name="ai_quota_reset">AI limit reached. Next request available in about %1$d min.</string>
+    <string name="setup_title">Get started with Talos</string>
+    <string name="setup_intro">Start with what you want to track. You can change these choices later in Profile.</string>
+    <string name="setup_equipment">Choose your training equipment</string>
+    <string name="setup_camera">Set up the camera</string>
+    <string name="setup_health">Connect Health Connect</string>
+    <string name="setup_health_note">Optional. Import steps and readings you choose to share.</string>
+    <string name="setup_done">Continue to Today</string>
+    <string name="setup_open">Set up Talos</string>
+    <string name="setup_skip">Skip</string>
+    <string name="workout_duration_limit">This draft started over 24 hours ago. Keep it open to review your sets.</string>
+</resources>

@@ -2,17 +2,13 @@ package jumpscan.app
 
 import android.app.AlertDialog
 import android.app.Dialog
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.RippleDrawable
 import android.text.InputFilter
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.HorizontalScrollView
-import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import org.json.JSONArray
@@ -33,16 +29,12 @@ private val equipmentKeys = listOf("cable", "barbell", "dumbbell", "kettlebell",
 private val measureKeys = listOf("weight_reps", "bodyweight_reps", "weighted_bodyweight", "assisted_bodyweight",
     "duration", "distance_duration")
 
-private fun JSONObject.strings(key: String) = optJSONArray(key)?.let { values ->
-    List(values.length()) { values.getString(it) }
-}.orEmpty()
-
 private fun JSONObject.label(key: String) = if (isNull(key)) "" else optString(key)
 
 internal fun MainActivity.catalogueName(exercise: JSONObject) =
     (if (locale.language == "en") exercise.label("name_en") else "").ifBlank { exercise.getString("name") }
 
-private fun MainActivity.catalogueLabel(group: String, key: String): String {
+internal fun MainActivity.catalogueLabel(group: String, key: String): String {
     val resource = resources.getIdentifier("cat_${group}_$key", "string", packageName)
     return if (resource != 0) getString(resource) else getString(R.string.cat_unspecified)
 }
@@ -59,7 +51,7 @@ private fun MainActivity.cataloguePills(labels: List<String>, selection: Int, pi
     }
     fun select(index: Int) = pills.forEachIndexed { position, pill ->
         pill.isSelected = position == index
-        styleButton(pill, false, if (pill.isSelected) ActionTone.PRIMARY else ActionTone.SECONDARY)
+        styleButton(pill, false, if (pill.isSelected) ActionTone.TONAL else ActionTone.SECONDARY)
     }
     select(selection)
     pills.forEachIndexed { index, pill -> pill.setOnClickListener { select(index); pick(index) } }
@@ -69,53 +61,68 @@ private fun MainActivity.cataloguePills(labels: List<String>, selection: Int, pi
     }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
 }
 
-internal fun MainActivity.showExerciseCatalogue(query: String, add: (JSONObject) -> Unit) {
-    val gym = gymData ?: return run {
+internal fun MainActivity.showExerciseCatalogue(query: String = "", source: GymData? = null,
+                                                fromTechnique: Boolean = false,
+                                                add: ((JSONObject) -> Unit)? = null) {
+    val gym = source ?: gymData ?: return run {
+        if (add == null) return showExerciseCatalogue(query, source = GymData(offlineExerciseLibrary(), emptyList()),
+            fromTechnique = fromTechnique)
         val api = featureApi()
-        work(getString(R.string.feature_loading), { GymData(api.array("/api/exercises"), api.array("/api/set-logs?limit=500")) },
-            { gymData = it; showExerciseCatalogue(query, add) }, { workoutActive(); snack(it) })
+        work(getString(R.string.feature_loading), { GymData(exerciseGuideData(api.array("/api/exercises")), api.array("/api/set-logs?limit=500")) },
+            { gymData = it; showExerciseCatalogue(query, add = add) }, { workoutActive(); snack(it) })
     }
-    layout(getString(R.string.workout_pick), "workout_pick")
+    layout(getString(if (add == null) R.string.guide_library else R.string.workout_pick),
+        when { fromTechnique -> "technique_library"; add == null -> "exercise_library"; else -> "workout_pick" })
     val search = field(getString(R.string.workout_search), query).apply { filters = arrayOf(InputFilter.LengthFilter(100)) }
     var muscle = emptyList<String>()
-    var equipment: String? = null
+    var kit = exerciseKit()
     val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    fun openGuide(exercise: JSONObject) {
+        exerciseGuideSheet(exercise, gym.exercises, kit, fromWorkout = add != null, add = add)
+    }
     fun list(title: Int, rows: List<JSONObject>) {
         if (rows.isEmpty()) return
         text(getString(title), 14, getColor(R.color.muted), results).setPadding(0, dp(12), 0, dp(5))
         val container = settingsGroup(results)
         rows.forEachIndexed { index, exercise ->
             if (index > 0) divider(container)
-            catalogueRow(container, exercise, add)
+            catalogueRow(container, exercise) { openGuide(exercise) }
         }
     }
     fun update() {
         results.removeAllViews()
         val typed = search.value()
-        val unfiltered = typed.isEmpty() && muscle.isEmpty() && equipment == null
-        val recent = if (unfiltered) gym.recent() else emptyList()
+        val unfiltered = typed.isEmpty() && muscle.isEmpty()
+        val recent = if (unfiltered) gym.recent().filter { fitsExerciseKit(it, kit) } else emptyList()
         val matches = gym.exercises.filter { exercise ->
             (exercise.getString("name").contains(typed, ignoreCase = true) || exercise.label("name_en").contains(typed, ignoreCase = true)) &&
-                (equipment == null || exercise.label("equipment") == equipment) &&
-                (muscle.isEmpty() || (exercise.strings("muscles_primary") + exercise.strings("muscles_secondary")).any { it in muscle })
+                fitsExerciseKit(exercise, kit) &&
+                (muscle.isEmpty() || (exercise.guideStrings("muscles_primary") + exercise.guideStrings("muscles_secondary")).any { it in muscle })
         }.sortedBy { catalogueName(it).lowercase(locale) }
         list(R.string.workout_recent, recent)
-        list(if (unfiltered) R.string.workout_all else R.string.workout_matches, matches.filterNot { it in recent })
-        if (matches.isEmpty()) text(getString(R.string.workout_no_match), 14, parent = results)
-        button(getString(R.string.cat_new), parent = results, look = ActionTone.TONAL) {
+        val category = when {
+            kit != null && unfiltered -> R.string.guide_matches_kit
+            unfiltered -> R.string.workout_all
+            else -> R.string.workout_matches
+        }
+        list(category, matches.filterNot { it in recent })
+        if (matches.isEmpty()) {
+            text(getString(if (kit == null) R.string.workout_no_match else R.string.guide_no_match), 14, parent = results)
+        }
+        if (gym.exercises.any { it.has("owner_id") }) button(getString(R.string.cat_new), parent = results, look = ActionTone.TONAL) {
             newCatalogueExercise { created ->
                 gymData = GymData(gymData?.exercises.orEmpty() + created, gym.logs)
-                showExerciseCatalogue(created.getString("name"), add)
+                showExerciseCatalogue(created.getString("name"), add = add)
                 snack(getString(R.string.cat_created))
             }
         }
     }
+    lateinit var equipmentButton: Button
+    equipmentButton = button(getString(R.string.guide_equipment_button, kitTitle(kit))) {
+        editExerciseKit { kit = it; equipmentButton.text = getString(R.string.guide_equipment_button, kitTitle(kit)); update() }
+    }
     cataloguePills(listOf(getString(R.string.cat_all_muscles)) + muscleGroups.keys.map { getString(it) }, 0) { index ->
         muscle = muscleGroups.values.elementAtOrNull(index - 1).orEmpty()
-        update()
-    }
-    cataloguePills(listOf(getString(R.string.cat_all_equipment)) + equipmentKeys.map { catalogueLabel("equipment", it) }, 0) { index ->
-        equipment = equipmentKeys.getOrNull(index - 1)
         update()
     }
     page.addView(results)
@@ -123,35 +130,18 @@ internal fun MainActivity.showExerciseCatalogue(query: String, add: (JSONObject)
     update()
 }
 
-private fun MainActivity.catalogueRow(container: LinearLayout, exercise: JSONObject, add: (JSONObject) -> Unit) {
+private fun MainActivity.catalogueRow(container: LinearLayout, exercise: JSONObject, open: () -> Unit) {
     val title = catalogueName(exercise)
-    val primary = exercise.strings("muscles_primary")
+    val primary = exercise.guideStrings("muscles_primary")
     val groups = muscleGroups.filterValues { keys -> primary.any { it in keys } }.keys
-    val subtitle = (groups.map { getString(it) } + catalogueLabel("equipment", exercise.label("equipment"))).joinToString(" · ")
-    val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-    val label = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        minimumHeight = dp(62)
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(14), dp(6), 0, dp(6))
-        isFocusable = true
-        foreground = RippleDrawable(ColorStateList.valueOf(getColor(R.color.hover)), null, shape(Color.WHITE, 0))
-        setOnClickListener { add(exercise) }
+    val needed = exerciseNeeds(exercise)
+    val gear = when {
+        needed == null -> catalogueLabel("equipment", exercise.label("equipment"))
+        needed.isEmpty() -> getString(R.string.guide_bodyweight_kit)
+        else -> needed.joinToString(", ") { catalogueLabel("equipment", it) }
     }
-    text(title, 15, parent = label).setPadding(0, 0, 0, 0)
-    text(subtitle, 13, getColor(R.color.muted), label).apply {
-        maxLines = 1
-        ellipsize = TextUtils.TruncateAt.END
-        setPadding(0, dp(2), 0, 0)
-    }
-    row.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
-    row.addView(ImageButton(this).apply {
-        contentDescription = getString(R.string.cat_info, title)
-        setImageDrawable(lineIcon("info", getColor(R.color.accent)))
-        background = RippleDrawable(ColorStateList.valueOf(getColor(R.color.hover)), null, shape(Color.WHITE, 24))
-        setOnClickListener { catalogueCard(exercise) { add(exercise) } }
-    }, LinearLayout.LayoutParams(dp(48), dp(48)))
-    container.addView(row)
+    val subtitle = (groups.map { getString(it) } + gear).joinToString(" · ")
+    settingRow("training", title, subtitle, container) { open() }
 }
 
 private fun MainActivity.catalogueSheet(title: String, fill: (Dialog, LinearLayout) -> Unit) {
@@ -172,24 +162,53 @@ private fun MainActivity.catalogueSheet(title: String, fill: (Dialog, LinearLayo
     dialog.show()
 }
 
-private fun MainActivity.catalogueCard(exercise: JSONObject, add: () -> Unit) {
+internal fun MainActivity.exerciseGuideSheet(exercise: JSONObject, candidates: List<JSONObject>, kit: Set<String>?,
+                                             fromWorkout: Boolean = false, add: ((JSONObject) -> Unit)? = null) {
     catalogueSheet(catalogueName(exercise)) { dialog, panel ->
-        fun fact(label: Int, value: String) {
-            text(getString(label), 13, getColor(R.color.muted), panel)
-            text(value.ifBlank { getString(R.string.cat_unspecified) }, 15, parent = panel)
-        }
-        for ((key, label) in listOf("muscles_primary" to R.string.cat_primary, "muscles_secondary" to R.string.cat_secondary)) {
-            fact(label, exercise.strings(key).joinToString(", ") { catalogueLabel("muscle", it) })
-        }
-        fact(R.string.cat_equipment, catalogueLabel("equipment", exercise.label("equipment")))
-        fact(R.string.cat_measure, catalogueLabel("measure", exercise.label("measure")))
+        exerciseDiagram(exercise, panel)
         val language = if (locale.language == "en") "en" else "bg"
-        val cues = exercise.strings("cues_$language").ifEmpty { exercise.strings(if (language == "en") "cues_bg" else "cues_en") }
-        if (cues.isNotEmpty()) {
-            text(getString(R.string.cat_cues), 13, getColor(R.color.muted), panel)
-            cues.forEach { text("• $it", 15, parent = panel) }
+        val cues = exercise.guideStrings("cues_$language").ifEmpty {
+            exercise.guideStrings(if (language == "en") "cues_bg" else "cues_en")
         }
-        button(getString(R.string.cat_add), primary = true, parent = panel) { dialog.dismiss(); add() }
+        text(getString(R.string.guide_how), 16, getColor(R.color.ink), panel).apply { instrumentType(display = true) }
+        if (cues.isEmpty()) text(getString(R.string.guide_no_cues), 15, parent = panel)
+        cues.forEachIndexed { index, cue -> text("${index + 1}. $cue", 15, parent = panel) }
+
+        val primary = exercise.guideStrings("muscles_primary").map { catalogueLabel("muscle", it) }
+        if (primary.isNotEmpty()) text(getString(R.string.guide_primary, primary.joinToString(", ")), 14, parent = panel)
+        val required = exerciseNeeds(exercise)
+        val equipment = when {
+            required == null -> getString(R.string.cat_unspecified)
+            required.isEmpty() -> getString(R.string.guide_bodyweight_kit)
+            else -> required.joinToString(", ") { catalogueLabel("equipment", it) }
+        }
+        text(getString(R.string.guide_required, equipment), 14, parent = panel)
+        if (!fitsExerciseKit(exercise, kit)) text(getString(R.string.guide_not_in_kit), 14, getColor(R.color.warning), panel)
+        catalogueCamera(exercise)?.let { camera ->
+            button(getString(R.string.guide_camera), parent = panel, look = ActionTone.TONAL) {
+                dialog.dismiss()
+                formExercise(camera, fromWorkout)
+            }
+        }
+
+        if (add != null) button(getString(R.string.guide_add), primary = true, parent = panel) {
+            dialog.dismiss()
+            add(exercise)
+        }
+        val alternatives = exerciseAlternatives(exercise, candidates, kit)
+        if (alternatives.isNotEmpty()) {
+            eyebrow(getString(R.string.guide_alternatives), panel)
+            val group = settingsGroup(panel)
+            alternatives.forEachIndexed { index, candidate ->
+                if (index > 0) divider(group)
+                val gear = exerciseNeeds(candidate)?.joinToString(", ") { catalogueLabel("equipment", it) }
+                settingRow("training", catalogueName(candidate),
+                    gear?.ifBlank { getString(R.string.guide_bodyweight_kit) } ?: getString(R.string.cat_unspecified), group) {
+                    dialog.dismiss()
+                    exerciseGuideSheet(candidate, candidates, kit, fromWorkout, add)
+                }
+            }
+        }
     }
 }
 

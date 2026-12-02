@@ -76,7 +76,13 @@ class AppChecks : Instrumentation() {
             } else if (only == "week") {
                 targetContext.getSharedPreferences("instrument", 0).edit().putString("appearance", themeName).commit()
                 WeekStudio(this, requireNotNull(fixtureServer)).screens()
-            } else if (only == "capture-parity") output.putString("parity", capture.parity())
+            } else if (only == "hardening") {
+                toolkitChecks(this)
+                exerciseGuideChecks(this)
+                setupAndFigureChecks(this)
+            }
+            else if (only == "exercise-guides") exerciseGuideChecks(this)
+            else if (only == "capture-parity") output.putString("parity", capture.parity())
             else if (only == "capture-visual") capture.visual()
             else if (only == "cutoff") videoCutoffCheck()
             else if (only == "timestamp") videoPreviewCheck()
@@ -86,6 +92,7 @@ class AppChecks : Instrumentation() {
                 queueChecks()
                 featureChecks()
                 toolkitChecks(this)
+                exerciseGuideChecks(this)
                 output.putString("parity", fieldChecks(this))
                 previewChecks()
                 videoPreviewCheck()

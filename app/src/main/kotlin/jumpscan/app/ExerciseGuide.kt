@@ -1,0 +1,136 @@
+package jumpscan.app
+
+import android.app.AlertDialog
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal fun JSONObject.guideStrings(key: String) = optJSONArray(key)?.let { values ->
+    List(values.length()) { values.getString(it) }
+}.orEmpty()
+
+// Names identify Talos's original library entries, never server IDs (which differ by club).
+private object GuideAssets {
+    private var guides: Map<String, JSONObject>? = null
+
+    @Synchronized fun find(context: Context, name: String): JSONObject? {
+        return all(context)[name]
+    }
+
+    @Synchronized fun all(context: Context): Map<String, JSONObject> {
+        val library = guides ?: context.assets.open("exercise-guides.json").bufferedReader().use { reader ->
+            val rows = JSONArray(reader.readText())
+            buildMap {
+                for (index in 0 until rows.length()) {
+                    val entry = rows.getJSONObject(index)
+                    put(entry.getString("name"), entry)
+                    put(entry.getString("name_en"), entry)
+                }
+            }
+        }.also { guides = it }
+        return library
+    }
+}
+
+internal fun Context.offlineExerciseLibrary(): List<JSONObject> =
+    GuideAssets.all(this).values.distinct().mapIndexed { i, exercise ->
+        JSONObject(exercise.toString()).put("id", -(i + 1))
+    }
+
+internal fun Context.builtInGuide(exercise: JSONObject): JSONObject? =
+    if (!exercise.isNull("owner_id")) null else GuideAssets.find(this, exercise.optString("name"))
+        ?.takeIf { it.optString("name") == exercise.optString("name") }
+
+internal fun Context.offlineExerciseGuide(name: String, id: Long): JSONObject? =
+    GuideAssets.find(this, name)?.let { JSONObject(it.toString()).put("id", id) }
+
+/** Older servers still provide working exercise IDs. Add local descriptions for their stock rows. */
+internal fun Context.exerciseGuideData(rows: List<JSONObject>): List<JSONObject> = rows.map { row ->
+    val guide = if (row.has("equipment")) null else builtInGuide(row)
+    if (guide == null) row else JSONObject(row.toString()).also { enriched ->
+        for (key in listOf("name_en", "equipment", "muscles_primary", "muscles_secondary", "measure", "cues_bg", "cues_en")) {
+            enriched.put(key, guide.get(key))
+        }
+    }
+}
+
+private val homeKit = setOf("dumbbell", "pullup_bar")
+private val neighbourhoodKit = homeKit + setOf("barbell", "rack", "bench", "machine", "cable", "dip_bars")
+private val commercialKit = neighbourhoodKit + setOf("kettlebell", "smith", "band", "trap_bar", "ez_bar", "low_bar",
+    "jump_rope", "rower", "assisted_station", "wearable_weights", "back_extension", "treadmill", "exercise_bike", "elliptical")
+private val kitKeys = commercialKit.toList().sorted()
+private val presets = listOf(
+    R.string.guide_any_equipment to null,
+    R.string.guide_home_kit to homeKit,
+    R.string.guide_local_kit to neighbourhoodKit,
+    R.string.guide_commercial_kit to commercialKit,
+    R.string.guide_bodyweight_kit to emptySet()
+)
+
+private fun Context.kitPreferences() = getSharedPreferences("exercise_equipment", Context.MODE_PRIVATE)
+
+internal fun Context.exerciseKit(): Set<String>? = kitPreferences().getStringSet("kit", null)?.intersect(commercialKit)
+
+internal fun Context.kitTitle(kit: Set<String>?): String =
+    getString(presets.firstOrNull { (_, keys) -> keys == kit }?.first ?: R.string.guide_custom_selection)
+
+internal fun MainActivity.editExerciseKit(changed: (Set<String>?) -> Unit) {
+    fun save(kit: Set<String>?) {
+        kitPreferences().edit().putStringSet("kit", kit).apply()
+        changed(kit)
+    }
+
+    AlertDialog.Builder(this).setTitle(R.string.guide_equipment_title)
+        .setItems((presets.map { getString(it.first) } + getString(R.string.guide_custom_kit)).toTypedArray()) { _, index ->
+            if (index < presets.size) save(presets[index].second)
+            else {
+                val current = exerciseKit().orEmpty()
+                val checked = BooleanArray(kitKeys.size) { kitKeys[it] in current }
+                AlertDialog.Builder(this).setTitle(R.string.guide_custom_kit)
+                    .setMultiChoiceItems(kitKeys.map { catalogueLabel("equipment", it) }.toTypedArray(), checked) { _, gear, selected ->
+                        checked[gear] = selected
+                    }
+                    .setPositiveButton(R.string.guide_save_kit) { _, _ ->
+                        save(kitKeys.filterIndexed { i, _ -> checked[i] }.toSet())
+                    }
+                    .setNegativeButton(android.R.string.cancel, null).show()
+            }
+        }.setNegativeButton(android.R.string.cancel, null).show()
+}
+
+internal fun Context.exerciseNeeds(exercise: JSONObject): Set<String>? {
+    val equipment = exercise.optString("equipment")
+    val guide = builtInGuide(exercise)
+    if (guide?.optString("equipment") == equipment) return guide.guideStrings("required").toSet()
+    return when (equipment) {
+        "bodyweight" -> emptySet()
+        in commercialKit -> setOf(equipment)
+        else -> null
+    }
+}
+
+internal fun Context.fitsExerciseKit(exercise: JSONObject, kit: Set<String>?): Boolean =
+    kit == null || exerciseNeeds(exercise)?.let { kit.containsAll(it) } == true
+
+internal fun Context.exerciseAlternatives(exercise: JSONObject, candidates: List<JSONObject>, kit: Set<String>?): List<JSONObject> {
+    val movement = builtInGuide(exercise)?.optString("movement") ?: return emptyList()
+    val primary = exercise.guideStrings("muscles_primary").toSet()
+    return candidates.filter {
+        it.optLong("id") != exercise.optLong("id") && fitsExerciseKit(it, kit) &&
+            builtInGuide(it)?.optString("movement") == movement && it.guideStrings("muscles_primary").any(primary::contains)
+    }.sortedWith(compareByDescending<JSONObject> { it.guideStrings("muscles_primary").count(primary::contains) }
+        .thenBy { exerciseNeeds(it)?.size ?: Int.MAX_VALUE }).take(3)
+}
+
+internal fun catalogueCamera(exercise: JSONObject): jumpscan.core.FormExercise? {
+    if (!exercise.isNull("owner_id")) return null
+    val name = exercise.optString("name_en")
+    val canonical = when (name) {
+        "Bodyweight squat" -> "Squat"
+        "Dumbbell curl" -> "Biceps curl"
+        "Barbell row" -> "Bent-over row"
+        "Triceps pushdown" -> "Standing triceps pushdown"
+        else -> name
+    }
+    return jumpscan.core.FormExercises.all.firstOrNull { it.nameEn.equals(canonical, ignoreCase = true) }
+}

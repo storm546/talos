@@ -4,6 +4,7 @@ No database, no HTTP: plain values in, plain values out, so every rule can be ch
 """
 
 from datetime import date, timedelta
+from math import isfinite
 from statistics import mean
 
 KCAL_PER_KG = 7700
@@ -38,9 +39,9 @@ def progression(planned, sessions, step_kg=2.5):
             and (target is None or (s["rpe"] is not None and s["rpe"] <= target)) for s in done)
 
     def missed_bottom(session):
-        return any(s["reps"] < planned["reps"] for s in session["sets"])
+        return any(s["reps"] < planned["reps"] for s in session["sets"][:planned["sets"]])
 
-    loads = [s["load_kg"] for s in last[-1]["sets"] if s["load_kg"] is not None]
+    loads = [s["load_kg"] for s in last[-1]["sets"][:planned["sets"]] if s["load_kg"] is not None]
     load = max(loads) if loads else None
     days = [s["day"] for s in last]
     if all(reached_top(s) for s in last):
@@ -95,7 +96,8 @@ def energy_balance(food_kcal_by_day, trend_by_day, weigh_in_days, end):
     """
     limit = end - timedelta(days=WINDOW_DAYS - 1)
     inside = lambda day: limit <= date.fromisoformat(day) <= end
-    food = {day: kcal for day, kcal in food_kcal_by_day.items() if inside(day)}
+    food = {day: kcal for day, kcal in food_kcal_by_day.items()
+            if kcal is not None and isfinite(kcal) and kcal >= 0 and inside(day)}
     weighed = sorted(day for day in set(weigh_in_days) if inside(day))
     first = min([date.fromisoformat(day) for day in (*food, *weighed)], default=end)
     start = max(limit, min(first, end - timedelta(days=MIN_WINDOW_DAYS - 1)))
@@ -106,10 +108,16 @@ def energy_balance(food_kcal_by_day, trend_by_day, weigh_in_days, end):
     if len(food) < MIN_FOOD_DAYS or len(weighed) < MIN_WEIGH_INS:
         return {**result, "reason": "not_enough_data"}
     days = (date.fromisoformat(weighed[-1]) - date.fromisoformat(weighed[0])).days
-    change = trend_by_day[weighed[-1]] - trend_by_day[weighed[0]]
+    first_kg, last_kg = trend_by_day.get(weighed[0]), trend_by_day.get(weighed[-1])
+    if first_kg is None or last_kg is None or not isfinite(first_kg) or not isfinite(last_kg):
+        return {**result, "reason": "trend_unavailable"}
+    change = last_kg - first_kg
     intake = mean(food.values())
+    expenditure = intake - change * KCAL_PER_KG / days
+    if not isfinite(expenditure) or expenditure <= 0:
+        return {**result, "reason": "invalid_energy_balance"}
     return {**result, "available": True, "reason": None, "mean_intake_kcal": intake, "trend_change_kg": change,
-            "trend_days": days, "expenditure_kcal": intake - change * KCAL_PER_KG / days}
+            "trend_days": days, "expenditure_kcal": expenditure}
 
 
 def check_target(kcal, estimate_kcal, under_18, set_by_staff):

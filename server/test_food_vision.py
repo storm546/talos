@@ -41,7 +41,7 @@ def model(monkeypatch):
 
     real = httpx.Client
     monkeypatch.setattr(fv, "httpx", SimpleNamespace(
-        Timeout=httpx.Timeout, TransportError=httpx.TransportError,
+        Timeout=httpx.Timeout, TransportError=httpx.TransportError, HTTPError=httpx.HTTPError,
         Client=lambda **kw: real(transport=httpx.MockTransport(handler), **kw)))
     return state
 

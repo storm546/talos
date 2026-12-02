@@ -411,10 +411,13 @@ def test_rate_limit_shared_and_per_user(api, auth, fake_model):
     for _ in range(19):
         assert chat(client, athlete).status_code == 200
     assert client.get("/api/assistant/conversations", headers=athlete).status_code == 200
+    quota = client.get("/api/assistant/usage", headers=athlete).json()
+    assert quota["limit"] == 20 and quota["remaining"] == 0 and quota["window_seconds"] == 600
     assert (limited := chat(client, athlete)).status_code == 429
     assert 1 <= int(limited.headers["Retry-After"]) <= 600
     assert confirm(client, athlete, "x" * 24).status_code == 429
     assert chat(client, auth("athlete5")).status_code == 200
+    assert client.get("/api/assistant/usage", headers=auth("athlete5")).json()["remaining"] > 0
     with main.database(path) as db:
         db.execute("UPDATE assistant_requests SET requested_at = ?", (time() - 601,))
     assert chat(client, athlete).status_code == 200
@@ -605,6 +608,35 @@ def test_every_model_failing_is_503(api, auth, monkeypatch, tmp_path):
     assert response.status_code == 503 and "unavailable" in response.json()["detail"]
 
 
+def test_provider_retry_after_skips_throttled_model_for_later_requests(monkeypatch):
+    monkeypatch.setattr(assistant_api, "_cooldowns", {})
+    calls = []
+
+    def handle(request):
+        calls.append(request.url.host)
+        if request.url.host == "primary.test":
+            return httpx.Response(429, headers={"Retry-After": "30"})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Available"}}]})
+
+    chain = [("https://primary.test/v1/chat/completions", "m", {}), ("https://backup.test/v1/chat/completions", "m", {})]
+    with REAL_CLIENT(transport=httpx.MockTransport(handle)) as client:
+        for _ in range(2):
+            message, chosen = assistant_api.call_chain(client, chain, 0, [], None, allow_tools=False)
+            assert message["content"] == "Available" and chosen == 1
+    assert calls == ["primary.test", "backup.test", "backup.test"]
+
+
+def test_nanogpt_preset_uses_deepseek_and_keeps_external_policy(monkeypatch, tmp_path):
+    monkeypatch.delenv("JUMPSCAN_LLM_URL", raising=False)
+    monkeypatch.delenv("JUMPSCAN_LLM_MODEL", raising=False)
+    key = tmp_path / "key"
+    key.write_text("test-key\n", encoding="utf-8")
+    monkeypatch.setenv("JUMPSCAN_NANOGPT_KEY_FILE", str(key))
+    url, model, headers = assistant_api.model_client()
+    assert (url, model) == ("https://nano-gpt.com/api/v1/chat/completions", "deepseek/deepseek-v4.1-flash")
+    assert assistant_api.model_is_external() and headers == {"Authorization": "Bearer test-key"}
+
+
 def test_model_chain_parsing(monkeypatch, tmp_path):
     key = tmp_path / "k"
     key.write_text(" secret \n", encoding="utf-8")
@@ -615,6 +647,9 @@ def test_model_chain_parsing(monkeypatch, tmp_path):
     assert assistant_api.model_chain() == [
         ("http://a/v1/chat/completions", "m1", {}), ("http://b/v1/chat/completions", "m2", {}),
         ("http://c/v1/chat/completions", "m3", {"Authorization": "Bearer secret"})]
+    monkeypatch.setenv("JUMPSCAN_LLM_KEY_FILE", str(tmp_path / "missing"))
+    assert [entry[1] for entry in assistant_api.model_chain()] == ["m2", "m3"]
+    monkeypatch.delenv("JUMPSCAN_LLM_KEY_FILE")
     monkeypatch.delenv("JUMPSCAN_LLM_FALLBACK")
     assert len(assistant_api.model_chain()) == 1
 

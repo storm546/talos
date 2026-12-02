@@ -102,21 +102,24 @@ FIXTURE_STORES = [
 
 
 def vision_chain():
-    """The vision model at the assistant's URL and key, then the assistant's fallback models."""
-    url = os.environ.get("JUMPSCAN_LLM_URL", "").strip()
-    model = os.environ.get("JUMPSCAN_VISION_MODEL", "nvidia/nemotron-3.5-super-vl-120b-a12b").strip()
+    """Image-compatible endpoints only. The text fallback chain may contain text-only models."""
+    url, _, key = aa.model_settings()
+    default = "nvidia/nemotron-3.5-super-vl" if url.rstrip("/") == aa.NANOGPT_URL else "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    model = os.environ.get("JUMPSCAN_VISION_MODEL", default).strip()
     if not url or not model:
         raise HTTPException(503, "Assistant model is not configured.")
     try:
-        primary = aa.endpoint(url, model, os.environ.get("JUMPSCAN_LLM_KEY_FILE"))
+        primary = aa.endpoint(url, model, key)
     except (OSError, ValueError):
         raise HTTPException(503, unavailable) from None
-    return [primary] + aa.fallback_models()
+    return [primary] + aa.fallback_models("JUMPSCAN_VISION_FALLBACK")
 
 
 def json_reply(content):
     """The JSON object in a model reply, ignoring any reasoning or code fence around it."""
-    content = (content or "").rsplit("</think>", 1)[-1]
+    if not isinstance(content, str):
+        raise ValueError("No model text")
+    content = content.rsplit("</think>", 1)[-1]
     start, end = content.find("{"), content.rfind("}")
     value = json.loads(content[start:end + 1]) if 0 <= start < end else None
     if not isinstance(value, dict):
@@ -131,24 +134,29 @@ def ask(kind, prompt, user_content, *, local_only=False):
     messages = [{"role": "system", "content": prompt}, {"role": "user", "content": user_content}]
     timeout = httpx.Timeout(float(os.environ.get("JUMPSCAN_VISION_TIMEOUT", 90)), connect=5.0)
     with httpx.Client(timeout=timeout, trust_env=False) as client:
-        for url, model, headers in vision_chain():
+        chain = aa.model_chain() if kind == "recipes" and aa.model_settings()[1] else vision_chain()
+        for url, model, headers in chain:
             if local_only and aa.model_is_external(url):
                 continue
             try:
+                aa.check_provider(url, model, headers)
                 payload = {"model": model, "messages": messages, "temperature": 0.2, "max_tokens": 4000}
                 if "api.nvidia.com" in url:  # NIM reasoning models otherwise spend the whole budget thinking and return no JSON
                     payload["chat_template_kwargs"] = {"enable_thinking": False}
-                response = client.post(url, headers=headers, json=payload)
-                if response.status_code == 429 or response.status_code >= 500:
-                    continue
-                response.raise_for_status()
-                if len(response.content) > 512 * 1024:
-                    raise ValueError("Model reply too large")
-                return json_reply(response.json()["choices"][0]["message"]["content"])
-            except httpx.TransportError:
+                if url.startswith(aa.NANOGPT_URL + "/") and model == aa.NANOGPT_MODEL:
+                    payload["reasoning"] = {"enabled": False}
+                with client.stream("POST", url, headers=headers, json=payload) as response:
+                    aa.check_model_response(response, url, model, headers)
+                    result = bytearray()
+                    for chunk in response.iter_bytes(chunk_size=8192):
+                        result.extend(chunk)
+                        if len(result) > 512 * 1024:
+                            raise ValueError("Model reply too large")
+                return json_reply(json.loads(result)["choices"][0]["message"]["content"])
+            except (aa.ModelBusy, httpx.TransportError):
                 continue
-            except Exception:  # noqa: BLE001 - any other failure ends the chain without echoing the request
-                break
+            except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, RecursionError):
+                continue
     raise HTTPException(503, unavailable)
 
 

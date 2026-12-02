@@ -128,15 +128,31 @@ def form(c):
 
 
 def figure(c):
-    """The Today figure (SPEC 10.9): sex from the latest tape measurement that has one, and hard sets per primary
-    muscle over the last 7 days; an exercise with several primary muscles counts the set for each."""
+    """Direct and assisting set counts per catalogue muscle in the last seven days."""
     row = c.db.execute("SELECT json_extract(data, '$.sex') FROM measurements WHERE athlete_id = ? AND kind = 'body' "
                        "AND json_extract(data, '$.sex') IS NOT NULL ORDER BY created_at DESC LIMIT 1", (c.uid,)).fetchone()
     first = (c.date - timedelta(days=6)).isoformat()
-    sets = c.db.execute("SELECT m.value, COUNT(*) FROM set_logs s JOIN exercises e ON e.id = s.exercise_id, "
-                        "json_each(e.muscles_primary) m WHERE s.athlete_id = ? AND s.day BETWEEN ? AND ? GROUP BY m.value",
-                        (c.uid, first, c.day)).fetchall()
-    return {"sex": row and row[0], "sets": dict(sets)}
+    sets = c.db.execute("""
+        WITH sets AS (
+            SELECT s.id, e.muscles_primary, e.muscles_secondary
+            FROM set_logs s JOIN exercises e ON e.id = s.exercise_id
+            WHERE s.athlete_id = ? AND s.day BETWEEN ? AND ?
+        ), credits AS (
+            SELECT sets.id, m.value AS muscle, 1 AS direct FROM sets, json_each(muscles_primary) m
+            UNION ALL
+            SELECT sets.id, m.value AS muscle, 0 AS direct FROM sets, json_each(muscles_secondary) m
+        ), unique_credits AS (
+            SELECT id, muscle, MAX(direct) AS direct FROM credits GROUP BY id, muscle
+        )
+        SELECT muscle, SUM(direct), SUM(1 - direct) FROM unique_credits GROUP BY muscle
+    """, (c.uid, first, c.day))
+    direct, assisting = {}, {}
+    for muscle, primary, secondary in sets:
+        if primary:
+            direct[muscle] = primary
+        if secondary:
+            assisting[muscle] = secondary
+    return {"sex": row and row[0], "sets": direct, "assisting_sets": assisting}
 
 
 def adjustment(c):
@@ -170,7 +186,7 @@ class Context:
 def assistant_api_ready():
     """A model is configured; without one, Today does not start background briefing work."""
     try:
-        insights.assistant_api.model_client()
+        insights.assistant_api.model_chain()
         return True
     except HTTPException:
         return False

@@ -604,7 +604,8 @@ measurements remain null for other exercises. Holds have empty `repetitions`, ze
   first. Both reads accept `limit` and `offset`; conversations cannot be opened by other users.
 - The server calls an OpenAI-compatible chat-completions endpoint using `JUMPSCAN_LLM_URL` (the API base,
   for example a local `/v1` endpoint), `JUMPSCAN_LLM_MODEL`, and optional bearer-key file
-  `JUMPSCAN_LLM_KEY_FILE`. There is no default host or key. An unconfigured or unavailable model returns
+  `JUMPSCAN_LLM_KEY_FILE`. The optional `JUMPSCAN_NANOGPT_KEY_FILE` preset selects NanoGPT DeepSeek V4.1 Flash
+  when no explicit URL is set. An unconfigured or unavailable model returns
   503 from chat; history, confirmation, and the rest of the site do not depend on the model.
 - Read tools cover the caller's scoped jump and team summaries, jumps, form sets, sessions and reports, check-ins,
   exercises, plans, set logs and training summaries, food and weight logs, food search, nutrition estimates,
@@ -1123,8 +1124,9 @@ analysis while the model is external (same rule as the assistant). Location for 
 the phone and is not stored.
 
 **Server**
-- `JUMPSCAN_VISION_MODEL` (default `nvidia/nemotron-3.5-super-vl-120b-a12b`), same URL/key/fallback settings as the
-  assistant; timeout 90 s; image body max 2 MB; rate limit shared with the assistant.
+- `JUMPSCAN_VISION_MODEL` defaults to `nvidia/nemotron-3.5-super-vl` on NanoGPT and
+  `nvidia/nemotron-3.5-super-vl-120b-a12b` elsewhere. Photo requests have a 90-second timeout and a 2 MB image limit.
+  They share the assistant request quota.
 - `POST /api/me/nutrition/photo` `{image_jpeg_base64, meal?}`: the model lists foods with estimated grams; the server
   matches each to the catalogue/club foods (same search as text, Bulgarian and English) and returns
   `{items:[{label, grams, food|catalog_id|null, kcal, protein_g, carbs_g, fat_g, confidence}], totals}`. Nothing is
@@ -1156,9 +1158,9 @@ the phone and is not stored.
 - Bulgarian formal (Вие), brand "Talos", both themes.
 
 Clarifications from the implementation (2026-11-24):
-- Module `server/food_vision_api.py`. The vision model is called at `JUMPSCAN_LLM_URL` with `JUMPSCAN_LLM_KEY_FILE`, then
-  the `JUMPSCAN_LLM_FALLBACK` models; `JUMPSCAN_VISION_TIMEOUT` (default 90 s), `max_tokens` 4000, only
-  `message.content` is read. Recipe ideas use the same vision model with a text-only message.
+- Module `server/food_vision_api.py`. The vision model uses the configured provider and the image-capable models
+  in `JUMPSCAN_VISION_FALLBACK`. The server reads `message.content` with a 4000-token response budget.
+  Recipe ideas use the text model chain when it is configured.
 - The 2 MB limit is on the decoded JPEG (checked for the JPEG signature); the request body limit is raised to fit it
   only on the photo and pantry routes. Routes return 503 when the model fails, 403 for a minor with an external model,
   429 from the assistant's shared limit (20 requests in 10 minutes). The audit row has no detail.

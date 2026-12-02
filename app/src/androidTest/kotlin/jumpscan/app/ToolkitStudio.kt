@@ -22,6 +22,9 @@ internal fun toolkitChecks(test: Instrumentation) {
     val copy = WorkoutDraft.fromJson(JSONObject(draft.toJson().toString()))
     check(copy.toJson().toString() == draft.toJson().toString())
     check(!draft.restsAfter(0) && draft.restsAfter(1) && draft.restsAfter(2))
+    check(!draft.restsAfter(0, 0) && !draft.restsAfter(1, 0))
+    draft.exercises[1].sets[0].done = true
+    check(draft.restsAfter(0, 0) && draft.restsAfter(1, 0))
     val root = test.targetContext.cacheDir.resolve("toolkit-checks")
     try {
         val queue = PendingUploads(root, "https://club.example", 1)

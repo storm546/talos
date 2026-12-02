@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workout_set_limit">Упражнението вече има 50 серии.</string>
+    <string name="workout_remove_exercise">Премахване на упражнението</string>
+    <string name="workout_remove_confirm">Да се премахнат ли упражнението и сериите му от черновата?</string>
+    <string name="guide_camera">Проследяване с камера</string>
+    <string name="figure_front">Отпред · Покажи гърба</string>
+    <string name="figure_back">Отзад · Покажи отпред</string>
+    <string name="figure_no_data">Свържете се, за да заредите активността на мускулите.</string>
+    <string name="figure_no_sets">Няма записани серии през последните 7 дни.</string>
+    <string name="figure_muscle_details">Мускулна активност · Последни 7 дни</string>
+    <string name="figure_muscle_row">%1$s · %2$d преки · %3$d подпомагащи</string>
+    <string name="ai_quota_remaining">Остават %1$d от %2$d заявки към ИИ в рамките на последните 10 минути</string>
+    <string name="ai_quota_reset">Лимитът за ИИ е достигнат. Следваща заявка след около %1$d мин.</string>
+    <string name="setup_title">Първи стъпки с Talos</string>
+    <string name="setup_intro">Започнете с това, което искате да проследявате. Можете да промените настройките по-късно в профила.</string>
+    <string name="setup_equipment">Избор на тренировъчно оборудване</string>
+    <string name="setup_camera">Настройване на камерата</string>
+    <string name="setup_health">Свързване с Health Connect</string>
+    <string name="setup_health_note">По избор. Импортирайте крачки и показателите, които решите да споделите.</string>
+    <string name="setup_done">Към „Днес“</string>
+    <string name="setup_open">Настройване на Talos</string>
+    <string name="setup_skip">Пропускане</string>
+    <string name="workout_duration_limit">Тренировката е започнала преди повече от 24 часа. Можете да прегледате сериите в черновата.</string>
+</resources>
