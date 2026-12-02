@@ -72,6 +72,7 @@ private class VitruvianFigure(context: Context, female: Boolean, private val day
     }
     private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
     private val ink = context.getColor(R.color.ink)
+    private val muted = context.getColor(R.color.muted)
     private val faint = context.getColor(R.color.line)
     private val accent = context.getColor(R.color.accent)
     private val track = context.getColor(R.color.hover)
@@ -113,12 +114,12 @@ private class VitruvianFigure(context: Context, female: Boolean, private val day
             canvas.drawLine(x, y, x + dx, y, pen); canvas.drawLine(x, y, x, y + dy, pen)
         }
         pen.strokeCap = Paint.Cap.ROUND
-        label(canvas, readinessWord.uppercase(), 60f, 48f, 11f, ready, Paint.Align.LEFT)
+        label(canvas, readinessWord.uppercase(), 60f, 48f, 11f, if (ready == faint) muted else ready, Paint.Align.LEFT)
         days.forEachIndexed { i, on ->
             val x0 = 60f + i * 40
             stroke(if (on) accent else faint, if (on) 4f else 1.5f); pen.strokeCap = Paint.Cap.BUTT
             canvas.drawLine(x0 + 4, 352f, x0 + 4 + 32 * (if (on) time else 1f), 352f, pen); pen.strokeCap = Paint.Cap.ROUND
-            label(canvas, dayNames[i], x0 + 20, 368f, 10f, if (on) ink else faint)
+            label(canvas, dayNames[i], x0 + 20, 368f, 10f, if (on) ink else muted)
         }
         stroke(faint, .8f)
         for (t in 0 until 360 step 6) {

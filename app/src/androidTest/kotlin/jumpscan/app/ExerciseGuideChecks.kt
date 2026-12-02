@@ -53,7 +53,9 @@ internal fun exerciseGuideChecks(test: Instrumentation) {
         var action: AccessibilityNodeInfo? = null
         while (action == null && SystemClock.uptimeMillis() < finishing) {
             root = test.uiAutomation.rootInActiveWindow
-            action = root?.findAccessibilityNodeInfosByText(label)?.firstOrNull { it.text.toString() == label }
+            action = root?.findAccessibilityNodeInfosByText(label)?.firstOrNull {
+                it.isClickable && it.text.toString().equals(label, ignoreCase = true)
+            }
             if (action == null) SystemClock.sleep(150)
         }
         check(selected == null)
@@ -80,6 +82,7 @@ internal fun setupAndFigureChecks(test: Instrumentation) {
     try {
         check(test.screenOf(activity, "home") == "home")
         test.runOnMainSync {
+            check(texts(activity.page).contains(activity.getString(R.string.setup_skip)))
             check(activity.page.findViewsWithTextForGuide(activity.getString(R.string.setup_open)))
             check(texts(activity.page).contains(activity.getString(R.string.setup_equipment)))
             check(activity.page.findViewsWithTextForGuide(activity.getString(R.string.setup_done)))

@@ -9,9 +9,11 @@ internal fun Context.setupDone(): Boolean =
 internal fun MainActivity.setupCard(parent: LinearLayout) {
     val panel = card(parent)
     text(getString(R.string.setup_title), 17, parent = panel).instrumentType(display = true)
-    val actions = row(panel)
+    val actions = row(panel, center = true)
     button(getString(R.string.setup_open), parent = actions, look = ActionTone.TONAL) { gettingStarted() }
+        .layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
     button(getString(R.string.setup_skip), parent = actions, look = ActionTone.TEXT) { finishSetup() }
+        .layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) }
 }
 
 internal fun MainActivity.gettingStarted() {
