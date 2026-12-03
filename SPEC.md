@@ -97,7 +97,9 @@ object JumpAnalyzer {
   During a flight the floor is frozen. Hips must rise by 2.5% of leg length above both the tallest
   recent reference at this floor and the preceding ground frame, so settled sway cannot supply ascent.
 - Airborne: both feet above ground level by a threshold scaled to body size (hip-to-ankle length).
-  Smooth the signal first; pose data is jittery.
+  Smooth the signal first; pose data is jittery. A flight is discarded when, between neighbouring
+  accepted frames from the last ground frame to contact, both feet move more than 0.1 leg length
+  plus 8 leg lengths per second (above take-off speed): the tracker switched to another person.
 - Rules landing: the last airborne-to-ground transition. Rules contact is the first observed
   frame where either measured foot crosses back through its floor clearance threshold. No fixed
   frame correction is applied. The reported contact then follows the learned-edge policy above;

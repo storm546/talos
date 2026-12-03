@@ -27,7 +27,7 @@ private const val WORLD_HIP_X = 0.09
  * [flexL] / [flexR] = 3D knee flexion in degrees in the WORLD landmarks: the knee bends towards the camera
  * (along z only), so it is independent of the image deviation.
  */
-private fun clip(
+internal fun clip(
     fps: Int,
     seconds: Double,
     lift: (Double) -> Double,
@@ -83,7 +83,7 @@ private fun landingDev(t0: Double, peak: Double): (Double) -> Double = { t ->
 }
 
 /** Parabolic jump: airborne from [t0] for [flight] seconds, apex = g t^2 / 8 metres scaled to image heights. */
-private fun parabola(t0: Double, flight: Double, metresPerImageHeight: Double = 1.8): (Double) -> Double = { t ->
+internal fun parabola(t0: Double, flight: Double, metresPerImageHeight: Double = 1.8): (Double) -> Double = { t ->
     val s = t - t0
     if (s < 0 || s > flight) 0.0 else 9.81 * s * (flight - s) / 2 / metresPerImageHeight
 }

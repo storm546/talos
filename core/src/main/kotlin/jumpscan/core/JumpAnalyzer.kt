@@ -166,6 +166,13 @@ object JumpAnalyzer {
                 // Projection may shorten a bent limb; it cannot double its standing segment length at fixed distance.
                 return joints.indices.all { dist(p, joints[it], joints[it] + 2) <= 2 * reference.segments[it] }
             }
+            // Feet cannot move faster than take-off speed: a 1000 ms flight leaves the floor at 4.9 m/s, under 6 leg
+            // lengths per second. Both feet stepping more than 0.1 leg length (jitter) plus 8 leg lengths per second
+            // between neighbouring accepted frames means the tracker jumped to another person: no flight.
+            fun switched(from: Int, to: Int): Boolean {
+                val limit = reference.leg * (0.1 + 8.0 * (t[to] - t[from]) / 1000)
+                return listOf(footL, footR).all { abs(it[to] - it[from]) > limit }
+            }
             val observed = mutableListOf<Int>()
             var j = i
             var previous = max(0, i - 1)
@@ -178,8 +185,10 @@ object JumpAnalyzer {
                 previous = j
                 j++
             }
+            val run = listOf(max(0, i - 1)) + observed + listOfNotNull(j.takeIf { it < n })
             if (j < n && !airborne(j) && observed.size >= MIN_AIRBORNE_FRAMES &&
-                t[j] - t[previous] <= MAX_TRACKING_GAP_MS && t[j] - t[i] <= MAX_FLIGHT_MS) {
+                t[j] - t[previous] <= MAX_TRACKING_GAP_MS && t[j] - t[i] <= MAX_FLIGHT_MS &&
+                run.zipWithNext().none { (a, b) -> switched(a, b) }) {
                 val apexHip = observed.map { hipY[it] }.filter { it.isFinite() }.minOrNull()
                 // Hips must rise above standing and the preceding ground frame, excluding settled sway.
                 if (i == 0 || (apexHip != null && min(reference.hip, hipY[i - 1]) - apexHip >= AIRBORNE_FRACTION * reference.leg))
@@ -224,6 +233,8 @@ object JumpAnalyzer {
             (frames.lastOrNull { it.tMs <= automatic!!.takeoffMs } ?: frames.first()).tMs
             else landing?.let { t[it.contact] - t[it.lastGround] }
         val rebound = landing != null && landing.firstAir > 0 && (test == "cmj" || candidates.indexOf(landing) > 0)
+        // Flight-time method: rise and fall each take t/2, so h = g (t/2)^2 / 2 = g t^2 / 8 (Bosco, Luhtanen and Komi
+        // 1983, Eur J Appl Physiol 50:273-282). It assumes take-off and landing in the same posture.
         val heightCm = if (flightMs != null && (manual || rebound)) G * (flightMs / 1000).pow(2) / 8 * 100 else null
 
         // Angles need hips, knees and ankles, regardless of heel or toe visibility.
@@ -250,14 +261,16 @@ object JumpAnalyzer {
         val peakR = flexR.indices.maxBy { flexR[it] }
         val peakBoth = flexL.indices.maxBy { flexL[it] + flexR[it] }
 
-        // Knee separation / ankle separation (horizontal) at the frame of greatest combined flexion.
+        // Knee separation / ankle separation (horizontal) at the frame of greatest combined flexion, the normalised
+        // separation of the drop-jump screening test (Noyes et al. 2005, Am J Sports Med 33(2):197-207).
         val p = metricPoses[window[peakBoth]]
         val ankleSep = abs(p.x[LEFT.ankle] - p.x[RIGHT.ankle])
         val ratio = if (ankleSep < 1e-6) 5.0 else (abs(p.x[LEFT.knee] - p.x[RIGHT.knee]) / ankleSep).coerceIn(0.0, 5.0)
 
         val peakFlexL = flexL[peakL]
         val peakFlexR = flexR[peakR]
-        // Asymmetry of peak flexion: |l - r| / max(l, r) * 100.
+        // Asymmetry of peak flexion: |l - r| / max(l, r) * 100, the (stronger - weaker) / stronger index (Bishop et
+        // al. 2016, Strength Cond J 38(6):27-32).
         val asymmetry = if (max(peakFlexL, peakFlexR) == 0.0) 0.0 else abs(peakFlexL - peakFlexR) / max(peakFlexL, peakFlexR) * 100
 
         // Quality: mean visibility of hips, knees, ankles over all input frames of the window, skipped ones included.
@@ -342,7 +355,7 @@ object JumpAnalyzer {
     internal fun dist(p: Pose, a: Int, b: Int) = hypot(p.x[a] - p.x[b], p.y[a] - p.y[b])
 
     /**
-     * Angle in degrees between thigh (hip to knee) and shank (knee to ankle); 0 = straight leg.
+     * Angle in degrees between thigh (hip to knee) and shank (knee to ankle) from their dot product; 0 = straight leg.
      * On a world pose this is knee flexion (180 - 3D hip-knee-ankle angle); on an image pose (z = 0) it is the
      * image-plane angle that FPPA is built from.
      */
@@ -359,7 +372,8 @@ object JumpAnalyzer {
     }
 
     /**
-     * Signed FPPA: [deviation] is positive when the knee lies on the body-midline side of the hip-ankle line.
+     * Signed frontal plane projection angle (Willson and Davis 2008, J Orthop Sports Phys Ther 38(10):606-615):
+     * [deviation] is positive when the knee lies on the body-midline side of the hip-ankle line.
      * The midline is the midpoint of the hips, so the sign is right for both legs whatever the left/right labelling.
      */
     internal fun fppa(p: Pose, leg: Leg): Double {
