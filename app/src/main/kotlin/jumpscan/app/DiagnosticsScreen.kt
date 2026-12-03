@@ -1,14 +1,9 @@
 package jumpscan.app
 
-import android.app.Dialog
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.text.InputType
-import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TableLayout
 import android.widget.TableRow
 import android.widget.TextView
@@ -150,17 +145,8 @@ private fun MainActivity.runCard(runRow: JSONObject) {
 }
 
 private fun MainActivity.diagClearSheet(log: DiagnosticLog) {
-    val dialog = Dialog(this)
-    val panel = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(22), dp(16), dp(22), dp(24))
-        background = raisedSurface()
+    confirmSheet(R.string.diag_clear, R.string.diag_clear_confirm) {
+        log.clear()
+        diagnostics()
     }
-    text(getString(R.string.diag_clear_confirm), 16, parent = panel)
-    button(getString(R.string.diag_clear), parent = panel) { dialog.dismiss(); log.clear(); diagnostics() }
-    button(getString(R.string.cancel), parent = panel) { dialog.dismiss() }
-    dialog.setContentView(ScrollView(this).apply { addView(panel) })
-    dialog.window?.apply { setGravity(Gravity.BOTTOM); setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT)); setLayout(-1, -2) }
-    dialog.show()
-    panel.arrive()
 }

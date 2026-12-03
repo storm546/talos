@@ -271,13 +271,12 @@ internal fun MainActivity.workoutActive(scrollTo: Int = 0) {
             contentDescription = getString(R.string.workout_rest_default, clock(ex.rest * 1000L))
         }
         iconButton("more", getString(R.string.workout_remove_exercise), title) {
-            android.app.AlertDialog.Builder(this).setMessage(R.string.workout_remove_confirm)
-                .setPositiveButton(R.string.workout_remove_exercise) { _, _ ->
-                    draft.exercises.removeAt(index)
-                    if (restExercise == ex.id && TimerState.kind == "rest") timerCommand(TimerService.STOP)
-                    save()
-                    workoutActive((page.parent as ScrollView).scrollY)
-                }.setNegativeButton(android.R.string.cancel, null).show()
+            confirmSheet(R.string.workout_remove_exercise, R.string.workout_remove_confirm) {
+                draft.exercises.removeAt(index)
+                if (restExercise == ex.id && TimerState.kind == "rest") timerCommand(TimerService.STOP)
+                save()
+                workoutActive((page.parent as ScrollView).scrollY)
+            }
         }
         val library = gymData?.exercises.orEmpty()
         (library.firstOrNull { it.optLong("id") == ex.id } ?: offlineExerciseGuide(ex.name, ex.id))?.let { exercise ->
@@ -357,9 +356,11 @@ internal fun MainActivity.workoutActive(scrollTo: Int = 0) {
     notes.onChange { draft.notes = notes.value().take(1000); save() }
     button(getString(R.string.workout_finish), primary = true) { finishWorkout(draft) }.apply { minHeight = dp(56); textSize = 17f }
     button(getString(R.string.workout_discard), look = ActionTone.TEXT) {
-        android.app.AlertDialog.Builder(this).setMessage(R.string.workout_discard_confirm)
-            .setPositiveButton(R.string.workout_discard) { _, _ -> WorkoutDraft.clear(this); timerCommand(TimerService.STOP); workoutStart() }
-            .setNegativeButton(R.string.cancel, null).show()
+        confirmSheet(R.string.workout_discard, R.string.workout_discard_confirm) {
+            WorkoutDraft.clear(this)
+            timerCommand(TimerService.STOP)
+            workoutStart()
+        }
     }
     restBar()
     if (scrollTo > 0) page.post { (page.parent as ScrollView).scrollTo(0, scrollTo) }

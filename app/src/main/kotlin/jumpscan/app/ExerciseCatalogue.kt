@@ -1,16 +1,11 @@
 package jumpscan.app
 
-import android.app.AlertDialog
 import android.app.Dialog
-import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.text.InputFilter
-import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -144,27 +139,17 @@ private fun MainActivity.catalogueRow(container: LinearLayout, exercise: JSONObj
     settingRow("training", title, subtitle, container) { open() }
 }
 
-private fun MainActivity.catalogueSheet(title: String, fill: (Dialog, LinearLayout) -> Unit) {
-    val dialog = Dialog(this)
-    val panel = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(22), dp(16), dp(22), dp(24))
-        background = raisedSurface()
-    }
-    text(title, 20, parent = panel).instrumentType(display = true)
-    fill(dialog, panel)
-    dialog.setContentView(ScrollView(this).apply { addView(panel) })
-    dialog.window?.apply {
-        setGravity(Gravity.BOTTOM)
-        setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-        setLayout(-1, -2)
-    }
-    dialog.show()
-}
-
 internal fun MainActivity.exerciseGuideSheet(exercise: JSONObject, candidates: List<JSONObject>, kit: Set<String>?,
                                              fromWorkout: Boolean = false, add: ((JSONObject) -> Unit)? = null) {
-    catalogueSheet(catalogueName(exercise)) { dialog, panel ->
+    val footer: ((Dialog, LinearLayout) -> Unit)? = add?.let { insert ->
+        { dialog, actions ->
+            button(getString(R.string.guide_add), primary = true, parent = actions) {
+                dialog.dismiss()
+                insert(exercise)
+            }
+        }
+    }
+    bottomSheet(catalogueName(exercise), footer = footer) { dialog, panel ->
         exerciseDiagram(exercise, panel)
         val language = if (locale.language == "en") "en" else "bg"
         val cues = exercise.guideStrings("cues_$language").ifEmpty {
@@ -191,10 +176,6 @@ internal fun MainActivity.exerciseGuideSheet(exercise: JSONObject, candidates: L
             }
         }
 
-        if (add != null) button(getString(R.string.guide_add), primary = true, parent = panel) {
-            dialog.dismiss()
-            add(exercise)
-        }
         val alternatives = exerciseAlternatives(exercise, candidates, kit)
         if (alternatives.isNotEmpty()) {
             eyebrow(getString(R.string.guide_alternatives), panel)
@@ -213,7 +194,7 @@ internal fun MainActivity.exerciseGuideSheet(exercise: JSONObject, candidates: L
 }
 
 private fun MainActivity.newCatalogueExercise(saved: (JSONObject) -> Unit) {
-    catalogueSheet(getString(R.string.cat_new)) { dialog, panel ->
+    bottomSheet(getString(R.string.cat_new)) { dialog, panel ->
         val name = field(getString(R.string.cat_name), parent = panel).apply { filters = arrayOf(InputFilter.LengthFilter(100)) }
         val muscles = muscleGroups.values.flatten()
         val labels = muscles.map { catalogueLabel("muscle", it) }
@@ -222,14 +203,12 @@ private fun MainActivity.newCatalogueExercise(saved: (JSONObject) -> Unit) {
             val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             button(getString(label), parent = panel) {
                 val checked = BooleanArray(muscles.size) { muscles[it] in selected }
-                AlertDialog.Builder(this).setTitle(label)
-                    .setMultiChoiceItems(labels.toTypedArray(), checked) { _, index, value -> checked[index] = value }
-                    .setPositiveButton(android.R.string.ok) { _, _ ->
-                        selected.clear()
-                        selected.addAll(muscles.filterIndexed { index, _ -> checked[index] })
-                        chips.removeAllViews()
-                        selected.forEach { chip(catalogueLabel("muscle", it), chips) }
-                    }.setNegativeButton(android.R.string.cancel, null).show()
+                checklistSheet(label, labels, checked, android.R.string.ok) {
+                    selected.clear()
+                    selected.addAll(muscles.filterIndexed { index, _ -> checked[index] })
+                    chips.removeAllViews()
+                    selected.forEach { chip(catalogueLabel("muscle", it), chips) }
+                }
             }
             panel.addView(HorizontalScrollView(this).apply { addView(chips) })
             return selected
@@ -238,12 +217,10 @@ private fun MainActivity.newCatalogueExercise(saved: (JSONObject) -> Unit) {
             var value = initially
             lateinit var control: Button
             control = button("${getString(label)} · ${catalogueLabel(group, value)}", parent = panel) {
-                AlertDialog.Builder(this).setTitle(label)
-                    .setSingleChoiceItems(choices.map { catalogueLabel(group, it) }.toTypedArray(), choices.indexOf(value)) { menu, index ->
-                        value = choices[index]
-                        control.text = "${getString(label)} · ${catalogueLabel(group, value)}"
-                        menu.dismiss()
-                    }.setNegativeButton(android.R.string.cancel, null).show()
+                choiceSheet(label, choices.map { catalogueLabel(group, it) }, choices.indexOf(value)) { index ->
+                    value = choices[index]
+                    control.text = "${getString(label)} · ${catalogueLabel(group, value)}"
+                }
             }
             return { value }
         }

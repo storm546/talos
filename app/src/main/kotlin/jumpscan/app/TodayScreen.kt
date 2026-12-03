@@ -1,9 +1,6 @@
 package jumpscan.app
 
-import android.app.Dialog
 import android.content.Context
-import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
@@ -329,43 +326,24 @@ private fun MainActivity.phoneTools() {
 
 /** The header menu's "Arrange cards": pick a visible card, then move or hide it in its own sheet. */
 private fun MainActivity.arrangeAll() {
-    val dialog = Dialog(this)
-    val panel = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(22), dp(16), dp(22), dp(24))
-        background = raisedSurface()
+    bottomSheet(getString(R.string.today_arrange_all)) { dialog, panel ->
+        todayOrder().filter { it !in hiddenCards() }.forEachIndexed { index, key ->
+            if (index > 0) divider(panel, inset = false)
+            settingRow(cardIcon(key), getString(cardTitle(key)), null, panel) { dialog.dismiss(); arrangeSheet(key) }
+                .contentDescription = getString(R.string.today_arrange, getString(cardTitle(key)))
+        }
     }
-    section(R.string.today_arrange_all, panel)
-    val group = settingsGroup(panel)
-    todayOrder().filter { it !in hiddenCards() }.forEachIndexed { index, key ->
-        if (index > 0) divider(group)
-        settingRow(cardIcon(key), getString(cardTitle(key)), null, group) { dialog.dismiss(); arrangeSheet(key) }
-            .contentDescription = getString(R.string.today_arrange, getString(cardTitle(key)))
-    }
-    dialog.setContentView(android.widget.ScrollView(this).apply { addView(panel) })
-    dialog.window?.apply { setGravity(Gravity.BOTTOM); setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT)); setLayout(-1, -2) }
-    dialog.show()
-    panel.arrive()
 }
 
 private fun MainActivity.arrangeSheet(key: String) {
-    val dialog = Dialog(this)
-    val panel = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(22), dp(16), dp(22), dp(24))
-        background = raisedSurface()
-    }
-    section(cardTitle(key), panel)
     val order = todayOrder().filter { it !in hiddenCards() }
     val at = order.indexOf(key)
-    fun choice(label: Int, enabled: Boolean, action: () -> Unit) = button(getString(label), parent = panel) {
-        dialog.dismiss(); action(); home()
-    }.apply { isEnabled = enabled }
-    choice(R.string.today_move_up, at > 0) { moveCard(key, -1) }
-    choice(R.string.today_move_down, at < order.lastIndex) { moveCard(key, 1) }
-    choice(R.string.today_hide, true) { hideCard(key, true) }
-    dialog.setContentView(android.widget.ScrollView(this).apply { addView(panel) })
-    dialog.window?.apply { setGravity(Gravity.BOTTOM); setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT)); setLayout(-1, -2) }
-    dialog.show()
-    panel.arrive()
+    bottomSheet(getString(cardTitle(key))) { dialog, panel ->
+        fun choice(label: Int, enabled: Boolean, action: () -> Unit) = button(getString(label), parent = panel) {
+            dialog.dismiss(); action(); home()
+        }.apply { isEnabled = enabled }
+        choice(R.string.today_move_up, at > 0) { moveCard(key, -1) }
+        choice(R.string.today_move_down, at < order.lastIndex) { moveCard(key, 1) }
+        choice(R.string.today_hide, true) { hideCard(key, true) }
+    }
 }

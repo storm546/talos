@@ -9,7 +9,7 @@
     <string name="figure_no_data">Свържете се, за да заредите активността на мускулите.</string>
     <string name="figure_no_sets">Няма записани серии през последните 7 дни.</string>
     <string name="figure_muscle_details">Мускулна активност · Последни 7 дни</string>
-    <string name="figure_muscle_row">%1$s · %2$d преки · %3$d подпомагащи</string>
+    <string name="figure_muscle_counts">%1$d преки · %2$d подпомагащи</string>
     <string name="ai_quota_remaining">Остават %1$d от %2$d заявки към ИИ в рамките на последните 10 минути</string>
     <string name="ai_quota_reset">Лимитът за ИИ е достигнат. Следваща заявка след около %1$d мин.</string>
     <string name="setup_title">Първи стъпки с Talos</string>

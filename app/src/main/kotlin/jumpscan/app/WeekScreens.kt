@@ -1,14 +1,10 @@
 package jumpscan.app
 
 import android.app.Dialog
-import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.os.SystemClock
-import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.temporal.IsoFields
@@ -195,16 +191,10 @@ private fun MainActivity.weekSummary(data: JSONObject, refresh: (() -> JSONObjec
 
 /** The "not feeling 100%" sheet: a reason and rest or lighter, saved for today; the coach sees only a neutral mark. */
 internal fun MainActivity.adjustmentSheet(current: JSONObject?): Dialog {
-    val dialog = Dialog(this)
     var reason = current?.optString("reason")
     var mode = current?.optString("mode")
-    val panel = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(22), dp(16), dp(22), dp(24))
-        background = raisedSurface()
-        tag = "adjustment-sheet"
-    }
-    fun save(method: String, body: JSONObject?) {
+    lateinit var saveButton: Button
+    fun save(dialog: Dialog, method: String, body: JSONObject?) {
         dialog.dismiss()
         val api = featureApi()
         val view = page
@@ -212,30 +202,33 @@ internal fun MainActivity.adjustmentSheet(current: JSONObject?): Dialog {
             if (saved == true) refreshToday() else snack(getString(R.string.adj_failed))
         }
     }
-    fun draw() {
-        panel.removeAllViews()
-        section(R.string.adj_title, panel)
-        text(getString(R.string.adj_intro), 14, parent = panel)
-        text(getString(R.string.adj_reason), 13, green, panel).setPadding(0, dp(12), 0, 0)
-        for (pair in ADJUST_REASONS.chunked(2)) segments(pair.map { getString(it.second) }, pair.indexOfFirst { it.first == reason }, panel) {
-            reason = pair[it].first; draw()
-        }
-        text(getString(R.string.adj_mode), 13, green, panel).setPadding(0, dp(12), 0, 0)
-        segments(ADJUST_MODES.map { getString(it.second) }, ADJUST_MODES.indexOfFirst { it.first == mode }, panel) {
-            mode = ADJUST_MODES[it].first; draw()
-        }
-        button(getString(R.string.adj_save), primary = true, parent = panel) {
-            save("PUT", JSONObject().put("reason", reason).put("mode", mode))
+    return bottomSheet(getString(R.string.adj_title), footer = { dialog, actions ->
+        saveButton = button(getString(R.string.adj_save), primary = true, parent = actions) {
+            save(dialog, "PUT", JSONObject().put("reason", reason).put("mode", mode))
         }.apply { isEnabled = reason != null && mode != null; tag = "adjustment-save" }
-        if (current != null) button(getString(R.string.adj_clear), parent = panel) { save("DELETE", null) }
-        button(getString(R.string.cancel), parent = panel) { dialog.dismiss() }
+        if (current != null) button(getString(R.string.adj_clear), parent = actions, look = ActionTone.TEXT) {
+            save(dialog, "DELETE", null)
+        }
+    }) { _, panel ->
+        panel.tag = "adjustment-sheet"
+        fun draw() {
+            panel.removeAllViews()
+            text(getString(R.string.adj_intro), 14, parent = panel)
+            text(getString(R.string.adj_reason), 13, green, panel).setPadding(0, dp(12), 0, 0)
+            for (pair in ADJUST_REASONS.chunked(2)) segments(pair.map { getString(it.second) }, pair.indexOfFirst { it.first == reason }, panel) {
+                reason = pair[it].first
+                saveButton.isEnabled = mode != null
+                draw()
+            }
+            text(getString(R.string.adj_mode), 13, green, panel).setPadding(0, dp(12), 0, 0)
+            segments(ADJUST_MODES.map { getString(it.second) }, ADJUST_MODES.indexOfFirst { it.first == mode }, panel) {
+                mode = ADJUST_MODES[it].first
+                saveButton.isEnabled = reason != null
+                draw()
+            }
+        }
+        draw()
     }
-    draw()
-    dialog.setContentView(ScrollView(this).apply { addView(panel) })
-    dialog.window?.apply { setGravity(Gravity.BOTTOM); setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT)); setLayout(-1, -2) }
-    dialog.show()
-    panel.arrive()
-    return dialog
 }
 
 internal fun MainActivity.recordShare(record: JSONObject): RecordShare {

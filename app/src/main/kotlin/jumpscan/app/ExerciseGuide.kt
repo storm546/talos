@@ -1,6 +1,5 @@
 package jumpscan.app
 
-import android.app.AlertDialog
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
@@ -80,22 +79,18 @@ internal fun MainActivity.editExerciseKit(changed: (Set<String>?) -> Unit) {
         changed(kit)
     }
 
-    AlertDialog.Builder(this).setTitle(R.string.guide_equipment_title)
-        .setItems((presets.map { getString(it.first) } + getString(R.string.guide_custom_kit)).toTypedArray()) { _, index ->
-            if (index < presets.size) save(presets[index].second)
-            else {
-                val current = exerciseKit().orEmpty()
-                val checked = BooleanArray(kitKeys.size) { kitKeys[it] in current }
-                AlertDialog.Builder(this).setTitle(R.string.guide_custom_kit)
-                    .setMultiChoiceItems(kitKeys.map { catalogueLabel("equipment", it) }.toTypedArray(), checked) { _, gear, selected ->
-                        checked[gear] = selected
-                    }
-                    .setPositiveButton(R.string.guide_save_kit) { _, _ ->
-                        save(kitKeys.filterIndexed { i, _ -> checked[i] }.toSet())
-                    }
-                    .setNegativeButton(android.R.string.cancel, null).show()
+    choiceSheet(R.string.guide_equipment_title, presets.map { getString(it.first) } + getString(R.string.guide_custom_kit),
+        presets.indexOfFirst { it.second == exerciseKit() }) { index ->
+        if (index < presets.size) save(presets[index].second)
+        else {
+            val current = exerciseKit().orEmpty()
+            val checked = BooleanArray(kitKeys.size) { kitKeys[it] in current }
+            checklistSheet(R.string.guide_custom_kit, kitKeys.map { catalogueLabel("equipment", it) }, checked,
+                R.string.guide_save_kit) {
+                save(kitKeys.filterIndexed { i, _ -> checked[i] }.toSet())
             }
-        }.setNegativeButton(android.R.string.cancel, null).show()
+        }
+    }
 }
 
 internal fun Context.exerciseNeeds(exercise: JSONObject): Set<String>? {

@@ -2,12 +2,18 @@ package jumpscan.app
 
 import android.app.Instrumentation
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Rect
 import android.os.SystemClock
+import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.ScrollView
 import org.json.JSONObject
 
 /** Check legacy catalogue enrichment, equipment matching and the library's real guide sheet. */
-internal fun exerciseGuideChecks(test: Instrumentation) {
+internal fun exerciseGuideChecks(test: Instrumentation, capture: Boolean = false) {
     val context = test.targetContext
     val known = listOf("Back squat", "Bodyweight squat", "Dumbbell bench press", "Push-up", "Pull-up").mapIndexed { i, name ->
         checkNotNull(context.offlineExerciseGuide(name, (i + 1).toLong()))
@@ -60,6 +66,7 @@ internal fun exerciseGuideChecks(test: Instrumentation) {
         }
         check(selected == null)
         check(root?.findAccessibilityNodeInfosByText(activity.getString(R.string.guide_how))?.isNotEmpty() == true)
+        if (capture) test.captureDialog("exercise-guide")
         check(action?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) { "Guide Add action missing" }
         test.waitForIdleSync()
         check(selected == known[3])
@@ -68,6 +75,57 @@ internal fun exerciseGuideChecks(test: Instrumentation) {
         gym.edit().clear().commit()
         account.edit().clear().commit()
     }
+}
+
+internal fun checklistDialogCheck(test: Instrumentation) {
+    val context = test.targetContext
+    val activity = test.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+    try {
+        val title = activity.getString(R.string.guide_custom_kit)
+        val labels = context.offlineExerciseLibrary().flatMap { it.guideStrings("required") }.distinct().sorted()
+            .map { activity.catalogueLabel("equipment", it) }
+        val checked = BooleanArray(labels.size)
+        var saved = false
+        lateinit var dialog: android.app.Dialog
+        test.runOnMainSync {
+            dialog = activity.checklistSheet(R.string.guide_custom_kit, labels, checked, R.string.guide_save_kit) { saved = true }
+        }
+        test.waitForIdleSync()
+        val decor = checkNotNull(dialog.window).decorView
+        fun matches(value: String) = ArrayList<View>().also { decor.findViewsWithText(it, value, View.FIND_VIEWS_WITH_TEXT) }
+        test.runOnMainSync {
+            val first = matches(labels.first()).filterIsInstance<CheckBox>().first()
+            first.performClick()
+            check(first.isChecked && checked[0])
+            val scroll = generateSequence(first.parent) { it.parent }.filterIsInstance<ScrollView>().first()
+            check(scroll.canScrollVertically(1))
+            val save = matches(activity.getString(R.string.guide_save_kit)).filterIsInstance<Button>().single()
+            val before = Rect()
+            check(save.getGlobalVisibleRect(before))
+            scroll.scrollTo(0, scroll.getChildAt(0).height)
+            check(!scroll.canScrollVertically(1))
+            val after = Rect()
+            check(save.getGlobalVisibleRect(after) && before == after)
+            check(matches(title).any { it.getGlobalVisibleRect(Rect()) })
+            scroll.scrollTo(0, 0)
+        }
+        test.captureDialog("equipment-checklist")
+        test.runOnMainSync {
+            check(matches(activity.getString(R.string.guide_save_kit)).filterIsInstance<Button>().single().performClick())
+            check(saved && !dialog.isShowing)
+        }
+    } finally {
+        test.runOnMainSync { activity.finish() }
+    }
+}
+
+private fun Instrumentation.captureDialog(name: String) {
+    waitForIdleSync()
+    requireAppWindow(name)
+    SystemClock.sleep(350)
+    val preview = checkNotNull(uiAutomation.takeScreenshot())
+    targetContext.filesDir.resolve("dialog-$name.png").outputStream().use { preview.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    preview.recycle()
 }
 
 internal fun setupAndFigureChecks(test: Instrumentation) {

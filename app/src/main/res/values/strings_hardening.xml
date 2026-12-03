@@ -9,7 +9,7 @@
     <string name="figure_no_data">Connect to load your muscle activity.</string>
     <string name="figure_no_sets">No sets logged in the last 7 days.</string>
     <string name="figure_muscle_details">Muscle activity · Last 7 days</string>
-    <string name="figure_muscle_row">%1$s · %2$d direct · %3$d assisting</string>
+    <string name="figure_muscle_counts">%1$d direct · %2$d assisting</string>
     <string name="ai_quota_remaining">%1$d of %2$d AI requests available · rolling 10 minutes</string>
     <string name="ai_quota_reset">AI limit reached. Next request available in about %1$d min.</string>
     <string name="setup_title">Get started with Talos</string>

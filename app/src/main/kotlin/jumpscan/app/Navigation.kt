@@ -1,16 +1,13 @@
 package jumpscan.app
 
-import android.app.Dialog
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.RadioButton
-import android.widget.ScrollView
 
 internal fun MainActivity.navigation(destinations: List<UiTile>, selected: Int, previous: Int) = LinearLayout(this).also { bar ->
     bar.setBackgroundColor(getColor(R.color.surface))
@@ -68,35 +65,26 @@ internal fun MainActivity.appearanceSheet() {
     val settings = getSharedPreferences("instrument", android.content.Context.MODE_PRIVATE)
     val options = listOf("dark" to R.string.dark_mode, "light" to R.string.light_mode, "system" to R.string.system_mode)
     val selected = settings.getString("appearance", "dark")
-    val dialog = Dialog(this)
-    val panel = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(22), dp(16), dp(22), dp(24))
-        background = raisedSurface()
-    }
-    section(R.string.appearance, panel)
-    options.forEach { (key, label) ->
-        button(getString(label), primary = key == selected, parent = panel) {
-            dialog.dismiss()
-            if (key != selected) { settings.edit().putString("appearance", key).apply(); recreate() }
-        }.isSelected = key == selected
-    }
-    section(R.string.colour_theme, panel)
     val colour = settings.getString("colour", "iron")
-    val names = mapOf("iron" to R.string.colour_iron, "ember" to R.string.colour_ember, "ocean" to R.string.colour_ocean, "forest" to R.string.colour_forest,
-        "lavender" to R.string.colour_lavender, "ruby" to R.string.colour_ruby)
-    COLOUR_THEMES.forEach { (key, tones) ->
-        button(getString(names.getValue(key)), primary = key == colour, parent = panel) {
-            dialog.dismiss()
-            if (key != colour) { settings.edit().putString("colour", key).apply(); recreate() }
-        }.apply {
-            isSelected = key == colour
-            val dot = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(tones.first); setSize(dp(16), dp(16)) }
-            setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null); compoundDrawablePadding = dp(12)
+    val names = mapOf("iron" to R.string.colour_iron, "ember" to R.string.colour_ember, "ocean" to R.string.colour_ocean,
+        "forest" to R.string.colour_forest, "lavender" to R.string.colour_lavender, "ruby" to R.string.colour_ruby)
+    bottomSheet(getString(R.string.appearance)) { dialog, panel ->
+        options.forEachIndexed { index, (key, label) ->
+            if (index > 0) divider(panel, inset = false)
+            settingRow(if (key == selected) "check" else "appearance", getString(label), null, panel) {
+                dialog.dismiss()
+                if (key != selected) { settings.edit().putString("appearance", key).apply(); recreate() }
+            }.isSelected = key == selected
+        }
+        section(R.string.colour_theme, panel).setPadding(0, dp(18), 0, dp(6))
+        COLOUR_THEMES.entries.forEachIndexed { index, (key, tones) ->
+            if (index > 0) divider(panel, inset = false)
+            val option = settingRow(if (key == colour) "check" else "appearance", getString(names.getValue(key)), null, panel) {
+                dialog.dismiss()
+                if (key != colour) { settings.edit().putString("colour", key).apply(); recreate() }
+            }
+            option.isSelected = key == colour
+            if (key != colour) (option.getChildAt(0) as android.widget.ImageView).setImageDrawable(shape(tones.first, 4))
         }
     }
-    dialog.setContentView(ScrollView(this).apply { addView(panel) })
-    dialog.window?.apply { setGravity(Gravity.BOTTOM); setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT)); setLayout(-1, -2) }
-    dialog.show()
-    panel.arrive()
 }

@@ -76,6 +76,10 @@ class AppChecks : Instrumentation() {
             } else if (only == "week") {
                 targetContext.getSharedPreferences("instrument", 0).edit().putString("appearance", themeName).commit()
                 WeekStudio(this, requireNotNull(fixtureServer)).screens()
+            } else if (only == "dialogs") {
+                targetContext.getSharedPreferences("instrument", 0).edit().putString("appearance", themeName).commit()
+                exerciseGuideChecks(this, capture = true)
+                checklistDialogCheck(this)
             } else if (only == "hardening") {
                 toolkitChecks(this)
                 exerciseGuideChecks(this)

@@ -1,7 +1,6 @@
 package jumpscan.app
 
 import android.animation.ValueAnimator
-import android.app.Dialog
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
@@ -9,7 +8,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.drawable.ColorDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -133,25 +131,16 @@ internal fun MainActivity.toneColor(tone: String, hero: Boolean = false) = getCo
 
 /** The finding sheet: every finding of the item in full, then the way to the full screen. */
 internal fun MainActivity.findingSheet(title: String, notes: List<JSONObject>, open: () -> Unit) {
-    val dialog = Dialog(this)
-    val panel = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(22), dp(16), dp(22), dp(24))
-        background = raisedSurface()
+    bottomSheet(title, footer = { dialog, actions ->
+        button(getString(R.string.today_open_details), primary = true, parent = actions) { dialog.dismiss(); open() }
+    }) { _, panel ->
+        notes.forEach { note ->
+            val tone = note.optString("tone")
+            text(note.optString("title"), 16, if (tone == "info") getColor(R.color.ink) else toneColor(tone), panel)
+                .apply { instrumentType(display = true); setPadding(0, dp(12), 0, 0) }
+            text(note.optString("text"), 14, parent = panel)
+        }
     }
-    text(title, 20, parent = panel).instrumentType(display = true)
-    notes.forEach { note ->
-        val tone = note.optString("tone")
-        text(note.optString("title"), 16, if (tone == "info") getColor(R.color.ink) else toneColor(tone), panel)
-            .apply { instrumentType(display = true); setPadding(0, dp(12), 0, 0) }
-        text(note.optString("text"), 14, parent = panel)
-    }
-    button(getString(R.string.today_open_details), primary = true, parent = panel) { dialog.dismiss(); open() }
-        .layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) }
-    dialog.setContentView(android.widget.ScrollView(this).apply { addView(panel) })
-    dialog.window?.apply { setGravity(Gravity.BOTTOM); setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT)); setLayout(-1, -2) }
-    dialog.show()
-    panel.arrive()
 }
 
 private fun JSONArray?.doubles() = this?.let { a -> List(a.length()) { a.getDouble(it) } }.orEmpty()

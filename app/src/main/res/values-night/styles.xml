@@ -11,5 +11,14 @@
         <item name="android:navigationBarColor">@color/paper</item>
         <item name="android:windowBackground">@color/paper</item>
         <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:datePickerDialogTheme">@style/PickerDialog</item>
+        <item name="android:timePickerDialogTheme">@style/PickerDialog</item>
+    </style>
+    <style name="PickerDialog" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:colorBackgroundFloating">@color/surface</item>
+        <item name="android:textColorPrimary">@color/ink</item>
+        <item name="android:textColorSecondary">@color/muted</item>
+        <item name="android:fontFamily">@font/firasans_regular</item>
     </style>
 </resources>

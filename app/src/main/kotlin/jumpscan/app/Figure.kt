@@ -250,11 +250,17 @@ internal fun MainActivity.figureCard(data: JSONObject?, parent: LinearLayout, op
     }
     if (summary != null) text(getString(summary), 13, parent = panel)
     else button(getString(R.string.figure_muscle_details), parent = panel, look = ActionTone.TEXT) {
-        android.app.AlertDialog.Builder(this).setTitle(R.string.figure_muscle_details)
-            .setMessage(leaders.joinToString("\n") { (key, sets) ->
-                getString(R.string.figure_muscle_row, catalogueLabel("muscle", key), sets.direct, sets.assisting)
-            })
-            .setPositiveButton(android.R.string.ok, null).show()
+        bottomSheet(getString(R.string.figure_muscle_details)) { _, musclesPanel ->
+            leaders.forEachIndexed { index, (key, sets) ->
+                if (index > 0) divider(musclesPanel, inset = false)
+                text(catalogueLabel("muscle", key), 17, getColor(R.color.ink), musclesPanel).apply {
+                    instrumentType(display = true)
+                    setPadding(0, dp(10), 0, 0)
+                }
+                text(getString(R.string.figure_muscle_counts, sets.direct, sets.assisting), 14, parent = musclesPanel)
+                    .setPadding(0, dp(2), 0, dp(10))
+            }
+        }
     }
     text(getString(R.string.figure_note), 12, parent = panel).setPadding(0, dp(8), 0, 0)
 }
