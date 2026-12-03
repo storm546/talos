@@ -53,6 +53,8 @@ class MainActivity : Activity() {
     internal var lastField: FieldRun? = null
     private var pendingTrial: PhoneTrial? = null
     private var guiding = false
+    // Where the filming guide returns on back/cancel; set by each caller so back goes up to where it opened from.
+    private var guideBack: () -> Unit = { gettingStarted() }
     internal var assistantChat = AssistantChat()
     private var test = "cmj"
     private var readinessRun = false // the current result is a morning readiness check (SPEC 9)
@@ -103,7 +105,7 @@ class MainActivity : Activity() {
         else if (savedInstanceState?.getString("screen") == "profile") profile()
         else if (lastForm != null && retained?.screen == "form_result") formResult(lastForm!!.metrics, lastForm)
         else if (analysis != null && retained?.screen in listOf("frames", "result")) { if (edits != null) frameEditor() else result() } else if (intent.data?.scheme == "talos") home() else if (!openVideo(intent)) {
-            if (token().isEmpty() && !prefs.getBoolean("offline_mode", false)) login() else home()
+            if (token().isEmpty() && !prefs.getBoolean("offline_mode", false)) login() else restoreSection(savedInstanceState?.getString("screen"))
         }
         sendPending(automatic = true)
         scheduleReminder(this)
@@ -243,7 +245,7 @@ class MainActivity : Activity() {
         page.arrive()
         shell.requestApplyInsets()
         val tab = name in TABS
-        val backable = !tab && name !in listOf("login", "busy", "guide", "frames")
+        val backable = !tab && name !in listOf("login", "busy", "frames")
         // Conventional app bar: back arrow and a one-line title on nested screens; tabs get a one-line title.
         // Only Today (its own greeting) and the pre-sign-in screens keep the wordmark.
         var titleParent = page
@@ -448,7 +450,7 @@ class MainActivity : Activity() {
         page.addView(types, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         button(getString(R.string.ready_record), primary = true) { recordJump(whenReady = true) }.apply { minHeight = dp(56); textSize = 17f }
         text(getString(R.string.ready_explainer), 13).setPadding(dp(2), dp(8), dp(2), 0)
-        button(getString(R.string.pick_video)) { filmingGuide { pickJumpVideo() } }
+        button(getString(R.string.pick_video)) { filmingGuide(back = { jumpHome() }) { pickJumpVideo() } }
         if (analysis != null) button(getString(R.string.last_result), look = ActionTone.TEXT) { result() }
         if (signedIn) toolRow(UiTile(R.string.history, "history") { history() }, UiTile(R.string.ui_club, "club") { clubHome() })
         if (signedIn) pendingControls()
@@ -752,7 +754,8 @@ class MainActivity : Activity() {
         launchVideo(pick.setType("video/*"), 11)
     }
 
-    internal fun filmingGuide(continueAction: () -> Unit) {
+    internal fun filmingGuide(back: () -> Unit = { gettingStarted() }, continueAction: () -> Unit) {
+        guideBack = back
         layout(getString(R.string.filming_guide), "guide")
         text(getString(R.string.form_modes_guide), 16)
         page.addView(ImageView(this).apply {
@@ -1561,6 +1564,17 @@ class MainActivity : Activity() {
 
     private fun leaveWork() { cancelWork(); if (guiding) diagnostics() else home() }
 
+    /** After the activity is rebuilt from scratch (process death, a theme or language change), return to the
+     *  bottom-nav tab the athlete was on instead of always dropping to Today. The result, frames, form-result,
+     *  diagnostics and profile screens are restored earlier; a tab root reloads its own data. Sub-screens still
+     *  fall back to Today. */
+    private fun restoreSection(screen: String?) = when (screen) {
+        "form" -> formHome()
+        "nutrition" -> openTool("nutrition")
+        "gym" -> openTool("workout")
+        else -> home()
+    }
+
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
         when (screen) {
@@ -1568,7 +1582,7 @@ class MainActivity : Activity() {
             "busy" -> leaveWork()
             "diagnostics" -> profile()
             "setup" -> if (setupDone()) profile() else home()
-            "guide" -> gettingStarted()
+            "guide" -> guideBack()
             "frames" -> { cancelWork(); edits = null; result() }
             "login" -> if (analysis != null) result() else super.onBackPressed()
             "checkin", "feedback", "body", "assistant" -> profile()
