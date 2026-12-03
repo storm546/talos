@@ -358,7 +358,14 @@ internal fun MainActivity.formResult(metrics: JSONObject, result: FormResult? = 
         }), 13, parent = panel)
     }
     if (formFromWorkout) button(getString(R.string.workout_title)) { leaveFormExercise() }
-    else if (result != null) button(getString(R.string.ui_another_set)) { formHome() }
+    else if (result != null) {
+        // "Another set" means another set: go straight back into the live tracker for this exercise, no menus.
+        button(getString(R.string.ui_another_set), primary = result.status == R.string.feature_saved) {
+            formChoice = FormChoice(exercise.id, if (metrics.isNull("side")) null else metrics.getString("side"))
+            openLiveForm(false)
+        }
+        button(getString(R.string.form_title), look = ActionTone.TEXT) { formHome() }
+    }
     if (token().isNotEmpty()) button(getString(R.string.ui_form_history)) { techniqueHistory() }
 }
 
