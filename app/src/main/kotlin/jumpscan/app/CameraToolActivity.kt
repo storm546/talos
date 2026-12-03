@@ -267,6 +267,8 @@ class CameraToolActivity : ComponentActivity() {
         @Suppress("DEPRECATION") window.navigationBarColor = paper
         root.requestApplyInsets()
         idleText()
+        // Pose tools (range of motion, balance) start themselves once the athlete is in view; timing tools are tapped.
+        if (pose && !replay) handsFreeHint(root, R.string.handsfree_pose, "handsfree_pose")
     }
 
     private fun idleText() {
@@ -681,4 +683,32 @@ private const val SPEED_OF_SOUND = 343.0 // m/s in air at about 20 °C
 internal fun android.app.Activity.warnIfMuted() {
     val audio = getSystemService(AudioManager::class.java) ?: return
     if (audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) android.widget.Toast.makeText(this, R.string.camera_muted, android.widget.Toast.LENGTH_LONG).show()
+}
+
+/**
+ * A one-time card, shown while the athlete still holds the phone, that says in plain words that the test runs
+ * hands-free. Dismissed with one tap and remembered per [key], so it never nags after the first time.
+ */
+internal fun android.app.Activity.handsFreeHint(parent: FrameLayout, message: Int, key: String) {
+    val prefs = getSharedPreferences("camera", android.content.Context.MODE_PRIVATE)
+    if (prefs.getBoolean(key, false)) return
+    val density = resources.displayMetrics.density
+    fun dp(value: Int) = (value * density).toInt()
+    val scrim = FrameLayout(this).apply { setBackgroundColor(0xCC000000.toInt()); isClickable = true }
+    val card = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; background = shape(getColor(R.color.paper), 18)
+        setPadding(dp(20), dp(18), dp(20), dp(14))
+    }
+    card.addView(TextView(this).apply {
+        setText(R.string.handsfree_title); instrumentType(display = true); typeSize(20); setTextColor(getColor(R.color.ink))
+    })
+    card.addView(TextView(this).apply {
+        setText(message); typeSize(16); setTextColor(getColor(R.color.ink)); setPadding(0, dp(10), 0, dp(16))
+    })
+    card.addView(styleButton(Button(this), primary = true).apply {
+        setText(R.string.handsfree_got_it); isAllCaps = false; minHeight = dp(52)
+        setOnClickListener { prefs.edit().putBoolean(key, true).apply(); parent.removeView(scrim) }
+    }, LinearLayout.LayoutParams(-1, -2))
+    scrim.addView(card, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER).apply { marginStart = dp(28); marginEnd = dp(28) })
+    parent.addView(scrim, FrameLayout.LayoutParams(-1, -1))
 }
