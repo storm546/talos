@@ -125,7 +125,14 @@ private fun MainActivity.newExercise(id: Long, fallbackName: String, item: JSONO
 }
 
 internal fun MainActivity.workoutStart() {
-    if (WorkoutDraft.load(this) != null) return workoutActive()
+    val draft = WorkoutDraft.load(this)
+    if (draft != null && draft.day != todayLocal()) return resumeWorkout(draft)
+    if (draft != null) return workoutActive()
+    workoutHome()
+}
+
+/** The training home with today's plan and templates; the back arrow leaves a running workout to here, keeping the draft. */
+internal fun MainActivity.workoutHome() {
     if (token().isEmpty()) return workoutChoices(emptyList(), emptyList())
     val api = featureApi()
     work(getString(R.string.feature_loading), {
@@ -133,6 +140,18 @@ internal fun MainActivity.workoutStart() {
             api.array("/api/workout-templates"), api.array("/api/plans"))
     }, { (gym, templates, plans) -> gymData = gym; workoutChoices(templates, plans) },
         { workoutChoices(emptyList(), emptyList(), it) })
+}
+
+/** A draft left over from an earlier day: ask to finish it or start new instead of silently taking over. */
+private fun MainActivity.resumeWorkout(draft: WorkoutDraft) {
+    layout(getString(R.string.workout_unfinished_title), "gym")
+    text(getString(R.string.workout_unfinished, localDate(draft.day, locale), draft.title), 16)
+    button(getString(R.string.workout_resume), primary = true) { workoutActive() }
+    button(getString(R.string.workout_start_new), look = ActionTone.TONAL) {
+        WorkoutDraft.clear(this)
+        timerCommand(TimerService.STOP)
+        workoutStart()
+    }
 }
 
 private fun MainActivity.workoutChoices(templates: List<JSONObject>, plans: List<JSONObject>, message: String? = null) {
@@ -198,6 +217,8 @@ private fun MainActivity.startCard(title: String, items: List<JSONObject>, start
 }
 
 private fun MainActivity.beginWorkout(title: String, templateId: Long?, planId: Long?, items: List<JSONObject>) {
+    // Never silently overwrite a draft the athlete may have left mid-set, e.g. after backing out to this screen.
+    WorkoutDraft.load(this)?.let { return resumeWorkout(it) }
     val draft = WorkoutDraft(UUID.randomUUID().toString(), OffsetDateTime.now(ZoneOffset.UTC).withNano(0).toString(), todayLocal(),
         title, templateId, planId, "", items.map { newExercise(it.getLong("exercise_id"), it.optString("exercise"), it) }.toMutableList())
     WorkoutDraft.save(this, draft)

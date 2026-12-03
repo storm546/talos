@@ -1581,7 +1581,8 @@ class MainActivity : Activity() {
             "workout_pick" -> workoutActive()
             "exercise_library" -> workoutStart()
             "technique_library" -> formHome()
-            "workout", "workout_summary", "calculators", "interval_timer", "records", "training", "sessions", "cardio",
+            "workout" -> workoutHome()
+            "workout_summary", "calculators", "interval_timer", "records", "training", "sessions", "cardio",
             "programs" -> workoutStart()
             "leaderboard", "club" -> profile()
             "food_log" -> foods()
