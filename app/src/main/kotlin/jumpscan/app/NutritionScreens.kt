@@ -33,6 +33,13 @@ private val meals = linkedMapOf("breakfast" to R.string.meal_breakfast, "lunch" 
 /** The diary day and meal the add-food flow returns to. */
 internal var diaryDay = todayLocal()
 internal var diaryMeal = "breakfast"
+/** The last food search query, kept across the search → log → back loop and cleared on the diary. */
+internal var foodSearchQuery = ""
+/** True while editing an existing entry, so back returns to the diary and not the search screen. */
+internal var editingFoodLog = false
+
+/** A post-reload message with an action, shown as a snackbar once the diary has rendered. */
+internal class DiarySnack(val message: String, val action: String, val onAction: () -> Unit)
 
 internal fun MainActivity.mealName(meal: String) = getString(meals.getValue(meal))
 internal fun MainActivity.goalName(goal: String) = getString(when (goal) {
@@ -91,8 +98,9 @@ private fun foodReference(food: JSONObject, body: JSONObject): JSONObject = when
 
 internal fun MainActivity.nutritionBack() = nutritionHome(diaryDay)
 
-internal fun MainActivity.nutritionHome(day: String = diaryDay, message: String? = null) {
+internal fun MainActivity.nutritionHome(day: String = diaryDay, message: String? = null, snack: DiarySnack? = null) {
     diaryDay = day
+    foodSearchQuery = ""
     val api = featureApi()
     work(getString(R.string.feature_loading), {
         val summary = api.obj("/api/athletes/${athleteId()}/nutrition/summary?day=$day")
@@ -104,20 +112,21 @@ internal fun MainActivity.nutritionHome(day: String = diaryDay, message: String?
         // Recent foods per meal for one-tap re-logging; optional, so failures leave them out.
         val recent = meals.keys.associateWith { meal -> runCatching { api.array("/api/foods/recent?meal=$meal") }.getOrDefault(emptyList()) }
         Triple(summary, foods, recent)
-    }, { (summary, foods, recent) -> nutritionDay(day, message, summary, foods, recent) }, {
+    }, { (summary, foods, recent) -> nutritionDay(day, message, summary, foods, recent, snack) }, {
         nutritionDay(day, listOfNotNull(message, it).joinToString("\n"), null, emptyList())
     })
 }
 
 private fun MainActivity.dayStepper(day: String, picked: (String) -> Unit) {
-    val line = row(top = 2, center = true)
     val date = LocalDate.parse(day)
+    val onToday = date == LocalDate.parse(todayLocal())
+    val line = row(top = 2, center = true)
     fun step(label: String, description: Int, days: Long) = button(label, parent = line, look = ActionTone.TEXT) {
         picked(date.plusDays(days).toString())
     }.apply { contentDescription = getString(description); textSize = 20f; layoutParams = LinearLayout.LayoutParams(dp(48), dp(44)) }
     step("‹", R.string.nutr_previous_day, -1)
-    // The date is a quiet tappable line (DESIGN.md), not a big button.
-    text(localDate(day, locale), 15, getColor(R.color.ink), line).apply {
+    // The date is a quiet tappable line (DESIGN.md), not a big button; today is named for the day we are on.
+    text(if (onToday) getString(R.string.ui_today) else localDate(day, locale), 15, getColor(R.color.ink), line).apply {
         gravity = Gravity.CENTER; instrumentType(numeric = true); layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
         isClickable = true; isFocusable = true
         setOnClickListener {
@@ -126,6 +135,10 @@ private fun MainActivity.dayStepper(day: String, picked: (String) -> Unit) {
         }
     }
     step("›", R.string.nutr_next_day, 1)
+    // One tap back to today when browsing another day.
+    if (!onToday) button(getString(R.string.nutr_back_today), look = ActionTone.TEXT) {
+        picked(todayLocal())
+    }.apply { gravity = Gravity.CENTER; textSize = 13f; setPadding(0, 0, 0, 0) }
 }
 
 internal fun MainActivity.iconButton(icon: String, description: String, parent: LinearLayout, action: () -> Unit) = ImageView(this).apply {
@@ -150,7 +163,7 @@ private fun MainActivity.macroLegend(label: String, value: Double, aim: Double?,
 }
 
 private fun MainActivity.nutritionDay(day: String, message: String?, summary: JSONObject?, foods: List<JSONObject>,
-                                      recent: Map<String, List<JSONObject>> = emptyMap()) {
+                                      recent: Map<String, List<JSONObject>> = emptyMap(), snack: DiarySnack? = null) {
     layout(getString(R.string.nutrition_title), "nutrition")
     if (message != null) notice(message, caution = summary == null)
     dayStepper(day) { nutritionHome(it) }
@@ -215,6 +228,7 @@ private fun MainActivity.nutritionDay(day: String, message: String?, summary: JS
     askButton(getString(R.string.ask_food_draft, localDate(day, locale)))
     toolList(R.string.section_food_more, Tools.food)
     pendingControls()
+    if (snack != null) snack(snack.message, snack.action, snack.onAction)
 }
 
 private fun MainActivity.servingText(log: JSONObject): String {
@@ -280,8 +294,27 @@ private fun MainActivity.swipeAway(view: View, removed: () -> Unit) {
 
 private fun MainActivity.deleteLog(day: String, log: JSONObject) {
     val api = featureApi()
+    val restore = restoreLog(day, log)
     work(getString(R.string.feature_saving), { api.send("DELETE", "/api/food-logs/${log.getLong("id")}") },
-        { nutritionHome(day, getString(R.string.nutr_deleted)) }, { nutritionHome(day, it) })
+        { nutritionHome(day, snack = DiarySnack(getString(R.string.nutr_deleted), getString(R.string.nutr_undo)) {
+            saveFeature(FeatureWrite.FOOD, restore) { _, result -> nutritionHome(day, result) }
+        }) }, { nutritionHome(day, it) })
+}
+
+/** The values a removed entry needs to be put back: its food, or its quick-add label and macros. */
+private fun MainActivity.restoreLog(day: String, log: JSONObject): JSONObject {
+    val body = JSONObject().put("day", day).put("meal", log.optString("meal", diaryMeal))
+    if (!log.isNull("food_id")) {
+        body.put("food_id", log.getLong("food_id")).put("grams", log.optDouble("grams", 100.0))
+        log.optString("serving_label").takeIf { !log.isNull("serving_label") && it.isNotBlank() && it != "100 g" && it != "g" }?.let {
+            body.put("serving_label", it).put("quantity", log.optDouble("quantity", 1.0))
+        }
+    } else {
+        body.put("label", log.optString("label", getString(R.string.nutr_quick)))
+        for (key in listOf("kcal", "protein_g", "carbs_g", "fat_g"))
+            if (log.has(key) && !log.isNull(key)) body.put(key, log.optDouble(key, 0.0))
+    }
+    return body
 }
 
 private fun MainActivity.copyLogs(day: String, meal: String?) {
@@ -334,7 +367,7 @@ internal fun MainActivity.mealGrid(selected: String, picked: (String) -> Unit) {
 
 internal fun MainActivity.foods(day: String = diaryDay, query: String? = null, rows: List<JSONObject>? = null,
     offset: Int = 0, message: String? = null) {
-    if (rows == null) return searchFoods(day, query.orEmpty(), 0)
+    if (rows == null) return searchFoods(day, query ?: foodSearchQuery, 0)
     layout(getString(R.string.nutr_add), "food_search")
     featureError(message)
     text("${mealName(diaryMeal)} · ${localDate(day, locale)}", 14)
@@ -357,6 +390,7 @@ internal fun MainActivity.foods(day: String = diaryDay, query: String? = null, r
 }
 
 private fun MainActivity.searchFoods(day: String, query: String, offset: Int) {
+    foodSearchQuery = query
     val api = featureApi()
     val encoded = URLEncoder.encode(query, "UTF-8").replace("+", "%20")
     work(getString(R.string.nutr_searching), {
@@ -404,6 +438,7 @@ internal fun recipeAsFood(recipe: JSONObject): JSONObject {
 
 /** Serving picker: a serving, a quantity and a meal, with the macros previewed live. Editing a log uses the same screen. */
 internal fun MainActivity.foodLog(day: String, food: JSONObject, log: JSONObject? = null, message: String? = null) {
+    editingFoodLog = log != null
     layout(foodName(food), "food_log", headline = false)
     featureError(message)
     text(foodName(food), 26, getColor(R.color.ink)).instrumentType(display = true)

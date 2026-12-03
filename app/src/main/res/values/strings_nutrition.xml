@@ -6,6 +6,8 @@
     <string name="nutr_copy_meal">Copy from yesterday</string>
     <string name="nutr_delete_entry">Remove entry</string>
     <string name="nutr_deleted">Entry removed.</string>
+    <string name="nutr_undo">Undo</string>
+    <string name="nutr_back_today">Back to today</string>
     <string name="nutr_insights">Insights</string>
     <string name="nutr_previous_day">Previous day</string>
     <string name="nutr_next_day">Next day</string>

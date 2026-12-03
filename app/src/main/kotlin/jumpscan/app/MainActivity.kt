@@ -1584,7 +1584,7 @@ class MainActivity : Activity() {
             "workout", "workout_summary", "calculators", "interval_timer", "records", "training", "sessions", "cardio",
             "programs" -> workoutStart()
             "leaderboard", "club" -> profile()
-            "food_log" -> foods()
+            "food_log" -> if (editingFoodLog) nutritionHome(diaryDay) else foods()
             "recipe_edit" -> recipes()
             "goal_form" -> insights()
             "food_search", "quick_add", "food_form", "barcode_manual", "recipes", "ai_entry", "insights" -> nutritionBack()
