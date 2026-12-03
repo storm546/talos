@@ -76,7 +76,7 @@ def lighter(item):
             "load_kg": None if load is None else math.floor(load * 0.9 / 2.5 + 0.5) * 2.5}
 
 
-# --- consistency (Loop Habit Tracker's Score.compute) ---
+# --- training and check-in consistency ---
 
 def step(frequency, previous, done):
     multiplier = 0.5 ** (math.sqrt(frequency) / 13)

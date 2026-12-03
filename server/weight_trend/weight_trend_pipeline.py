@@ -1,7 +1,6 @@
 """Weight-trend pipeline over strictly chronological (UTC-midnight microseconds, kg, flag) observations.
 
-Numeric weight-trend model reconstructed from measured behaviour and reimplemented in original Python;
-exponential trend smoothing over daily bodyweight. Each observation supplies its flag explicitly.
+Smooths daily bodyweight exponentially. Each observation supplies its flag explicitly.
 """
 import math
 

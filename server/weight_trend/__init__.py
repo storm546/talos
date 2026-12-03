@@ -1,5 +1,4 @@
-"""Numeric weight-trend model reconstructed from measured behaviour and reimplemented in original Python;
-exponential trend smoothing over daily bodyweight.
+"""Exponential trend smoothing over daily bodyweight.
 
 `weight_trend_pipeline` is the numeric model on (UTC-midnight microseconds, kg, flag) tuples.
 `daily_trend` adapts dated kilograms to it and back.

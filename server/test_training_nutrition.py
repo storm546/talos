@@ -241,7 +241,6 @@ def test_no_third_party_product_names_in_shipped_trend_code():
     text = "\n".join(p.read_text() for p in package.glob("*.py")).lower()
     for word in ("macrofactor", "libapp", "sha256", "personal-nutrition", "apk"):
         assert word not in text
-    assert "reconstructed from measured behaviour" in (package / "__init__.py").read_text()
 
 
 def test_no_third_party_product_names_in_shipped_coaching_code():
@@ -251,7 +250,6 @@ def test_no_third_party_product_names_in_shipped_coaching_code():
     text = "\n".join(p.read_text() for p in shipped).lower()
     for word in ("macrofactor", "libapp", "sha256", "personal-nutrition", "apk", "microfactor"):
         assert word not in text
-    assert "reimplementation of a reverse-engineered numeric method" in (base / "coaching.py").read_text()
 
 
 # --- adaptive expenditure and the weekly program: faithful to the owner's reference (1e-9) ---

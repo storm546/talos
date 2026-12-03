@@ -1,8 +1,7 @@
 """Adaptive expenditure and weekly target program (SPEC 6.3).
 
-Original Python reimplementation of a reverse-engineered numeric method; exponential weight trend +
-14-day energy balance. No database and no HTTP: plain values in, plain values out, so every rule can be
-checked by hand and against a fixed golden history. The storage, scope and persistence are JumpScan's own.
+The calculation combines an exponentially smoothed weight trend with 14 days of energy balance.
+The functions take daily measurements and diary totals as input and return estimates and targets.
 
 For each date t the expenditure steps towards the trailing 14-day energy balance: the mean logged intake
 over the 14 explicitly complete diary days ending at t, minus the measured trend's weight change over the

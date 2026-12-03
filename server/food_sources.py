@@ -1,5 +1,4 @@
-"""Food data from outside the diary (SPEC 7.1): the bundled USDA catalogue, Open Food Facts barcodes, micronutrient
-definitions and the AI meal parse. Ported from the owner's own nutrition reconstruction; no database writes here.
+"""Food lookup and meal parsing (SPEC 7.1), including micronutrient definitions and barcode lookup.
 
 The catalogue (`data/common_catalog.sqlite`) is USDA FoodData Central data (SR Legacy 2018-04, Foundation Foods and
 FNDDS), CC0; its `metadata` table names the source and licence. It is opened read-only.

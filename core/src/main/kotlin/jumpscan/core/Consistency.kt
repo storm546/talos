@@ -1,6 +1,7 @@
 /*
- * Consistency score (SPEC 10.3): the habit strength of Loop Habit Tracker, ported from uhabits-core
- * `org.isoron.uhabits.core.models.Score.compute` (Copyright (C) 2016-2025 Álinson Santos Xavier
+ * Consistency score (SPEC 10.3): exponentially weighted training and check-in history.
+ * Attribution: Loop Habit Tracker, uhabits-core `org.isoron.uhabits.core.models.Score.compute`
+ * (Copyright (C) 2016-2025 Álinson Santos Xavier
  * <git@axavier.org>), free software under the GNU General Public License version 3 or (at your option) any
  * later version. This file is part of Talos and is distributed under the same licence (GPL-3.0-or-later);
  * see LICENSE and LICENSES-AUDIT.md.

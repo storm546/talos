@@ -251,7 +251,7 @@ internal fun MainActivity.iconTile(icon: String, parent: LinearLayout, dark: Boo
     parent.addView(this, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(14) })
 }
 
-/** A rounded surface that stacks settings rows, like the reference interface's modules list. */
+/** A rounded surface for a group of settings rows. */
 internal fun MainActivity.settingsGroup(parent: LinearLayout = page) = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
     background = raisedSurface()
