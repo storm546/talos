@@ -648,6 +648,12 @@ def test_numeric_ranges_reject_outside_and_accept_bounds(api, auth, field, low, 
     {"test": "other"}, {"fps": "60"}, {"fps": True}, {"quality": None},
     {"warnings": ["unknown"]}, {"warnings": ["low_fps"] * 7}, {"warnings": "low_fps"},
     {"athlete_id": 2}, {"landmarks": []}, {"video": "data"}, {"image": "data"},
+    # Combinations the analyser cannot produce (SPEC 2).
+    {"warnings": ["low_fps", "low_fps"]}, {"flight_time_ms": None},
+    {"warnings": ["no_flight_detected"]}, {"flight_time_ms": None, "jump_height_cm": None,
+                                           "warnings": ["no_flight_detected", "manual_edges"]},
+    {"jump_height_cm": None, "warnings": ["manual_edges"]},
+    {"warnings": ["single_leg_view"]}, {"warnings": ["single_leg_view"], "knee_flexion_peak_r": None},
 ])
 def test_jump_validation_rejects_invalid_payloads(api, auth, changes):
     client, _ = api
@@ -824,8 +830,10 @@ def test_manual_edges_warning_is_preserved_in_history_and_csv(api, auth):
     import io
     client, _ = api
     headers = auth("athlete1")
-    warnings = ["low_fps", "low_visibility", "no_flight_detected", "uncertain_timing", "single_leg_view", "manual_edges"]
-    response = client.post("/api/jumps", json={**METRICS, "warnings": warnings}, headers=headers)
+    warnings = ["low_fps", "low_visibility", "single_leg_view", "manual_edges"]
+    side = {"knee_flexion_contact_r": None, "knee_flexion_peak_r": None, "fppa_peak_l": None, "fppa_peak_r": None,
+            "knee_ankle_ratio": None, "flexion_asymmetry_pct": None}
+    response = client.post("/api/jumps", json={**METRICS, **side, "warnings": warnings}, headers=headers)
     assert response.status_code == 201
     saved = client.get("/api/jumps", headers=headers).json()[0]
     assert saved["warnings"] == warnings

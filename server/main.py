@@ -380,6 +380,25 @@ class Jump(StrictModel):
     session_id: int | None = Field(default=None, gt=0, le=SQLITE_MAX)
     client_id: str | None = Field(default=None, min_length=1, max_length=128)
 
+    @model_validator(mode="after")
+    def consistent(self):
+        # Combinations core's JumpAnalyzer can never produce (SPEC 2) are rejected rather than stored.
+        warnings = set(self.warnings)
+        if len(warnings) != len(self.warnings):
+            raise ValueError("warnings must not repeat")
+        if self.jump_height_cm is not None and self.flight_time_ms is None:
+            raise ValueError("jump_height_cm comes from flight_time_ms (h = g * t^2 / 8)")
+        if "no_flight_detected" in warnings and (self.flight_time_ms is not None or "manual_edges" in warnings):
+            raise ValueError("no_flight_detected means no flight time and no marked edges")
+        if "manual_edges" in warnings and self.jump_height_cm is None:
+            raise ValueError("manual_edges always give a jump height")
+        if "single_leg_view" in warnings and (
+                None not in (self.knee_flexion_peak_l, self.knee_flexion_peak_r)
+                or any(value is not None for value in (self.fppa_peak_l, self.fppa_peak_r, self.knee_ankle_ratio,
+                                                       self.flexion_asymmetry_pct))):
+            raise ValueError("single_leg_view measures one leg from the side only")
+        return self
+
 
 MAX_FORM_REPETITIONS = 100
 FORM_CATALOGUE_PATH = Path(os.environ.get("JUMPSCAN_FORM_CATALOGUE") or
