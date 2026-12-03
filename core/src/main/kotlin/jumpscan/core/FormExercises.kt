@@ -28,7 +28,11 @@ data class FormExercise(val id: String, val nameBg: String, val nameEn: String, 
     val sided: Boolean, val view: String, val signal: FormSignal, val checks: List<FormCheck>,
     val experimental: Boolean = false, val reasonEn: String? = null, val reasonBg: String? = null,
     /** Driving signal used when the camera sees the athlete from the front, if it differs from [signal]. */
-    val signalFront: FormSignal? = null) {
+    val signalFront: FormSignal? = null,
+    /** Plain-language phone placement: where to put the phone and which side faces it. */
+    val setupEn: String = "", val setupBg: String = "",
+    /** English names of the gym catalogue exercises (server/exercise_catalogue.py) this tracker counts. */
+    val catalogue: List<String> = emptyList()) {
     fun validateSide(side: String?) {
         require(if (sided) side == "L" || side == "R" else side == null) { "invalid exercise side" }
     }
@@ -58,13 +62,17 @@ object FormExercises {
                     FormCheck(check.string("key"), check.string("label_bg"), check.string("label_en"), check.string("unit"),
                         check.string("cue_bg"), check.string("cue_en"), band(check))
                 }, row["experimental"] == true, row["experimental_reason_en"] as? String,
-                row["experimental_reason_bg"] as? String, (row["signal_front"] as? Map<*, *>)?.let(::signal))
+                row["experimental_reason_bg"] as? String, (row["signal_front"] as? Map<*, *>)?.let(::signal),
+                row.string("setup_en"), row.string("setup_bg"), (row["catalogue"] as List<*>).map { it as String })
         }
     }
     /** Exercises that passed the repetition benchmark. */
     val validated: List<FormExercise> by lazy { all.filter { !it.experimental } }
     private val byId by lazy { all.associateBy { it.id } }
     operator fun get(id: String): FormExercise = requireNotNull(byId[id]) { "unknown form exercise: $id" }
+    private val byCatalogue by lazy { all.flatMap { entry -> entry.catalogue.map { it.lowercase() to entry } }.toMap() }
+    /** The tracker for a gym catalogue exercise, by its English catalogue name; null when the camera cannot count it. */
+    fun forCatalogue(nameEn: String): FormExercise? = byCatalogue[nameEn.lowercase()]
     private fun Map<*, *>.string(key: String) = get(key) as String
 }
 

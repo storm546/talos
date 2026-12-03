@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="form_experimental_label">Experimental: %1$s</string>
+    <string name="form_setup_label">Phone: %1$s</string>
+    <string name="form_open_guide">How to do it</string>
+</resources>

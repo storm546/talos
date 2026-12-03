@@ -119,15 +119,7 @@ internal fun Context.exerciseAlternatives(exercise: JSONObject, candidates: List
 
 internal fun catalogueCamera(exercise: JSONObject): jumpscan.core.FormExercise? {
     if (!exercise.isNull("owner_id")) return null
-    val name = exercise.optString("name_en")
-    val canonical = when (name) {
-        "Bodyweight squat" -> "Squat"
-        "Dumbbell curl" -> "Biceps curl"
-        "Barbell row" -> "Bent-over row"
-        "Triceps pushdown" -> "Standing triceps pushdown"
-        else -> name
-    }
-    return jumpscan.core.FormExercises.all.firstOrNull { it.nameEn.equals(canonical, ignoreCase = true) }
+    return jumpscan.core.FormExercises.forCatalogue(exercise.optString("name_en"))
 }
 
 /** The catalogue entry for a name shown elsewhere (plans, history), loaded or built in. */

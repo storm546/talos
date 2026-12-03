@@ -58,12 +58,16 @@ private class FormGroup(val label: Int, val icon: String, val ids: Set<String>)
 
 private val formGroups = listOf(
     FormGroup(R.string.ui_group_legs, "legs", setOf("squat", "single_leg_squat", "lunge", "split_squat",
-        "lateral_lunge", "step_up", "calf_raise", "wall_sit", "bulgarian_split_squat", "leg_extension", "lying_leg_curl")),
-    FormGroup(R.string.ui_group_hinge, "hinge", setOf("glute_bridge", "romanian_deadlift", "back_extension")),
+        "lateral_lunge", "step_up", "calf_raise", "wall_sit", "bulgarian_split_squat", "leg_extension", "lying_leg_curl",
+        "leg_press", "hip_abduction", "hip_adduction", "lateral_band_walk")),
+    FormGroup(R.string.ui_group_hinge, "hinge", setOf("glute_bridge", "romanian_deadlift", "back_extension", "deadlift",
+        "kettlebell_swing", "hip_thrust")),
     FormGroup(R.string.ui_group_push, "push", setOf("push_up", "overhead_press", "dip", "lateral_raise",
-        "bench_press", "incline_push_up", "standing_triceps_pushdown")),
-    FormGroup(R.string.ui_group_pull, "pull", setOf("pull_up", "bent_over_row", "biceps_curl", "chin_up", "hammer_curl", "inverted_row")),
-    FormGroup(R.string.ui_group_core, "core", setOf("plank", "side_plank", "crunch", "hanging_leg_raise")),
+        "bench_press", "incline_push_up", "standing_triceps_pushdown", "incline_press", "machine_chest_press", "chest_fly",
+        "lying_triceps_extension", "overhead_triceps_extension")),
+    FormGroup(R.string.ui_group_pull, "pull", setOf("pull_up", "bent_over_row", "biceps_curl", "chin_up", "hammer_curl", "inverted_row",
+        "lat_pulldown", "seated_row", "face_pull", "straight_arm_pulldown", "reverse_fly")),
+    FormGroup(R.string.ui_group_core, "core", setOf("plank", "side_plank", "crunch", "hanging_leg_raise", "pallof_press", "cable_crunch")),
     FormGroup(R.string.ui_group_conditioning, "conditioning", emptySet()),
 )
 
@@ -116,7 +120,8 @@ internal fun MainActivity.formHome(message: String? = null) {
                 val query = search.value()
                 for (group in formGroups) {
                     val members = experimental.filter {
-                        formGroup(it.id) == group && (it.nameBg.contains(query, true) || it.nameEn.contains(query, true))
+                        formGroup(it.id) == group && (it.nameBg.contains(query, true) || it.nameEn.contains(query, true) ||
+                            it.catalogue.any { name -> name.contains(query, true) })
                     }
                     if (members.isEmpty()) continue
                     eyebrow(getString(group.label), results)
@@ -161,8 +166,17 @@ private fun MainActivity.exerciseCard(exercise: FormExercise, icon: String, repl
     text(exercise.label(bg), 16, getColor(R.color.ink), column).apply { instrumentType(display = true); setPadding(0, 0, 0, 0) }
     text(getString(if (exercise.mode == "hold") R.string.ui_mode_hold else R.string.ui_mode_reps) + " · " + exerciseFacts(exercise), 12, parent = column)
         .apply { setPadding(0, dp(1), 0, 0); maxLines = 2 }
-    if (exercise.experimental) text((if (bg) exercise.reasonBg else exercise.reasonEn).orEmpty(), 12, getColor(R.color.warning), column)
-        .apply { setPadding(0, dp(2), 0, 0); maxLines = 3 }
+    if (exercise.experimental) text(getString(R.string.form_experimental_label, (if (bg) exercise.reasonBg else exercise.reasonEn).orEmpty()),
+        12, getColor(R.color.warning), column).apply { setPadding(0, dp(2), 0, 0); maxLines = 4 }
+    text(getString(R.string.form_setup_label, if (bg) exercise.setupBg else exercise.setupEn), 12, parent = column)
+        .apply { setPadding(0, dp(2), 0, 0); maxLines = 4 }
+    // The guide for the first gym catalogue exercise this tracker counts (the link back uses FormExercises.forCatalogue).
+    exercise.catalogue.firstOrNull()?.let { name ->
+        button(getString(R.string.form_open_guide), parent = column, look = ActionTone.TEXT) {
+            val library = offlineExerciseLibrary()
+            library.firstOrNull { it.optString("name_en") == name }?.let { exerciseGuideSheet(it, library, exerciseKit()) }
+        }
+    }
     var side = if (exercise.sided) formChoice.takeIf { it.exercise == exercise.id }?.side ?: "L" else null
     fun choose() {
         formChoice = FormChoice(exercise.id, side)

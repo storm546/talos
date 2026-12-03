@@ -18,6 +18,13 @@ class FormStreamTest {
         "bench_press" to (172.0 to 82.0), "leg_extension" to (90.0 to 176.0), "lying_leg_curl" to (172.0 to 86.0),
         "standing_triceps_pushdown" to (90.0 to 173.0), "crunch" to (130.0 to 59.0),
         "hanging_leg_raise" to (173.0 to 92.0), "inverted_row" to (175.0 to 85.0), "back_extension" to (104.0 to 172.0),
+        "deadlift" to (176.0 to 80.0), "kettlebell_swing" to (177.0 to 95.0), "hip_thrust" to (95.0 to 176.0),
+        "leg_press" to (170.0 to 85.0), "incline_press" to (172.0 to 85.0), "machine_chest_press" to (172.0 to 85.0),
+        "lying_triceps_extension" to (172.0 to 70.0), "overhead_triceps_extension" to (50.0 to 172.0),
+        "lat_pulldown" to (178.0 to 74.0), "seated_row" to (175.0 to 80.0), "face_pull" to (172.0 to 70.0),
+        "straight_arm_pulldown" to (110.0 to 15.0), "pallof_press" to (70.0 to 175.0), "cable_crunch" to (110.0 to 50.0),
+        "chest_fly" to (2.6 to .3), "reverse_fly" to (.4 to 2.4), "hip_abduction" to (.5 to 1.3),
+        "hip_adduction" to (1.3 to .45), "lateral_band_walk" to (.6 to 1.3),
     )
 
     @Test
@@ -263,6 +270,97 @@ class FormStreamTest {
         }
     }
 
+    /** Every counted (non-squat) entry: five clean repetitions with landmark jitter, camera shake, single dropped
+     *  frames and single low-visibility frames, then a half repetition and a pause. Exactly five count. */
+    @Test
+    fun fiveNoisyRepsAHalfRepAndAPauseCountFive() {
+        val random = java.util.Random(7)
+        for (entry in FormExercises.all.filter { !it.signal.legacy && it.mode == "reps" }) {
+            val (rest, full) = ranges.getValue(entry.id)
+            val half = if (entry.signal.adaptive) rest + Math.signum(full - rest) * .75 * entry.signal.minRange
+                else (entry.signal.up + entry.signal.down) / 2
+            val values = buildList {
+                fun rep(peak: Double, steps: Int = 12) {
+                    repeat(8) { add(rest) }
+                    for (phase in 1..steps) add(rest + (peak - rest) * phase / steps)
+                    repeat(steps / 4) { add(peak) }
+                    for (phase in steps - 1 downTo 0) add(rest + (peak - rest) * phase / steps)
+                }
+                repeat(5) { rep(full) }
+                // Slow, so that the short stretch beyond the start level is not mistaken for a too-fast repetition.
+                rep(half, 24)
+                repeat(40) { add(rest) }
+            }
+            val frames = values.mapIndexed { index, value ->
+                val clean = geometry(entry.id, value, index * 50L)
+                // Camera shake moves the whole picture; jitter moves each landmark on its own by up to 0.002.
+                val shakeX = (random.nextDouble() - .5) * .04; val shakeY = (random.nextDouble() - .5) * .04
+                val points = clean.landmarks.mapIndexed { joint, point ->
+                    val visibility = when {
+                        index % 17 == 5 -> 0f                          // one dropped frame
+                        index % 13 == 7 && joint in 11..32 && joint % 2 == 0 -> .3f  // right side blurred
+                        else -> point.visibility
+                    }
+                    point.copy(x = (point.x + shakeX + (random.nextDouble() - .5) * .004).toFloat(),
+                        y = (point.y + shakeY + (random.nextDouble() - .5) * .004).toFloat(), visibility = visibility)
+                }
+                Frame(clean.tMs, points, points)
+            }
+            val view = if (entry.view == "side") JumpAnalyzer.View.SIDE else JumpAnalyzer.View.FRONT
+            val result = FormAnalyzer.analyze(frames, entry.id, if (entry.sided) "L" else null, 1f, view)
+            assertEquals(5, result.summary.repetitionCount, entry.id)
+            // The end-of-set recount (lunge) drops a half repetition entirely instead of reporting it as partial.
+            assertEquals(if (entry.signal.recount == null) 1 else 0, result.summary.partialCount,
+                "${entry.id} ${result.repetitions.map { "${it.status}${it.reasons}@${it.startMs}-${it.endMs}" }}")
+            assertEquals(0, result.summary.unclearCount, entry.id)
+        }
+    }
+
+    @Test
+    fun briefBlurDoesNotHandTheCountToTheRestingArm() {
+        // One-arm row: the near (left) arm rows, the far arm rests bent on the bench. A few frames (150 ms) in which the
+        // rowing arm is poorly seen must not switch the count to the bent resting arm (that looked like a repetition).
+        fun frame(left: Double, time: Long, blurred: Boolean = false): Frame {
+            val rowing = geometry("seated_row", left, time).landmarks
+            val resting = geometry("seated_row", 95.0, time).landmarks
+            val points = rowing.indices.map { joint ->
+                when {
+                    joint >= 11 && joint % 2 == 0 -> resting[joint].copy(visibility = .9f)
+                    blurred && joint in listOf(11, 13, 15) -> rowing[joint].copy(visibility = .4f)
+                    else -> rowing[joint]
+                }
+            }
+            return Frame(time, points, points)
+        }
+        val values = buildList {
+            repeat(3) {
+                repeat(10) { add(175.0) }
+                for (phase in 1..10) add(175.0 - 95.0 * phase / 10)
+                for (phase in 9 downTo 0) add(175.0 - 95.0 * phase / 10)
+            }
+            repeat(10) { add(175.0) }
+        }
+        val frames = values.mapIndexed { index, value -> frame(value, index * 50L, blurred = index % 30 in 4..6) }
+        val result = FormAnalyzer.analyze(frames, "seated_row", null, 1f, JumpAnalyzer.View.SIDE)
+        assertEquals(3, result.summary.repetitionCount)
+        assertEquals(0, result.summary.partialCount + result.summary.unclearCount)
+    }
+
+    @Test
+    fun everyEntryHasSetupHintsAndCatalogueLinksAreUniqueAndReal() {
+        for (entry in FormExercises.all) {
+            assertTrue(entry.setupEn.isNotBlank() && entry.setupBg.isNotBlank(), entry.id)
+            for (name in entry.catalogue) assertSame(entry, FormExercises.forCatalogue(name), name)
+        }
+        assertNull(FormExercises.forCatalogue("Easy run"))
+        val names = FormExercises.all.flatMap { it.catalogue }
+        assertEquals(names.size, names.toSet().size)
+        val catalogue = listOf("../server/exercise_catalogue.py", "server/exercise_catalogue.py").map { java.io.File(it) }.firstOrNull { it.isFile }
+        org.junit.jupiter.api.Assumptions.assumeTrue(catalogue != null, "server catalogue not next to core")
+        val text = catalogue!!.readText()
+        for (name in names) assertTrue("'$name'" in text, name)
+    }
+
     private fun geometry(id: String, value: Double, time: Long, missing: Boolean = false): Frame {
         val points = MutableList(33) { Landmark(.5f, .12f, 0f, if (missing) 0f else 1f) }
         for (side in 0..1) {
@@ -277,9 +375,9 @@ class FormStreamTest {
             place(11, .40, .32); place(13, .40, .46); place(15, .40, .60); place(23, .40, .58)
             place(25, .40, .73); place(27, .40, .88); place(29, .39, .90); place(31, .44, .90)
             when (id) {
-                "lunge", "split_squat", "lateral_lunge", "step_up", "bulgarian_split_squat" ->
+                "lunge", "split_squat", "lateral_lunge", "step_up", "bulgarian_split_squat", "leg_press" ->
                     limb(27, .40, .73, value)
-                "glute_bridge", "romanian_deadlift" -> limb(25, .40, .58, value)
+                "glute_bridge", "romanian_deadlift", "deadlift", "kettlebell_swing", "hip_thrust" -> limb(25, .40, .58, value)
                 "calf_raise" -> place(29, .39, .90 - .26 * value)
                 "push_up", "incline_push_up", "inverted_row" -> {
                     place(11, .24, .46); place(13, .27, .58); place(23, .49, .49)
@@ -290,9 +388,20 @@ class FormStreamTest {
                     place(13, .51, .27)
                     limb(15, .51, .27, Math.toDegrees(kotlin.math.atan2(-.11, -.05)) + value)
                 }
-                "pull_up", "chin_up" -> { place(13, .40, .18); limb(15, .40, .18, value - 180, .125) }
-                "dip", "biceps_curl", "hammer_curl", "standing_triceps_pushdown" -> limb(15, .40, .46, value)
-                "bench_press" -> {
+                "pull_up", "chin_up", "lat_pulldown", "overhead_triceps_extension" -> {
+                    place(13, .40, .18); limb(15, .40, .18, value - 180, .125)
+                }
+                "dip", "biceps_curl", "hammer_curl", "standing_triceps_pushdown", "machine_chest_press", "seated_row",
+                "face_pull", "pallof_press" -> limb(15, .40, .46, value)
+                "incline_press" -> {
+                    place(11, .39, .45); place(23, .57, .62); place(13, .39, .50)
+                    limb(15, .39, .50, value)
+                }
+                "cable_crunch" -> {
+                    place(25, .40, .73); place(27, .55, .73)
+                    limb(11, .40, .58, 180 - value)
+                }
+                "bench_press", "lying_triceps_extension" -> {
                     place(11, .39, .45); place(23, .63, .45); place(13, .39, .50)
                     limb(15, .39, .50, value)
                 }
@@ -320,8 +429,11 @@ class FormStreamTest {
                     place(11, .21, .51); place(13, .21, .65)
                     limb(15, .21, .65, value)
                 }
-                "lateral_raise" -> limb(13, .40, .32, 180 - value)
-                "jumping_jack" -> place(27, .40 + (side * 2 - 1) * ((value * .26 - .16) / 2), .88)
+                "lateral_raise", "straight_arm_pulldown" -> limb(13, .40, .32, 180 - value)
+                // Span metrics: both sides move apart symmetrically, so the gap is value torso lengths.
+                "jumping_jack", "lateral_band_walk" -> place(27, .40 + (side * 2 - 1) * ((value * .26 - .16) / 2), .88)
+                "hip_abduction", "hip_adduction" -> place(25, .40 + (side * 2 - 1) * ((value * .26 - .16) / 2), .73)
+                "chest_fly", "reverse_fly" -> place(15, .40 + (side * 2 - 1) * ((value * .26 - .16) / 2), .46)
                 "wall_sit" -> {
                     place(23, .33, .58); place(25, .50, .58); place(27, .50, .80)
                     place(11, .33 - .22 * value, .34 + .16 * value)
