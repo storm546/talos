@@ -1897,9 +1897,15 @@ def install(app, h):
                     "reason": "No coaching program yet. Set a goal and weekly rate to start.",
                     "note": "Recommended targets always pass through the under-18 and 1500 kcal guardrails."}
         series = expenditure_series(db, athlete, program)
-        rec = recommended(series["expenditure"], program, utc_today().isoformat())
-        target = {"calories": round(rec["calories"]), "protein_g": round(rec["protein"]),
-                  "carbs_g": round(rec["carbs"]), "fat_g": round(rec["fat"])}
+        try:
+            rec = recommended(series["expenditure"], program, utc_today().isoformat())
+        except ValueError as error:
+            # The expenditure moved since the program was saved and the saved protein and fat no longer fit.
+            return {"athlete_id": athlete["id"], "program": None, "under_18": bool(athlete["under_18"]),
+                    "applied": bool(program["applied"]), "guardrail": str(error),
+                    "reason": f"{error} Save the program again with less protein or fat.",
+                    "note": "Recommended targets always pass through the under-18 and 1500 kcal guardrails."}
+        target = co.rounded_target(rec)
         guardrail = tn.check_target(target["calories"], round(rec["expenditure_kcal"]),
                                     bool(athlete["under_18"]), False)
         return {"athlete_id": athlete["id"], "under_18": bool(athlete["under_18"]),
@@ -1949,8 +1955,7 @@ def install(app, h):
             rec = recommended(series["expenditure"], proposed, utc_today().isoformat())
         except ValueError as error:
             raise HTTPException(422, str(error)) from None
-        target = {"calories": round(rec["calories"]), "protein_g": round(rec["protein"]),
-                  "carbs_g": round(rec["carbs"]), "fat_g": round(rec["fat"])}
+        target = co.rounded_target(rec)
         # The recommended deficit still passes the under-18 and 1500 kcal guardrails before it is applied.
         guardrail = tn.check_target(target["calories"], round(rec["expenditure_kcal"]),
                                     bool(athlete["under_18"]), user["role"] != "athlete")
