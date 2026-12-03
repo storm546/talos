@@ -151,6 +151,11 @@ internal fun setupAndFigureChecks(test: Instrumentation) {
             check(activity.page.findViewsWithTextForGuide(activity.getString(R.string.figure_front)))
             check(texts(activity.page).contains(activity.getString(R.string.figure_back)))
             check(texts(activity.page).contains(activity.getString(R.string.figure_muscle_details)))
+            // The legend names every level and the figure says which muscles were trained.
+            check(texts(activity.page).contains(activity.getString(R.string.figure_level_lot)))
+            val said = ArrayList<android.view.View>()
+            activity.page.findViewsWithText(said, activity.catalogueLabel("muscle", "chest"), android.view.View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+            check(said.any { it.contentDescription.toString().contains(activity.getString(R.string.figure_level_working)) })
         }
     } finally {
         test.runOnMainSync { activity.finish() }

@@ -152,7 +152,20 @@ def figure(c):
             direct[muscle] = primary
         if secondary:
             assisting[muscle] = secondary
-    return {"sex": row and row[0], "sets": direct, "assisting_sets": assisting}
+    # The exercises behind each muscle, most sets first, at most five, for the figure's muscle sheet.
+    trained = c.db.execute("""
+        SELECT m.value, e.name, e.name_en, COUNT(DISTINCT s.id) AS n
+        FROM set_logs s JOIN exercises e ON e.id = s.exercise_id
+        JOIN (SELECT x.id, j.value FROM exercises x, json_each(x.muscles_primary) j
+              UNION SELECT x.id, j.value FROM exercises x, json_each(x.muscles_secondary) j) m ON m.id = e.id
+        WHERE s.athlete_id = ? AND s.day BETWEEN ? AND ?
+        GROUP BY m.value, e.id ORDER BY m.value, n DESC, e.name
+    """, (c.uid, first, c.day))
+    exercises = {}
+    for muscle, name, name_en, _ in trained:
+        if len(exercises.setdefault(muscle, [])) < 5:
+            exercises[muscle].append({"name": name, "name_en": name_en})
+    return {"sex": row and row[0], "sets": direct, "assisting_sets": assisting, "exercises": exercises}
 
 
 def adjustment(c):
