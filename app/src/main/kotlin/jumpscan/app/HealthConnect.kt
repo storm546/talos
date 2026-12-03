@@ -80,9 +80,23 @@ internal class HealthReader(context: Context, private val zone: ZoneId = ZoneId.
 
     fun granted(): Set<String> = runBlocking { client.permissionController.getGrantedPermissions() }
 
-    private fun <T : Record> read(type: KClass<T>, granted: Set<String>, from: Instant, to: Instant): List<T> =
-        if (HealthPermission.getReadPermission(type) !in granted) emptyList()
-        else runBlocking { client.readRecords(ReadRecordsRequest(type, TimeRangeFilter.between(from, to))).records }
+    private fun <T : Record> read(type: KClass<T>, granted: Set<String>, from: Instant, to: Instant): List<T> {
+        if (HealthPermission.getReadPermission(type) !in granted) return emptyList()
+        return runBlocking {
+            val all = mutableListOf<T>()
+            var token: String? = null
+            do {
+                // Health Connect returns at most `pageSize` records per call (default 1000); follow the page
+                // token so a long history (a night's heart-rate samples, months of sessions) is not cut off.
+                val page = client.readRecords(ReadRecordsRequest(
+                    type, TimeRangeFilter.between(from, to),
+                    dataOriginFilter = emptySet(), ascendingOrder = false, pageSize = 1000, pageToken = token))
+                all.addAll(page.records)
+                token = page.pageToken
+            } while (!token.isNullOrEmpty())
+            all
+        }
+    }
 
     /** Resting HR (latest in 24 h, else the night estimate), HRV (latest night or morning value in 24 h), longest sleep ending today. */
     fun checkin(granted: Set<String>, now: Instant = Instant.now()): HealthCheckin {
