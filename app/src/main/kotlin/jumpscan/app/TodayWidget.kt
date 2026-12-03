@@ -71,10 +71,15 @@ class TodayWidget : AppWidgetProvider() {
             views.setViewVisibility(R.id.widget_check_in, if (checked) View.GONE else View.VISIBLE)
             val food = today.optJSONObject("nutrition")
             val locale = context.resources.configuration.locales[0]
-            if (food == null) views.setViewVisibility(R.id.widget_kcal, View.GONE) else {
-                val eaten = metricNumber(food.getJSONObject("eaten").getDouble("kcal"), "kcal", locale)
-                val target = food.optJSONObject("target")?.getDouble("kcal")
-                views.setTextViewText(R.id.widget_kcal, if (target == null) context.getString(R.string.widget_kcal_plain, eaten)
+            val eatenObj = food?.optJSONObject("eaten")
+            val eatenKcal = eatenObj?.optDouble("kcal")
+            if (eatenObj == null || eatenKcal == null || eatenKcal.isNaN()) {
+                views.setViewVisibility(R.id.widget_kcal, View.GONE)
+            } else {
+                val eaten = metricNumber(eatenKcal, "kcal", locale)
+                val target = food.optJSONObject("target")?.optDouble("kcal")
+                views.setTextViewText(R.id.widget_kcal,
+                    if (target == null || target.isNaN()) context.getString(R.string.widget_kcal_plain, eaten)
                     else context.getString(R.string.widget_kcal, eaten, metricNumber(target, "kcal", locale)))
                 views.setViewVisibility(R.id.widget_kcal, View.VISIBLE)
             }
