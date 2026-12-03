@@ -31,6 +31,9 @@ internal fun exerciseGuideChecks(test: Instrumentation, capture: Boolean = false
     check(context.exerciseAlternatives(known[0], known, home).single() == known[1])
     check(context.exerciseAlternatives(known[2], known, home).single() == known[3])
     check(context.offlineExerciseLibrary().size == 81)
+    check(context.offlineExerciseLibrary().all { exercise ->
+        listOf("bg", "en").all { exercise.optJSONObject("guide")?.optJSONObject(it)?.optJSONArray("steps")?.length() in 3..5 }
+    }) { "Every built-in exercise needs a guide in both languages" }
     check(catalogueCamera(known[3])?.id == "push_up")
     check(catalogueCamera(known[0]) == null)
 

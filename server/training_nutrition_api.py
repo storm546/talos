@@ -22,7 +22,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from . import coaching as co
 from . import food_sources as fs
 from . import training_nutrition as tn
-from .exercise_catalogue import DEFAULTS as EXERCISE_COLUMNS, Equipment, Measure, Muscle, db_values, exercise_json
+from .exercise_guides import GUIDES
+from .exercise_catalogue import LIBRARY, DEFAULTS as EXERCISE_COLUMNS, Equipment, Measure, Muscle, db_values, exercise_json
 from .weight_trend import daily_trend
 from .input_bounds import Offset, SQLITE_MAX, SqlitePath
 
@@ -780,6 +781,11 @@ def install(app, h):
                           (club_id, club_id, role != 'athlete', user['id'], equipment, equipment, folded, folded))
         exercises = map(exercise_json, rows)
         return [row for row in exercises if muscle is None or muscle in row['muscles_primary'] + row['muscles_secondary']]
+
+    @app.get('/api/exercise-guides', dependencies=[Depends(current_user)])
+    def exercise_guides():
+        """Written guides for the built-in library, keyed by the Bulgarian name that identifies a stock row."""
+        return {name: GUIDES[info['name_en']] for name, _, _, info in LIBRARY}
 
     @app.post('/api/exercises', status_code=201, dependencies=[Depends(current_user)])
     def add_exercise(body: ExerciseBody, request: Request, db=Depends(get_db)):

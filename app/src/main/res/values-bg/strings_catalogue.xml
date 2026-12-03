@@ -27,7 +27,7 @@
     <string name="cat_muscle_chest">Гърди</string>
     <string name="cat_muscle_lats">Широк гръбен</string>
     <string name="cat_muscle_upper_back">Горна част на гърба</string>
-    <string name="cat_muscle_traps">Трапец</string>
+    <string name="cat_muscle_traps">Трапец (между врата и раменете)</string>
     <string name="cat_muscle_front_delts">Предно рамо</string>
     <string name="cat_muscle_side_delts">Средно рамо</string>
     <string name="cat_muscle_rear_delts">Задно рамо</string>
@@ -38,10 +38,10 @@
     <string name="cat_muscle_obliques">Странични коремни</string>
     <string name="cat_muscle_lower_back">Долна част на гърба</string>
     <string name="cat_muscle_glutes">Седалище</string>
-    <string name="cat_muscle_quads">Квадрицепс</string>
+    <string name="cat_muscle_quads">Предно бедро</string>
     <string name="cat_muscle_hamstrings">Задно бедро</string>
-    <string name="cat_muscle_adductors">Приводители</string>
-    <string name="cat_muscle_abductors">Отвеждащи</string>
+    <string name="cat_muscle_adductors">Вътрешно бедро</string>
+    <string name="cat_muscle_abductors">Външна страна на таза</string>
     <string name="cat_muscle_calves">Прасци</string>
     <string name="cat_muscle_neck">Врат</string>
     <string name="cat_equipment_barbell">Щанга</string>

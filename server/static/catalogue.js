@@ -8,7 +8,7 @@ Object.assign(dictionary.bg, {
   catSave:'Запазете упражнението', catDelete:'Изтрийте упражнението', catShare:'Споделете с клуба',
   catConfirmDelete:'Да се изтрие ли упражнението?', catConfirmShare:'Упражнението ще стане видимо за целия клуб. Да се сподели ли?',
   catMine:'Мое упражнение', catPrivate:'Лично', catClub:'Клубно', catSource:'Достъп', catEmpty:'Няма упражнения по тези филтри.',
-  catCount:'Намерени упражнения', catClose:'Затворете подробностите', catUnset:'Не е посочено',
+  catCount:'Намерени упражнения', catSetup:'Подготовка', catSteps:'Стъпка по стъпка', catMistakes:'Чести грешки', catEasier:'По-лесно', catHarder:'По-трудно', catClose:'Затворете подробностите', catUnset:'Не е посочено',
 });
 Object.assign(dictionary.en, {
   catTitle:'Exercises', catSearch:'Search by name', catMuscle:'Muscle', catEquipment:'Equipment',
@@ -20,16 +20,16 @@ Object.assign(dictionary.en, {
   catSave:'Save exercise', catDelete:'Delete exercise', catShare:'Share with club',
   catConfirmDelete:'Delete this exercise?', catConfirmShare:'Everyone in the club will be able to see this exercise. Share it?',
   catMine:'My exercise', catPrivate:'Private', catClub:'Club', catSource:'Visibility', catEmpty:'No exercises match these filters.',
-  catCount:'Exercises found', catClose:'Close details', catUnset:'Not specified',
+  catCount:'Exercises found', catSetup:'Before you start', catSteps:'Step by step', catMistakes:'Common mistakes', catEasier:'Easier', catHarder:'Harder', catClose:'Close details', catUnset:'Not specified',
 });
 
 const CAT_MUSCLES = {
-  chest:['Гърди','Chest'], lats:['Широк гръбен','Lats'], upper_back:['Горна част на гърба','Upper back'], traps:['Трапец','Traps'],
-  front_delts:['Предно рамо','Front delts'], side_delts:['Средно рамо','Side delts'], rear_delts:['Задно рамо','Rear delts'],
-  biceps:['Бицепс','Biceps'], triceps:['Трицепс','Triceps'], forearms:['Предмишници','Forearms'], abs:['Корем','Abs'],
-  obliques:['Странични коремни','Obliques'], lower_back:['Долна част на гърба','Lower back'], glutes:['Седалище','Glutes'],
-  quads:['Квадрицепс','Quads'], hamstrings:['Задно бедро','Hamstrings'], adductors:['Приводители','Adductors'],
-  abductors:['Отвеждащи','Abductors'], calves:['Прасци','Calves'], neck:['Врат','Neck'],
+  chest:['Гърди','Chest'], lats:['Широк гръбен','Sides of the back (lats)'], upper_back:['Горна част на гърба','Upper back'], traps:['Трапец (между врата и раменете)','Top of the shoulders (traps)'],
+  front_delts:['Предно рамо','Front of the shoulders'], side_delts:['Средно рамо','Side of the shoulders'], rear_delts:['Задно рамо','Back of the shoulders'],
+  biceps:['Бицепс','Biceps'], triceps:['Трицепс','Triceps'], forearms:['Предмишници','Forearms'], abs:['Корем','Belly'],
+  obliques:['Странични коремни','Sides of the belly'], lower_back:['Долна част на гърба','Lower back'], glutes:['Седалище','Buttocks'],
+  quads:['Предно бедро','Front of the thighs'], hamstrings:['Задно бедро','Back of the thighs'], adductors:['Вътрешно бедро','Inner thighs'],
+  abductors:['Външна страна на таза','Outer hips'], calves:['Прасци','Calves'], neck:['Врат','Neck'],
 };
 const CAT_EQUIPMENT = {
   barbell:['Щанга','Barbell'], dumbbell:['Дъмбел','Dumbbell'], kettlebell:['Пудовка','Kettlebell'], machine:['Машина','Machine'],
@@ -50,10 +50,10 @@ const catalogueName = exercise => (state.language === 'en' && exercise.name_en) 
 const catalogueMuscles = keys => keys.map(key => catalogueLabel(CAT_MUSCLES, key)).join(', ') || '—';
 
 async function catalogueData() {
-  const [catalogueRows, catalogueClubs] = await Promise.all([
-    api('/api/exercises'), state.user.role === 'admin' ? api('/api/clubs') : [],
+  const [catalogueRows, catalogueClubs, catalogueGuides] = await Promise.all([
+    api('/api/exercises'), state.user.role === 'admin' ? api('/api/clubs') : [], api('/api/exercise-guides').catch(() => ({})),
   ]);
-  return {catalogueRows, catalogueClubs, catalogueFilters:state.view === 'catalogue' && state.catalogueRows
+  return {catalogueRows, catalogueClubs, catalogueGuides, catalogueFilters:state.view === 'catalogue' && state.catalogueRows
     ? state.catalogueFilters : {q:'', muscle:'', equipment:'', club:''}};
 }
 
@@ -102,12 +102,28 @@ function catalogue(content) {
       ['catPrimary', catalogueMuscles(exercise.muscles_primary)], ['catSecondary', catalogueMuscles(exercise.muscles_secondary)],
       ['catEquipment', catalogueLabel(CAT_EQUIPMENT, exercise.equipment)], ['catMeasure', catalogueLabel(CAT_MEASURE, exercise.measure)],
     ]) facts.append(node('dt', t(label), 'muted'), node('dd', value));
-    details.append(facts, node('h3', t('catCues')));
+    details.append(facts);
+    // Stock exercises carry the same written guide the app shows.
+    const written = exercise.owner_id == null && (state.catalogueGuides || {})[exercise.name];
+    const guide = written && (written[state.language] || written.bg);
+    if (guide) {
+      const steps = node('ol');
+      for (const step of guide.steps) steps.append(node('li', step));
+      details.append(node('h3', t('catSetup')), node('p', guide.setup), node('h3', t('catSteps')), steps);
+    }
+    details.append(node('h3', t('catCues')));
     const local = exercise['cues_' + state.language];
     const cues = local.length ? local : exercise[state.language === 'en' ? 'cues_bg' : 'cues_en'];
     const list = node('ul');
     for (const cue of cues) list.append(node('li', cue));
     details.append(cues.length ? list : node('p', t('catNoCues'), 'muted'));
+    if (guide) {
+      const mistakes = node('ul');
+      for (const mistake of guide.mistakes) mistakes.append(node('li', mistake));
+      const more = node('dl', null, 'catalogue-facts');
+      more.append(node('dt', t('catEasier'), 'muted'), node('dd', guide.easier), node('dt', t('catHarder'), 'muted'), node('dd', guide.harder));
+      details.append(node('h3', t('catMistakes')), mistakes, more);
+    }
     const actions = node('div', null, 'actions');
     const staff = state.user.role !== 'athlete';
     const editable = staff ? exercise.owner_id == null : exercise.owner_id === state.user.id;

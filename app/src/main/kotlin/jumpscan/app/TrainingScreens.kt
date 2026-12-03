@@ -59,6 +59,7 @@ private fun MainActivity.trainingWeek(week: LocalDate, plans: List<JSONObject>?,
             val done = logs.filter { it.optLong("plan_id") == plan.getLong("id") && it.getLong("exercise_id") == item.getLong("exercise_id") && it.getString("day") == day.toString() }.map { it.getInt("set_no") }.toSet()
             val completed = (1..sets).count { it in done }
             targetBar(getString(R.string.session_logged), "$completed / $sets", completed.toDouble() / sets, panel)
+            guideAction(catalogueExercise(item.getString("exercise")), panel)
             button(getString(R.string.training_log_exercise, item.getString("exercise")), parent = panel, look = ActionTone.TONAL) {
                 val next = (1..50).firstOrNull { it !in done } ?: 50
                 setForm(week, day.toString(), item.getLong("exercise_id"), item.getString("exercise"), plan.getLong("id"), listOf(next.toString(), "", "", ""))

@@ -152,15 +152,34 @@ internal fun MainActivity.exerciseGuideSheet(exercise: JSONObject, candidates: L
     bottomSheet(catalogueName(exercise), footer = footer) { dialog, panel ->
         exerciseDiagram(exercise, panel)
         val language = if (locale.language == "en") "en" else "bg"
-        val cues = exercise.guideStrings("cues_$language").ifEmpty {
-            exercise.guideStrings(if (language == "en") "cues_bg" else "cues_en")
+        val other = if (language == "en") "bg" else "en"
+        // Stock exercises carry a written guide (from the server or the offline asset); custom ones show cues only.
+        val written = (exercise.optJSONObject("guide") ?: builtInGuide(exercise)?.optJSONObject("guide"))
+            ?.let { it.optJSONObject(language) ?: it.optJSONObject(other) }
+        fun heading(label: Int) = text(getString(label), 16, getColor(R.color.ink), panel).apply {
+            instrumentType(display = true)
+            isAllCaps = true
+            if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
         }
-        text(getString(R.string.guide_how), 16, getColor(R.color.ink), panel).apply { instrumentType(display = true) }
-        if (cues.isEmpty()) text(getString(R.string.guide_no_cues), 15, parent = panel)
-        cues.forEachIndexed { index, cue -> text("${index + 1}. $cue", 15, parent = panel) }
+        fun bullets(label: Int, lines: List<String>, numbered: Boolean = false) {
+            if (lines.isEmpty()) return
+            heading(label)
+            lines.forEachIndexed { index, line -> text(if (numbered) "${index + 1}. $line" else "• $line", 15, parent = panel) }
+        }
+        written?.optString("setup")?.takeIf { it.isNotBlank() }?.let { heading(R.string.guide_setup); text(it, 15, parent = panel) }
+        bullets(R.string.guide_how, written?.guideStrings("steps").orEmpty(), numbered = true)
+        val cues = exercise.guideStrings("cues_$language").ifEmpty { exercise.guideStrings("cues_$other") }
+        if (written == null && cues.isEmpty()) {
+            heading(R.string.guide_how)
+            text(getString(R.string.guide_no_cues), 15, parent = panel)
+        }
+        bullets(R.string.guide_cues, cues)
+        bullets(R.string.guide_mistakes, written?.guideStrings("mistakes").orEmpty())
 
         val primary = exercise.guideStrings("muscles_primary").map { catalogueLabel("muscle", it) }
         if (primary.isNotEmpty()) text(getString(R.string.guide_primary, primary.joinToString(", ")), 14, parent = panel)
+        val secondary = exercise.guideStrings("muscles_secondary").map { catalogueLabel("muscle", it) }
+        if (secondary.isNotEmpty()) text(getString(R.string.guide_secondary, secondary.joinToString(", ")), 14, parent = panel)
         val required = exerciseNeeds(exercise)
         val equipment = when {
             required == null -> getString(R.string.cat_unspecified)
@@ -169,6 +188,8 @@ internal fun MainActivity.exerciseGuideSheet(exercise: JSONObject, candidates: L
         }
         text(getString(R.string.guide_required, equipment), 14, parent = panel)
         if (!fitsExerciseKit(exercise, kit)) text(getString(R.string.guide_not_in_kit), 14, getColor(R.color.warning), panel)
+        written?.optString("easier")?.takeIf { it.isNotBlank() }?.let { text(getString(R.string.guide_easier, it), 14, parent = panel) }
+        written?.optString("harder")?.takeIf { it.isNotBlank() }?.let { text(getString(R.string.guide_harder, it), 14, parent = panel) }
         catalogueCamera(exercise)?.let { camera ->
             button(getString(R.string.guide_camera), parent = panel, look = ActionTone.TONAL) {
                 dialog.dismiss()

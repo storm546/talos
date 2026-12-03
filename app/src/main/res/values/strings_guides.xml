@@ -41,4 +41,10 @@
     <string name="today_simple_kcal">%1$s kcal logged</string>
     <string name="guide_library">Exercise library</string>
     <string name="guide_custom_selection">Custom setup</string>
+    <string name="guide_setup">Before you start</string>
+    <string name="guide_cues">Keep in mind</string>
+    <string name="guide_mistakes">Common mistakes</string>
+    <string name="guide_secondary">Also works · %1$s</string>
+    <string name="guide_easier">Easier · %1$s</string>
+    <string name="guide_harder">Harder · %1$s</string>
 </resources>
