@@ -90,6 +90,11 @@ class LiveFormActivity : ComponentActivity() {
     private val calibration = ArrayDeque<Frame>(10)
     private var stream: FormStream? = null
     private var setStarted = -1L
+    // Hands-free: the set starts after the athlete has stood ready in frame for a few seconds (they are too far
+    // away to tap), and ends when they leave the frame, for example by walking back to the phone.
+    private var readySince = -1L
+    private var outSince = -1L
+    private var lastCountdown = -1
     private var cues = RepeatCue()
     private var cuesMuted = false
     private var shownCueUntil = 0L
@@ -365,6 +370,17 @@ class LiveFormActivity : ComponentActivity() {
             val ready = calibration.size == 10 && (exercise.signalFront != null || exercise.view == "either" ||
                 exercise.view.equals(observedView.name, true))
             action.isEnabled = replay || ready
+            if (!replay && ready) {
+                if (readySince < 0) readySince = frame.tMs
+                val left = AUTO_START_S - ((frame.tMs - readySince) / 1000).toInt()
+                if (left <= 0) { startSet(); return }
+                if (left != lastCountdown) { lastCountdown = left; announce(left.toString()) }
+                banner.text = getString(R.string.form_auto_start, left)
+                tone(Tone.GOOD)
+                return
+            }
+            readySince = -1
+            lastCountdown = -1
             val status = when {
                 ready || replay -> R.string.form_frame_ready
                 !inFrame -> R.string.form_full_body
@@ -384,6 +400,13 @@ class LiveFormActivity : ComponentActivity() {
         run.analysed(latency)
         val events = active.feed(frame.copy(tMs = frame.tMs - setStarted))
         updateFeedback(active.progress, events, inFrame)
+        if (!replay) {
+            if (inFrame) outSince = -1 else if (outSince < 0) outSince = frame.tMs
+            if (outSince >= 0 && frame.tMs - outSince >= AUTO_STOP_MS && frame.tMs - setStarted >= 5_000) {
+                finishSet()
+                return
+            }
+        }
         if (frame.tMs - setStarted >= 60_000) finishSet()
     }
 
@@ -417,6 +440,9 @@ class LiveFormActivity : ComponentActivity() {
         voice.visibility = View.GONE
         stream = FormStream(exercise.id, side, aspect)
         setStarted = -1
+        readySince = -1
+        outSince = -1
+        lastCountdown = -1
         spokenCount = 0
         cues = RepeatCue()
         shownCueUntil = 0L
@@ -425,6 +451,7 @@ class LiveFormActivity : ComponentActivity() {
         action.setText(R.string.form_stop)
         banner.setText(R.string.form_begin)
         tone(Tone.GOOD)
+        if (!replay) announce(getString(R.string.form_begin_spoken))
         if (replay) replayStart = SystemClock.elapsedRealtime()
     }
 
@@ -524,6 +551,13 @@ class LiveFormActivity : ComponentActivity() {
         }
     }
 
+    /** A short spoken word, or a beep when no offline voice is installed. */
+    private fun announce(text: String) {
+        if (ttsReady && tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "announce") == TextToSpeech.SUCCESS) return
+        if (countTone == null) countTone = runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 65) }.getOrNull()
+        countTone?.startTone(ToneGenerator.TONE_PROP_BEEP, 100)
+    }
+
     private fun speak(progress: FormProgress, key: String?) {
         var counted = false
         if (progress.complete > spokenCount) {
@@ -574,3 +608,6 @@ class LiveFormActivity : ComponentActivity() {
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 }
+
+private const val AUTO_START_S = 3
+private const val AUTO_STOP_MS = 2_500L

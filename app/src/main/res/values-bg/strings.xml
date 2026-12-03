@@ -369,10 +369,12 @@
     <string name="form_stop">Край и преглед</string>
     <string name="form_camera_permission">За треньора на живо разрешете достъпа до камерата в настройките.</string>
     <string name="form_camera_error">Камерата или проследяването не са достъпни. Отворете отново треньора на живо.</string>
-    <string name="form_full_body">Отстъпете, докато се виждате от глава до пети.</string>
+    <string name="form_full_body">Отстъпете, докато се виждате от глава до пети. Серията започва сама.</string>
     <string name="form_hold_frame">Останете в кадър, докато камерата провери ъгъла.</string>
     <string name="form_frame_ready">Кадърът е готов. Започнете в началната позиция на упражнението.</string>
-    <string name="form_begin">Серията започна</string>
+    <string name="form_begin">Серията започна. Когато приключите, елате до телефона и тя спира сама.</string>
+    <string name="form_begin_spoken">Старт</string>
+    <string name="form_auto_start">Останете така. Започваме след %1$d…</string>
     <string name="form_slow_down">Опитайте по-бавно повторение.</string>
     <string name="form_more_range">Опитайте малко по-голяма амплитуда.</string>
     <string name="form_get_position">Заемете позицията за упражнението.</string>
