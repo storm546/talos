@@ -28,6 +28,7 @@ internal fun MainActivity.recordValue(record: JSONObject, point: JSONObject = re
         "form_hold" -> getString(R.string.records_seconds, metricNumber(value / 1000, "hold_s", locale))
         "balance_stance" -> getString(R.string.records_seconds, String.format(locale, "%.1f", value / 1000))
         "sprint_time", "agility_time" -> getString(R.string.records_seconds, String.format(locale, "%.2f", value / 1000))
+        "most_reps" -> getString(R.string.records_most_reps, value.toInt())
         "heaviest_set" -> getString(R.string.records_set, getString(R.string.feature_kg, metricNumber(value, "load_kg", locale)), point.getInt("reps"))
         else -> getString(R.string.feature_kg, metricNumber(value, "load_kg", locale))
     }
@@ -84,8 +85,14 @@ private fun MainActivity.recordsScreen(data: JSONObject) {
         val group = settingsGroup()
         strength.values.forEachIndexed { index, rows ->
             if (index > 0) divider(group, inset = false)
-            val heaviest = rows.first { it.getString("measure") == "heaviest_set" }
+            // Weighted exercises lead with the heaviest set; bodyweight-only ones with the most reps.
+            val heaviest = rows.firstOrNull { it.getString("measure") == "heaviest_set" } ?: rows.first()
             val panel = recordRow(heaviest.getString("exercise"), heaviest, group)
+            rows.firstOrNull { it !== heaviest && it.getString("measure") == "most_reps" }?.let { reps ->
+                val line = row(panel, center = true)
+                text(recordValue(reps), 14, getColor(R.color.ink), line).layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                newChip(reps, line)
+            }
             rows.firstOrNull { it.getString("measure") == "estimated_1rm" }?.let { estimate ->
                 val line = row(panel, center = true)
                 text(getString(R.string.records_estimate, recordValue(estimate)), 14, getColor(R.color.ink), line)
