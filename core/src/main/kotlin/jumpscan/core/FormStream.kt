@@ -38,6 +38,7 @@ class FormStream(exercise: String, private val side: String?, private val aspect
     private var lastGate = false
     private var lastBand = false
     private var gapStart: Long? = null
+    private var otherBetter = 0
     /** One repetition tracker per counted limb: a single one fed with the averaged signal, or one per side when the
      *  catalogue counts each limb (limbs = "each") and both are in view. */
     private inner class Limb {
@@ -71,6 +72,8 @@ class FormStream(exercise: String, private val side: String?, private val aspect
     companion object {
         /** Longest unobserved stretch between usable frames that a repetition or hold may bridge. */
         const val MAX_GAP_MS = 300L
+        /** Frames in a row the other side must be clearly better seen before the counted side changes (limbs = "best"). */
+        private const val SWITCH_FRAMES = 5
         /** Adaptive counting, as fractions of min_range or of the repetition's own excursion (tuned on training sets). */
         private const val ADAPTIVE_START = 0.5
         private const val ADAPTIVE_RETURN = 0.6
@@ -187,7 +190,17 @@ class FormStream(exercise: String, private val side: String?, private val aspect
             it.visibility.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f
         }
         if (side == null && oneSide && cycle == null && !lastGate) {
-            selected = if (confidence(left) >= confidence(right)) 0 else 1
+            // Before the first usable frame take the better-seen side at once. Later the other side must stay clearly
+            // better for SWITCH_FRAMES frames: one dropped or blurred frame must not hand the count to the resting limb.
+            if (lastValid < 0) selected = if (confidence(left) >= confidence(right)) 0 else 1
+            else {
+                val (current, other) = if (selected == 0) left to right else right to left
+                otherBetter = if (confidence(other) > confidence(current) + 0.1f) otherBetter + 1 else 0
+                if (otherBetter >= SWITCH_FRAMES) {
+                    selected = 1 - selected; otherBetter = 0
+                    limbs.forEach { it.sample.clear(); if (signal.adaptive) it.rest = null }
+                }
+            }
         }
         val geometry = if (oneSide) listOf(if (selected == 0) left else right) else listOf(left, right)
         val signalGeometry = if (oneSide) listOf(signalSides[selected]) else signalSides
