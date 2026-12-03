@@ -334,6 +334,8 @@ def check():
         page.get_by_role('button', name='Дневник', exact=True).click()
         page.get_by_role('heading', name='Дневник', exact=True).wait_for()
         assert page.locator('table tbody tr').count() > 0
+        page.get_by_role('heading', name='Езикови модели днес', exact=True).wait_for()
+        assert page.get_by_role('table', name='Езикови модели днес').count() == 1
         page.screenshot(path=str(output / 'admin-audit.png'), full_page=True)
         page.get_by_role('button', name='Изход', exact=True).click()
         page.locator('#login-form').wait_for()

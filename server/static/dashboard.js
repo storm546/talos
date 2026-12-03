@@ -3,7 +3,7 @@ const dictionary = {
   bg: {
     language:'Език', title:'Тренировки, хранене и готовност', intro:'Историята на отбора: тренировки, хранене, готовност и техника.',
     signIn:'Вход', signOut:'Изход', email:'Имейл', password:'Парола', name:'Име', role:'Роля', club:'Клуб',
-    admin:'Администратор', coach:'Треньор', athlete:'Спортист', team:'Отбор', users:'Потребители', clubs:'Клубове', audit:'Дневник',
+    admin:'Администратор', coach:'Треньор', athlete:'Спортист', team:'Отбор', users:'Потребители', clubs:'Клубове', audit:'Дневник', aiModels:'Езикови модели днес', aiActive:'Отговаря сега', aiNoActive:'Нито един модел не е на разположение', aiModel:'Модел', aiCalls:'Заявки', aiTokensIn:'Думи към модела (токени)', aiTokensOut:'Думи от модела (токени)', aiBalance:'Остатък', aiState:'Състояние', aiReady:'на разположение', aiBusy:'зает, изчакване', aiLowBalance:'малко средства, прескача се', aiLimit:'Съобщения към асистента на човек за ден', aiUnlimited:'без ограничение',
     ownHistory:'Моите скокове', loading:'Зареждане…', error:'Заявката не бе изпълнена. Проверете данните и опитайте отново.',
     expired:'Сесията изтече. Влезте отново.', invalidLogin:'Невалиден имейл или парола.', rateLimit:'Твърде много опити. Опитайте след 15 минути.',
     forbidden:'Нямате достъп до това действие.', notFound:'Записът не е намерен.', conflict:'Този запис вече съществува.',
@@ -98,7 +98,7 @@ const dictionary = {
   en: {
     language:'Language', title:'Training, food and readiness', intro:'The team’s history: training, food, readiness and technique.',
     signIn:'Sign in', signOut:'Sign out', email:'Email', password:'Password', name:'Name', role:'Role', club:'Club',
-    admin:'Admin', coach:'Coach', athlete:'Athlete', team:'Team', users:'Users', clubs:'Clubs', audit:'Audit log',
+    admin:'Admin', coach:'Coach', athlete:'Athlete', team:'Team', users:'Users', clubs:'Clubs', audit:'Audit log', aiModels:'Language models today', aiActive:'Answering now', aiNoActive:'No model is available', aiModel:'Model', aiCalls:'Calls', aiTokensIn:'Words to the model (tokens)', aiTokensOut:'Words from the model (tokens)', aiBalance:'Balance left', aiState:'State', aiReady:'available', aiBusy:'busy, waiting', aiLowBalance:'low balance, skipped', aiLimit:'Assistant messages per person per day', aiUnlimited:'no limit',
     ownHistory:'My jumps', loading:'Loading…', error:'Request failed. Check your entries and try again.',
     expired:'Your session expired. Sign in again.', invalidLogin:'Invalid email or password.', rateLimit:'Too many attempts. Try again in 15 minutes.',
     forbidden:'You do not have access to this action.', notFound:'Record not found.', conflict:'This record already exists.',
@@ -423,7 +423,7 @@ function signedOut() {
   liveController?.abort();
   Object.assign(state, {catalogueRows:null, catalogueClubs:[], catalogueFilters:null});
   Object.assign(state, {todayCheckins:[], teamFlights:[], lastSession:null, lastReport:null, formCatalogue:[]});
-  Object.assign(state, {token:null,user:null,selected:null,athletes:[],users:[],clubs:[],audit:[],jumps:[],summary:null,consent:null,reset:null,deleting:false,groups:[],groupEdit:null,membersEdit:null,sessions:[],sessionEdit:null,sessionReport:null,wellbeing:[],wellbeingDay:null,checkins:[],sessionsMine:[],comments:[],todayData:null,weekData:null,week:null,live:'idle',training:null,setLogs:[],workouts:[],exercises:[],plansData:[],nutritionDay:null,nutSummary:null,weightsData:null,expenditure:null,program:null,nutTarget:null,foodLogs:[],foods:[],formSets:[],planEdit:null,assistant:{open:false,conversationId:null,reply:null,proposal:null,note:null,error:null}});
+  Object.assign(state, {token:null,user:null,selected:null,athletes:[],users:[],clubs:[],audit:[],jumps:[],summary:null,consent:null,reset:null,deleting:false,groups:[],groupEdit:null,membersEdit:null,sessions:[],sessionEdit:null,sessionReport:null,wellbeing:[],wellbeingDay:null,checkins:[],sessionsMine:[],comments:[],todayData:null,weekData:null,week:null,live:'idle',training:null,setLogs:[],workouts:[],exercises:[],plansData:[],nutritionDay:null,nutSummary:null,weightsData:null,expenditure:null,program:null,nutTarget:null,foodLogs:[],foods:[],formSets:[],planEdit:null,assistant:{open:false,conversationId:null,reply:null,proposal:null,note:null,error:null},aiUsage:null});
   setLive('idle');
   render();
 }
@@ -467,7 +467,10 @@ async function load(view=state.view) {
     data = {users,clubs};
   }
   if (view === 'clubs') data = {clubs:await api('/api/clubs')};
-  if (view === 'audit') data = {audit:await api('/api/audit?limit=50&offset=' + state.offset)};
+  if (view === 'audit') {
+    const [auditRows, aiUsage] = await Promise.all([api('/api/audit?limit=50&offset=' + state.offset), api('/api/admin/ai-usage').catch(() => null)]);
+    data = {audit:auditRows, aiUsage};
+  }
   if (view === 'groups') {
     const [groups, athletes] = await Promise.all([api('/api/groups'), allPages('/api/athletes')]);
     data = {groups, athletes};
@@ -1283,8 +1286,18 @@ function clubs(content) {
   for(const club of state.clubs){const row=node('tr');row.append(node('td',club.name));grid.body.append(row);}content.append(grid.wrap);
   const form=node('form');field(form,'name','name');submit(form,'createClub',async data=>{await api('/api/clubs',{method:'POST',body:JSON.stringify(Object.fromEntries(data))});await load();message('saved');});content.append(details('createClub',form));
 }
+function aiUsagePanel(content) {
+  // Admin only (SPEC 10.6): which model answers, its balance and today's calls and tokens per model.
+  const report=state.aiUsage; if(!report) return;
+  content.append(node('h2',t('aiModels')),node('p',t('aiActive')+': '+(report.active_model??t('aiNoActive'))+' · '+t('aiLimit')+': '+(report.daily_message_limit||t('aiUnlimited')),'muted'));
+  const used=Object.fromEntries(report.usage.map(row=>[row.model,row]));const names=[...new Set([...report.models.map(m=>m.model),...report.usage.map(r=>r.model)])];
+  const grid=table(['aiModel','aiState','aiBalance','aiCalls','aiTokensIn','aiTokensOut'],t('aiModels'));
+  for(const name of names){const model=report.models.find(m=>m.model===name);const row=used[name]??{calls:0,prompt_tokens:0,completion_tokens:0};
+    const tr=node('tr');tr.append(node('td',name),node('td',model?t(model.available?'aiReady':model.reason==='low_balance'?'aiLowBalance':'aiBusy'):'—'),node('td',model?.balance_usd==null?'—':'$'+model.balance_usd.toFixed(2)),node('td',String(row.calls)),node('td',String(row.prompt_tokens)),node('td',String(row.completion_tokens)));grid.body.append(tr);}
+  content.append(grid.wrap);
+}
 function audit(content) {
-  content.append(heading(t('audit')));const grid=table(['date','actor','action','target','detail'],t('audit'));
+  content.append(heading(t('audit')));aiUsagePanel(content);const grid=table(['date','actor','action','target','detail'],t('audit'));
   for(const entry of state.audit){const row=node('tr');row.append(node('td',dateTime(entry.at)),node('td',entry.actor_email??(entry.actor_id==null?'—':String(entry.actor_id))),node('td',t(entry.action)),node('td',entry.target),node('td',Object.keys(entry.detail).length?JSON.stringify(entry.detail):'—','audit-detail'));grid.body.append(row);}content.append(state.audit.length?grid.wrap:node('p',t('noRows'),'empty'));
   const paging=node('div',null,'actions pagination');const previous=button('previous',()=>{state.offset=Math.max(0,state.offset-50);return load();});previous.disabled=!state.offset;const next=button('next',()=>{state.offset+=50;return load();});next.disabled=state.audit.length<50;paging.append(previous,next);content.append(paging);
 }

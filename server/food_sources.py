@@ -309,7 +309,7 @@ PROMPT = (
 
 def parse_foods(content):
     """Validate the model's reply: up to 20 foods with a name, grams and per-100 g calories and macros."""
-    content = content.strip()
+    content = content.rsplit("</think>", 1)[-1].strip()  # reasoning models may think aloud first
     if content.startswith("```") and content.endswith("```"):
         content = content[3:-3].removeprefix("json").strip()
     value = json.loads(content)
@@ -338,18 +338,9 @@ def ask_model(url, model, headers, text):
     body = {"model": model, "max_tokens": 2048, "response_format": {"type": "json_object"},
             "messages": [{"role": "system", "content": PROMPT},
                          {"role": "user", "content": json.dumps({"meal_description": text}, ensure_ascii=False)}]}
-    if url.startswith(aa.NANOGPT_URL + "/") and model == aa.NANOGPT_MODEL:
-        body["reasoning"] = {"enabled": False}
     try:
-        aa.check_provider(url, model, headers)
         with httpx.Client(timeout=httpx.Timeout(30.0, connect=2.0), trust_env=False) as client:
-            with client.stream("POST", url, headers=headers, json=body) as response:
-                aa.check_model_response(response, url, model, headers)
-                result = bytearray()
-                for chunk in response.iter_bytes(chunk_size=8192):
-                    result.extend(chunk)
-                    if len(result) > 256 * 1024:
-                        raise ValueError("Model reply too large")
-            return parse_foods(json.loads(result)["choices"][0]["message"]["content"])
+            result = aa.post_model(client, url, model, headers, body, 256 * 1024)
+        return parse_foods(result["choices"][0]["message"]["content"])
     except (aa.ModelBusy, httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError):
         raise Unavailable("Model unavailable") from None

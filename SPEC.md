@@ -625,9 +625,33 @@ measurements remain null for other exercises. Holds have empty `repetitions`, ze
   expired proposals return 409 while retained. Each applied action adds an `assistant_action` audit entry
   with the proposal ID and tool name, not the action arguments or body.
 - User text and tool output are untrusted data; prompt instructions do not grant permissions. Tool results
-  are capped at 8 KiB each, with up to six tool rounds and four calls per round. The system prompt tells
+  are capped at 8 KiB each, with up to six tool rounds and four calls per round. When a model asks for more
+  than four tools in one round, the first four run and every other call gets a short tool reply asking the model
+  to call it again next round, so each `tool_call_id` is answered. Replies with `content: null` beside tool
+  calls, `<think>` reasoning blocks, list-shaped content, missing or repeated call ids (replaced by server ids)
+  and object arguments are accepted; a text reply in the last round is used even if it also asks for tools.
+  Remaining rejections log only their reason, never the body. The system prompt tells
   the model to match Bulgarian or English and refer medical advice, diagnoses, and diet prescriptions to
-  the coach. All assistant endpoints share a rate limit of 20 requests per ten minutes per user.
+  the coach, and to explain numbers in everyday words in the user's language, never as RPE, sRPE, ACWR,
+  AU or "arbitrary units". Load tool results (`training_load`, `list_training_sessions`, `training_summary`,
+  `readiness`, `today_findings`) carry a `how_to_say_it` label: training load is how hard each session felt
+  (0-10) times its minutes. Proposal summaries say "how hard 7/10" / "трудност 7/10".
+  All assistant endpoints share a rate limit of 20 requests per ten minutes per user. Chat also has a per-user
+  daily message limit, `JUMPSCAN_ASSISTANT_DAILY_LIMIT` (default 100 per UTC day, 0 = none); over it, chat
+  answers 429 with `Retry-After` until midnight UTC and a plain Bulgarian and English detail.
+- Model chain and usage (added 2026-12-03): every model caller (assistant chat, report phrasing and the Today
+  briefing, meal text parsing, food photos and recipes) goes through one call that records `usage` tokens in
+  `llm_usage(day, model, calls, prompt_tokens, completion_tokens)`, kept 30 days. The intended production chain
+  is NanoGPT (`https://nano-gpt.com/api/v1`, model `deepseek/deepseek-v4.1-flash-1017`) first and NVIDIA NIM
+  `nvidia/nemotron-3-ultra-550b-a55b` as fallback. A model is skipped for the next one on timeouts, connection
+  errors, 5xx, 429 (honouring `Retry-After`), 402 and 400/401/403 replies that mention insufficient credit,
+  balance or quota (10-minute pause). When `JUMPSCAN_LLM_BALANCE_URL` is set (NanoGPT:
+  `https://nano-gpt.com/api/check-balance`), a model on the same host is checked with its key as `x-api-key`;
+  `usd_spendable_balance` is cached for 10 minutes and the model is skipped while it is below
+  `JUMPSCAN_LLM_MIN_BALANCE_USD` (default 1.00). A failed balance check does not block the model.
+  `GET /api/admin/ai-usage` (admin only) returns `{day, usage: [{model, calls, prompt_tokens, completion_tokens}],
+  models: [{model, host, balance_usd, available, reason}], active_model, min_balance_usd, daily_message_limit}`;
+  the dashboard shows it at the top of the admin audit view. Keys never appear in responses or logs.
 - Only user and final assistant text are stored as conversation turns, not the raw tool transcript. Turns
   expire after 30 days, as do conversations idle for 30 days; pruning runs at startup and on assistant
   requests. Expired proposal rows are pruned after a day. `DELETE /api/me/data` removes the athlete's
@@ -1164,6 +1188,9 @@ Clarifications from the implementation (2026-11-24):
 - The 2 MB limit is on the decoded JPEG (checked for the JPEG signature); the request body limit is raised to fit it
   only on the photo and pantry routes. Routes return 503 when the model fails, 403 for a minor with an external model,
   429 from the assistant's shared limit (20 requests in 10 minutes). The audit row has no detail.
+- On NanoGPT the photo model is `nvidia/nemotron-3.5-super-vl`. Photo, pantry and recipe calls use the same model
+  call as the assistant (section 6.4): usage is recorded per model and day, and low balance, 402 and no-credit
+  replies hand off to the next model in `JUMPSCAN_VISION_FALLBACK` (or the text chain for recipes).
 - Photo items also carry `label_bg` (the model's Bulgarian words), `food_id`, `catalog_id`, `name_bg`, `name_en`;
   nutrition fields are null for an unmatched item. Pantry ingredients have the same reference fields.
 - Recipe ideas: `servings` 1-8 (default 2), `language` "bg"|"en" (default "bg"), optional `stores` as
