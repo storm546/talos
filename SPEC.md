@@ -571,7 +571,9 @@ measurements remain null for other exercises. Holds have empty `repetitions`, ze
   /`lose`/`gain`, rate 0–2 kg/week, protein and fat grams; consent needed, same scope as 6.2) seeds the program
   from the one-shot estimate on first use (422 when there is not enough logged data yet) and recomputes the
   recommended daily targets: calories = expenditure ± 7700 × rate / 7 (maintain holds), protein and fat as given,
-  carbs filling the remainder. The recommendation still passes through the guardrails before it is applied: the
+  carbs filling the remainder (whole numbers; carbs are recomputed from the rounded calories, protein and fat so
+  4 × protein + 4 × carbs + 9 × fat is within 2 kcal of the calories; if the saved protein and fat no longer fit
+  the calories, the program view returns `program: null` with the reason instead of failing). The recommendation still passes through the guardrails before it is applied: the
   1500 kcal floor and the under-18 "no deficit without a coach" rule still hold, so a recommended deficit for an
   under-18 set by the athlete is shown (`applied: false`, with the guardrail reason) but not written to the
   target; otherwise it updates `nutrition_targets` so the daily summary shows targets-vs-actual as before.
@@ -656,7 +658,9 @@ Everything in 6.3 keeps working; existing endpoints and responses stay compatibl
 - **Barcode.** `GET /api/foods/barcode/{code}` (8–14 digits, else 422): local food with that barcode first; else
   Open Food Facts product API v2 (server-side, 5 s timeout, User-Agent `JumpScan/1.2 (school project)`, fields as
   in the reference `barcode_food`), normalised to per-100 g kcal/protein/carbs/fat/fibre plus sugar, salt/sodium,
-  saturated fat when present, and saved as a club food with `source` "Open Food Facts" and the product URL
+  saturated fat when present (a label with only per-serving values is scaled to 100 g when the serving size is
+  in grams; energy falls back from kcal to kJ / 4.184; protein + carbs + fat above 100 g per 100 g is rejected
+  as incomplete), and saved as a club food with `source` "Open Food Facts" and the product URL
   (attribution: data under the ODbL). Not found: 404 with a "create it" hint. Network failure: 503, nothing saved.
   The athlete can correct a scanned food (`PATCH /api/foods/{id}`, own/club scope as for delete).
 - **Micronutrients.** Port the reference nutrient definitions (`GET /api/nutrient-definitions`) and per-day
