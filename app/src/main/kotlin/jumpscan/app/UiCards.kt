@@ -88,24 +88,53 @@ internal fun MainActivity.skeleton(parent: LinearLayout) = LinearLayout(this).ap
     parent.addView(this)
 }
 
-internal fun MainActivity.snack(message: String) {
+internal fun MainActivity.snack(message: String, action: String? = null, onAction: (() -> Unit)? = null) {
     val shell = (page.parent as? android.widget.ScrollView)?.parent as? LinearLayout ?: return
     shell.findViewWithTag<View>("message")?.let { shell.removeView(it) }
     val messageView = TextView(this).apply {
-        tag = "message"
         text = message
         instrumentType()
         textSize = 15f
-        setPadding(dp(16), dp(12), dp(16), dp(12))
-        background = shape(getColor(R.color.hero), 10)
         setTextColor(getColor(R.color.on_hero))
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
-    shell.addView(messageView, 1, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(12), 0, dp(12), dp(8)) })
-    messageView.arrive()
+    val root: View
+    if (action == null) {
+        root = messageView.apply {
+            tag = "message"
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = shape(getColor(R.color.hero), 10)
+        }
+    } else {
+        val panel = LinearLayout(this).apply {
+            tag = "message"
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setMinimumHeight(dp(48))
+            setPadding(dp(16), 0, dp(6), 0)
+            background = shape(getColor(R.color.hero), 10)
+        }
+        panel.addView(messageView, LinearLayout.LayoutParams(0, -2, 1f))
+        messageView.setPadding(0, dp(12), dp(8), dp(12))
+        val actionView = TextView(this).apply {
+            text = action
+            instrumentType(display = true)
+            textSize = 15f
+            isAllCaps = true
+            setTextColor(getColor(R.color.signal))
+            setPadding(dp(10), dp(12), dp(10), dp(12))
+            isClickable = true; isFocusable = true
+            background = RippleDrawable(ColorStateList.valueOf(getColor(R.color.on_hero)), null, shape(Color.TRANSPARENT, 0))
+        }
+        panel.addView(actionView, LinearLayout.LayoutParams(-2, dp(48)))
+        actionView.setOnClickListener { shell.removeView(panel); onAction?.invoke() }
+        root = panel
+    }
+    shell.addView(root, 1, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(12), 0, dp(12), dp(8)) })
+    root.arrive()
     val timeout = if (android.os.Build.VERSION.SDK_INT >= 29) getSystemService(android.view.accessibility.AccessibilityManager::class.java)
         .getRecommendedTimeoutMillis(4500, android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT) else 4500
-    messageView.postDelayed({ shell.removeView(messageView) }, timeout.toLong())
+    root.postDelayed({ shell.removeView(root) }, timeout.toLong())
 }
 
 internal fun MainActivity.card(parent: LinearLayout = page, hero: Boolean = false): LinearLayout = LinearLayout(this).apply {

@@ -6,6 +6,8 @@
     <string name="nutr_copy_meal">Копирайте от вчера</string>
     <string name="nutr_delete_entry">Премахнете записа</string>
     <string name="nutr_deleted">Записът е премахнат.</string>
+    <string name="nutr_undo">Отмени</string>
+    <string name="nutr_back_today">Обратно към днес</string>
     <string name="nutr_insights">Анализи</string>
     <string name="nutr_previous_day">Предишен ден</string>
     <string name="nutr_next_day">Следващ ден</string>
