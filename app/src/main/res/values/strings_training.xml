@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="timer_pause">Pause</string>
+    <string name="timer_resume">Resume</string>
+    <string name="timer_paused">Timer paused</string>
+    <string name="timer_paused_remaining">Left: %1$s</string>
+</resources>
