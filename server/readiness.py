@@ -145,7 +145,13 @@ def sleep_state(score):
 # --- load ---
 
 def monotony(week):
-    """Foster 1998: mean / SD of the 7 daily loads (rest days count as 0); None when every day is equal."""
+    """Foster 1998: mean / SD of the 7 daily loads (rest days count as 0).
+
+    None when every day has the same load (SD 0), and also when fewer than two days are present, because the
+    SD of one or zero values is undefined and monotony then has no meaning.
+    """
+    if len(week) < 2:
+        return None
     spread = stdev(week)
     return None if spread == 0 else fmean(week) / spread
 

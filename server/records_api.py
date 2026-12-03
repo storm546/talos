@@ -49,7 +49,13 @@ def jump_view(metrics):
 
 
 def fps_class(fps):
-    """The nearest standard capture rate (30, 60, 120, 240 or 480 fps) on a log scale."""
+    """The nearest standard capture rate (30, 60, 120, 240 or 480 fps) on a log scale.
+
+    A non-positive rate has no logarithm (and never records a real jump); it falls back to the slowest
+    class so a malformed stored jump cannot break the records or leaderboard calculation.
+    """
+    if fps <= 0:
+        return FPS_CLASSES[0]
     return min(FPS_CLASSES, key=lambda rate: abs(log(fps / rate)))
 
 
