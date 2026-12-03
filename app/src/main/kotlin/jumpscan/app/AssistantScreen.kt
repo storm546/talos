@@ -41,7 +41,13 @@ internal fun MainActivity.assistantScreen(message: String? = null, draft: String
         text(question, parent = prompt)
         lastAnswer = card().apply {
             text(getString(R.string.assistant_title), 14, green, this)
-            text(plainReply(answer), parent = this)
+            val reply = plainReply(answer)
+            text(reply, parent = this)
+            button(getString(R.string.assistant_copy), parent = this, look = ActionTone.TEXT) {
+                val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Talos reply", reply))
+                if (android.os.Build.VERSION.SDK_INT <= 32) snack(getString(R.string.assistant_copied))
+            }
         }
     }
     if (message != null) notice(message, caution = true)
@@ -72,6 +78,11 @@ internal fun MainActivity.assistantScreen(message: String? = null, draft: String
         button(getString(R.string.assistant_discard)) { chat.proposal = null; assistantScreen() }
     }
     if (chat.proposal == null) {
+        if (chat.turns.isEmpty() && draft.isBlank()) {
+            for (suggestion in listOf(R.string.assistant_prompt_plan, R.string.assistant_prompt_today, R.string.assistant_prompt_readiness)) {
+                button(getString(suggestion), look = ActionTone.TONAL) { assistantScreen(draft = getString(suggestion)) }
+            }
+        }
         val pending = card().apply { visibility = View.GONE }
         val prompt = text("", parent = pending)
         val thinking = text(getString(R.string.assistant_sending), 14, parent = pending).apply {
