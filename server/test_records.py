@@ -140,10 +140,66 @@ def test_set_without_load_and_only_long_sets_give_no_estimate(api, auth):
     athlete, headers = make_athlete(client, auth)
     squat = exercise_id(client, headers)
     log_set(client, headers, squat, 15, 40)
-    log_set(client, headers, squat, 8, None)
+    bodyweight = log_set(client, headers, squat, 8, None)
     records = client.get(f"/api/athletes/{athlete}/records", headers=headers).json()
-    assert [r["measure"] for r in records["records"]] == ["heaviest_set"]
+    assert [r["measure"] for r in records["records"]] == ["heaviest_set", "most_reps"]
     assert records["records"][0]["previous"] is None and records["records"][0]["new"] is False
+    reps = by_measure(records, "most_reps")
+    assert (reps["value"], reps["unit"], reps["source_id"], reps["load_kg"]) == (8, "reps", bodyweight, None)
+
+
+def test_bodyweight_sets_give_a_most_reps_record_and_an_event(api, auth):
+    client, path = api
+    athlete, headers = make_athlete(client, auth)
+    pullup = exercise_id(client, headers)
+    first = log_set(client, headers, pullup, 6, None, -3)
+    log_set(client, headers, pullup, 6, 0, -2)  # a tie keeps the earlier record; load 0 counts as bodyweight
+    best = log_set(client, headers, pullup, 9, 0, -1)
+    records = client.get(f"/api/athletes/{athlete}/records", headers=headers).json()
+    assert [r["measure"] for r in records["records"]] == ["most_reps"]
+    reps = records["records"][0]
+    assert (reps["value"], reps["source_id"], reps["previous"]["source_id"], reps["new"]) == (9, best, first, True)
+    with main.database(path) as db:
+        assert records_api.beats_record(db, athlete, "set_log", best, None)
+
+
+def test_record_follows_deleted_and_edited_source_sets(api, auth):
+    client, path = api
+    athlete, headers = make_athlete(client, auth)
+    squat = exercise_id(client, headers)
+    older = log_set(client, headers, squat, 5, 80, -3)
+    best = log_set(client, headers, squat, 5, 100, -2)
+
+    def heaviest():
+        return by_measure(client.get(f"/api/athletes/{athlete}/records", headers=headers).json(), "heaviest_set")
+
+    assert heaviest()["source_id"] == best
+    assert client.delete(f"/api/set-logs/{best}", headers=headers).status_code == 204
+    top = heaviest()
+    assert (top["value"], top["source_id"], top["previous"]) == (80, older, None)
+    with main.database(path) as db:  # no set edit endpoint exists; change the stored set directly
+        db.execute("UPDATE set_logs SET load_kg = 70 WHERE id = ?", (older,))
+        db.commit()
+    assert heaviest()["value"] == 70
+    assert client.delete(f"/api/set-logs/{older}", headers=headers).status_code == 204
+    assert [r for r in client.get(f"/api/athletes/{athlete}/records", headers=headers).json()["records"]
+            if r["source"] == "set_log"] == []
+
+
+def test_deleting_a_workout_keeps_its_sets_and_their_records(api, auth):
+    client, _ = api
+    athlete, headers = make_athlete(client, auth)
+    squat = exercise_id(client, headers)
+    workout = client.post("/api/workouts", headers=headers, json={
+        "started_at": datetime.now(timezone.utc).isoformat(), "title": "Legs"})
+    assert workout.status_code == 201, workout.text
+    response = client.post("/api/set-logs", headers=headers, json={
+        "exercise_id": squat, "day": day(0), "set_no": 1, "reps": 3, "load_kg": 120, "rpe": None,
+        "workout_id": workout.json()["id"]})
+    assert response.status_code == 201, response.text
+    assert client.delete(f"/api/workouts/{workout.json()['id']}", headers=headers).status_code == 204
+    records = client.get(f"/api/athletes/{athlete}/records", headers=headers).json()
+    assert by_measure(records, "heaviest_set")["source_id"] == response.json()["id"]
 
 
 def test_form_hold_record_counts_validated_holds_only(api, auth):

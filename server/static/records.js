@@ -5,7 +5,7 @@ Object.assign(dictionary.bg, {
   recIntro:'Най-добрите резултати от вече записаните скокове, серии и задържания. Нов рекорд при скок се брои само ако подобрява предишния с повече от най-малката откриваема промяна, и само спрямо скокове от същия изглед и със същата честота на кадрите. Скокове с предупреждение не се броят; страничният изглед сам по себе си не е предупреждение.',
   recFront:'отпред', recSide:'отстрани', recFps:'кадъра/с', recMargin:'За нов рекорд: над ', recView:'Изглед',
   recBoardNote:'Класирането е отделно за всяка честота на кадрите. Разлика под най-малката откриваема промяна за този изглед ({v}) не е реална разлика.',
-  recHeight:'Височина на скока', recFlight:'Време във въздуха', recHeaviest:'Най-тежка серия',
+  recHeight:'Височина на скока', recFlight:'Време във въздуха', recHeaviest:'Най-тежка серия', recMostReps:'Най-много повторения без тежест',
   recEstimate:'Изчислен максимум за 1 повторение', recEstimateNote:'По формулата на Епли, само от серии до 10 повторения.',
   recHold:'Най-дълго задържане', recPrevious:'Предишен рекорд', recNew:'Нов рекорд', recFirst:'Първи резултат',
   recExcluded:'Скокове с предупреждение, които не се броят: ', recNone:'Още няма рекорди. Появяват се след първия скок или серия с тежест.',
@@ -25,7 +25,7 @@ Object.assign(dictionary.en, {
   recIntro:'Best results from the jumps, sets and holds already recorded. A jump counts as a new record only when it beats the previous best by more than the smallest detectable change, and only against jumps from the same camera view and frame rate. Jumps with a warning do not count; the side view on its own is not a warning.',
   recFront:'front', recSide:'side', recFps:'fps', recMargin:'New record needs more than ', recView:'View',
   recBoardNote:'Ranked separately for each frame rate. A difference smaller than the smallest detectable change for this view ({v}) is not a real difference.',
-  recHeight:'Jump height', recFlight:'Flight time', recHeaviest:'Heaviest set',
+  recHeight:'Jump height', recFlight:'Flight time', recHeaviest:'Heaviest set', recMostReps:'Most reps without weight',
   recEstimate:'Estimated one-rep max', recEstimateNote:'Epley formula, from sets of at most 10 reps only.',
   recHold:'Longest hold', recPrevious:'Previous best', recNew:'New record', recFirst:'First result',
   recExcluded:'Jumps with a warning that do not count: ', recNone:'No records yet. They appear after the first jump or weighted set.',
@@ -41,7 +41,7 @@ Object.assign(dictionary.en, {
   recScale:'shared scale 0–', recCm:'cm', recMs:'ms', recKg:'kg', recSec:'s'
 });
 state.board = {measure:'active_days', period:'all', view:'front', group:''};
-const REC_LABEL = {active_days:'recActive', volume:'recVolume', jump_height:'recHeight', flight_time:'recFlight', heaviest_set:'recHeaviest', estimated_1rm:'recEstimate', form_hold:'recHold'};
+const REC_LABEL = {active_days:'recActive', volume:'recVolume', jump_height:'recHeight', flight_time:'recFlight', heaviest_set:'recHeaviest', estimated_1rm:'recEstimate', most_reps:'recMostReps', form_hold:'recHold'};
 const REC_PERIOD = {'30':'rec30', '90':'rec90', all:'recAll'};
 
 async function recordsData(view) {
@@ -61,7 +61,7 @@ function boardJump(measure, value) {
   return {flight_time_ms:flight, jump_height_cm:9.80665 * (flight / 1000) ** 2 / 8 * 100, warnings:[]};
 }
 function recValue(record) {
-  const unit = {cm:'recCm', ms:'recMs', kg:'recKg', days:'recDays'}[record.unit];
+  const unit = {cm:'recCm', ms:'recMs', kg:'recKg', days:'recDays', reps:'recReps'}[record.unit];
   if (record.measure === 'form_hold') return format(record.value / 1000) + ' ' + t('recSec');
   const digits = record.unit === 'ms' ? 'flight_time_ms' : undefined;
   return format(record.value, digits) + ' ' + t(unit) + (record.reps && record.measure === 'heaviest_set' ? ' × ' + record.reps : '');
@@ -93,12 +93,12 @@ function strengthTable(records) {
   for (const r of records.filter(r => r.source === 'set_log')) {
     const row = rows.get(r.exercise_id) || {exercise:r.exercise}; row[r.measure] = r; rows.set(r.exercise_id, row);
   }
-  const grid = table(['recExercise', 'recHeaviest', 'recEstimate', 'date'], t('recStrength'));
+  const grid = table(['recExercise', 'recHeaviest', 'recEstimate', 'recMostReps', 'date'], t('recStrength'));
   grid.wrap.classList.add('club-table');
-  [...grid.head.children].slice(1, 3).forEach(cell => { cell.className = 'num'; });
+  [...grid.head.children].slice(1, 4).forEach(cell => { cell.className = 'num'; });
   for (const row of rows.values()) {
     const tr = node('tr'); tr.append(node('td', row.exercise));
-    for (const key of ['heaviest_set', 'estimated_1rm']) {
+    for (const key of ['heaviest_set', 'estimated_1rm', 'most_reps']) {
       const cell = node('td', null, 'num'); const r = row[key];
       if (r) {
         cell.append(node('strong', recValue(r)));
@@ -107,7 +107,7 @@ function strengthTable(records) {
       } else cell.textContent = '—';
       tr.append(cell);
     }
-    tr.append(node('td', date(row.heaviest_set.date)));
+    tr.append(node('td', date((row.heaviest_set || row.most_reps).date)));
     grid.body.append(tr);
   }
   return rows.size ? grid.wrap : null;
