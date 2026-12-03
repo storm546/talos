@@ -633,7 +633,7 @@ def test_nanogpt_preset_uses_deepseek_and_keeps_external_policy(monkeypatch, tmp
     key.write_text("test-key\n", encoding="utf-8")
     monkeypatch.setenv("JUMPSCAN_NANOGPT_KEY_FILE", str(key))
     url, model, headers = assistant_api.model_client()
-    assert (url, model) == ("https://nano-gpt.com/api/v1/chat/completions", "deepseek/deepseek-v4.1-flash")
+    assert (url, model) == ("https://nano-gpt.com/api/v1/chat/completions", "deepseek/deepseek-v4.1-flash-1017")
     assert assistant_api.model_is_external() and headers == {"Authorization": "Bearer test-key"}
 
 
@@ -740,7 +740,7 @@ def test_training_session_and_quick_food_are_proposed_then_confirmed(api, auth, 
     fake_model(calls(("log_training_session", session), ("log_food", snack)), "Потвърди, моля.")
     proposal = chat(client, athlete, "Запиши тренировката и сандвича.").json()["proposal"]
     session_text, snack_text = [action["human_summary"] for action in proposal["actions"]]
-    assert "спортна тренировка" in session_text and "90 мин, RPE 8/10" in session_text
+    assert "спортна тренировка" in session_text and "90 мин, трудност 8/10" in session_text
     assert "Ham and cheese sandwich — 450 ккал, за закуска" in snack_text
     with main.database(path) as db:
         assert db.execute("SELECT COUNT(*) FROM training_sessions WHERE athlete_id = ? AND notes = 'football'",

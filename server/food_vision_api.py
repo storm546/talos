@@ -139,20 +139,11 @@ def ask(kind, prompt, user_content, *, local_only=False):
             if local_only and aa.model_is_external(url):
                 continue
             try:
-                aa.check_provider(url, model, headers)
                 payload = {"model": model, "messages": messages, "temperature": 0.2, "max_tokens": 4000}
                 if "api.nvidia.com" in url:  # NIM reasoning models otherwise spend the whole budget thinking and return no JSON
                     payload["chat_template_kwargs"] = {"enable_thinking": False}
-                if url.startswith(aa.NANOGPT_URL + "/") and model == aa.NANOGPT_MODEL:
-                    payload["reasoning"] = {"enabled": False}
-                with client.stream("POST", url, headers=headers, json=payload) as response:
-                    aa.check_model_response(response, url, model, headers)
-                    result = bytearray()
-                    for chunk in response.iter_bytes(chunk_size=8192):
-                        result.extend(chunk)
-                        if len(result) > 512 * 1024:
-                            raise ValueError("Model reply too large")
-                return json_reply(json.loads(result)["choices"][0]["message"]["content"])
+                result = aa.post_model(client, url, model, headers, payload, 512 * 1024)
+                return json_reply(result["choices"][0]["message"]["content"])
             except (aa.ModelBusy, httpx.TransportError):
                 continue
             except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, RecursionError):
