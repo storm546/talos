@@ -20,15 +20,15 @@ internal fun MainActivity.gettingStarted() {
     layout(getString(R.string.setup_title), "setup")
     text(getString(R.string.setup_intro), 15)
     val options = settingsGroup()
-    settingRow("training", getString(R.string.setup_equipment), kitTitle(exerciseKit()), options) {
+    settingRow("training", getString(R.string.setup_equipment), getString(R.string.ob_why_equipment), options) {
         editExerciseKit { gettingStarted() }
     }
     divider(options)
-    settingRow("form", getString(R.string.setup_camera), getString(R.string.no_video_upload), options) {
+    settingRow("form", getString(R.string.setup_camera), getString(R.string.ob_why_camera), options) {
         filmingGuide { gettingStarted() }
     }
     divider(options)
-    settingRow("checkin", getString(R.string.setup_health), getString(R.string.setup_health_note), options) {
+    settingRow("checkin", getString(R.string.setup_health), getString(R.string.ob_why_health), options) {
         connectHealth { gettingStarted() }
     }
     button(getString(R.string.setup_done), primary = true) { finishSetup() }

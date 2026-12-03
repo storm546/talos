@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Onboarding and the plain-language glossary. -->
+    <string name="what_means">What does this mean?</string>
+
+    <!-- One-line reasons the setup screen asks each question. -->
+    <string name="ob_why_equipment">We ask so Talos can suggest training that fits the gear you already have.</string>
+    <string name="ob_why_camera">We ask so your jumps are filmed the right way. Videos never leave the phone.</string>
+    <string name="ob_why_health">We ask so your morning check-in can fill itself from your watch, if you let it.</string>
+
+    <!-- Glossary terms and their plain-language explanations. -->
+    <string name="glossary_term_readiness">Readiness</string>
+    <string name="glossary_readiness">A guess at how ready your body is to train today, from your sleep, mood, soreness and a few morning measurements compared with your own usual.</string>
+    <string name="glossary_term_resting_hr">Resting heart rate</string>
+    <string name="glossary_resting_hr">Your pulse when you are fully at rest, usually right after waking. Lower over time often means fitter.</string>
+    <string name="glossary_term_hrv">Heart rate variability (HRV)</string>
+    <string name="glossary_hrv">How much the time between your heartbeats varies. Higher usually means you are better recovered; it drops after hard training or a bad night.</string>
+    <string name="glossary_term_load">Training load</string>
+    <string name="glossary_load">How much work you have done lately, worked out as effort times minutes.</string>
+    <string name="glossary_term_flight_time">Flight time</string>
+    <string name="glossary_flight_time">How long both feet are off the ground during a jump; the height is estimated from it.</string>
+    <string name="glossary_term_countermovement">Jump from standing</string>
+    <string name="glossary_countermovement">You bend your knees first and then jump straight up. The other kind is stepping off a low step and jumping up as soon as you land.</string>
+    <string name="glossary_term_starting_point">Starting point</string>
+    <string name="glossary_starting_point">Your own usual result from your first measured jumps, so you compare against yourself and not other people.</string>
+    <string name="glossary_term_knee_difference">Difference between knees</string>
+    <string name="glossary_knee_difference">How much one knee bends compared with the other on landing. A large difference may be worth showing your coach.</string>
+    <string name="glossary_term_experimental">Experimental</string>
+    <string name="glossary_experimental">This number is not yet confirmed against a lab reference, so treat it as a rough guide.</string>
+</resources>
