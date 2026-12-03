@@ -396,7 +396,13 @@ entry carries `experimental: true` with one-line `experimental_reason_en`/`exper
 these in a collapsed "Experimental" section, each marked "Not validated" with its reason; live and recorded
 analysis work the same for them. The server accepts and lists every entry. The catalogue defines the English/Bulgarian names, mode,
 anatomical side selection, recommended view, joint or position signal, thresholds, checks, and bilingual
-cues. Live mode uses the MediaPipe lite model in `LIVE_STREAM` on the CPU; recorded video continues to use
+cues. Every entry also has `setup_en`/`setup_bg` (a plain-language phone placement hint shown on its card) and
+`catalogue`, the English names of the gym catalogue exercises (`server/exercise_catalogue.py`) it counts; each
+name appears in at most one entry. The exercise guide's camera button and the picker's search use that list,
+and each card links back to the guide of its first name. Entry IDs are stable. Of the 81 gym catalogue exercises
+69 link to a tracker; the other 12 have nothing the camera can count (cardio, ankle mobility, neck isometric),
+hidden joints, or too small a movement (shrug, seated calf raise, cable kickback, dead bug). The server API
+does not expose `setup_*` or `catalogue`. Live mode uses the MediaPipe lite model in `LIVE_STREAM` on the CPU; recorded video continues to use
 the heavy model in `VIDEO`. Both use `FormStream`. Given identical timestamped landmarks, aspect ratio,
 and view policy, final metrics agree; different models or frame cadences can produce different inputs and
 results. The live screen overlays a skeleton, checks framing and view before starting, displays a rep or
@@ -436,13 +442,20 @@ Validated status (benchmark of 21 November 2026, round 4; hand counts, Countix a
   - pull-up 59% of 17;
   - lunge 53% of 36;
   - glute bridge, which has 2 counted sets;
-  - the other 9 entries, which have no counted or timed test videos.
+  - the other 9 entries of that round, which have no counted or timed test videos;
+  - 19 entries added on 3 December 2026 (deadlift, kettlebell swing, hip thrust, leg press, incline press,
+    machine chest press, lying and overhead triceps extensions, lat pulldown, seated row, face pull,
+    straight-arm pulldown, Pallof press, cable crunch, chest fly, reverse fly, machine hip abduction and
+    adduction, lateral band walk), whose thresholds are estimates from typical joint angles and spans and which
+    are tested only on synthetic landmark sequences.
 
 Catalogue signals may set:
 - `"limbs": "each"`: in a front view with no side chosen, each arm or leg is counted separately, and overlapping
   repetitions on both sides count once (with `"count": "adaptive"` in every view, so alternating arms seen in
   profile still count);
 - `"limbs": "best"`: one side drives the count in every view, the better-seen one, chosen between repetitions;
+  after the first usable frame the other side must be better seen (visibility more than 0.1 higher) for 5 frames
+  in a row before the count moves to it, so a brief blur cannot hand a one-arm exercise to the resting arm;
 - `"count": "adaptive"`: a repetition is a rise of at least half of `min_range` above the athlete's own rest (the
   lowest value since the previous repetition), ended by a return of 60% of its own excursion; it is complete when
   the excursion reaches `min_range`, otherwise partial. `up`/`down` then only give the direction. A set whose first
