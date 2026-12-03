@@ -73,6 +73,23 @@ def tokens_of(text):
     return [_fold(t) for t in TOKEN.findall(text.casefold())]
 
 
+# The Bulgarian phonetic keyboard layout: the Cyrillic letter each Latin key produces when the phone is left in
+# Latin mode. Only the plain-letter keys map; ш, ч, щ and ю sit on punctuation or digit keys and are left alone.
+PHONETIC = str.maketrans({
+    "q": "я", "w": "в", "e": "е", "r": "р", "t": "т", "y": "ъ", "u": "у", "i": "и", "o": "о", "p": "п",
+    "a": "а", "s": "с", "d": "д", "f": "ф", "g": "г", "h": "х", "j": "й", "k": "к", "l": "л",
+    "z": "з", "x": "ь", "c": "ц", "v": "ж", "b": "б", "n": "н", "m": "м",
+})
+
+
+def transliterate(text):
+    """A word typed on a Latin keyboard for a Bulgarian one (the keyboard was left in Latin mode) as the same
+    word in Cyrillic; None when nothing changes, which also means an already-Cyrillic query is untouched."""
+    folded = text.casefold()
+    mapped = folded.translate(PHONETIC)
+    return mapped if mapped != folded else None
+
+
 def heading_rank(name, tokens):
     """Prefer foods named by the query ("Apples", "Домати") over foods merely containing it; ordering only. A first
     word up to two letters longer than a query word (plural or Bulgarian ending) counts as the same word."""
@@ -117,12 +134,7 @@ def catalog_food(row):
             "club_id": None, "owner_id": None}
 
 
-def catalog_search(query, limit=20):
-    """Catalogue foods whose Bulgarian name (data/catalog_bg.csv) matches every query word first, then English
-    full-text matches (FTS5 prefix tokens, heading rank, bm25)."""
-    tokens = tokens_of(query)[:10]
-    if len(query.strip()) < 2 or not tokens:
-        return []
+def _catalog_search(tokens, limit):
     limit = max(1, min(limit, 50))
     named = sorted((name_rank([name], tokens), key) for key, name in bulgarian_names().items()
                    if matches([name], tokens))[:limit]
@@ -138,6 +150,19 @@ def catalog_search(query, limit=20):
         if row is not None:
             found.setdefault(row["fdc_id"], row)
     return [catalog_food(row) for row in list(found.values())[:limit]]
+
+
+def catalog_search(query, limit=20):
+    """Catalogue foods whose Bulgarian name (data/catalog_bg.csv) matches every query word first, then English
+    full-text matches (FTS5 prefix tokens, heading rank, bm25). A query that finds nothing and was typed on a
+    Latin keyboard for a Bulgarian one is searched again in Cyrillic, so "mlqko" reaches "мляко" (SPEC 10.4)."""
+    tokens = tokens_of(query)[:10]
+    if len(query.strip()) < 2 or not tokens:
+        return []
+    found = _catalog_search(tokens, limit)
+    if not found and (cyrillic := transliterate(query.strip())) and (retried := tokens_of(cyrillic)):
+        found = _catalog_search(retried[:10], limit)
+    return found
 
 
 # --- typo tolerance ---

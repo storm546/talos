@@ -1018,7 +1018,10 @@ fallback chain also moves on after a connection failure, and stays on the model 
 turn; a 4xx other than 429 or a malformed reply does not fall back. The router reads the message and the previous
 user turn. Food search matches every query word against word starts in either name; Bulgarian catalogue names are
 in `server/data/catalog_bg.csv`; the typo fallback runs only when nothing matches (one edit, two from eight letters,
-trigram similarity breaking ties). The expenditure band is `uncertainty_kcal` = 7700 x `sigma_kg` / 14 on every
+trigram similarity breaking ties). A catalogue query that finds nothing and was typed on a Latin keyboard left in
+Latin mode for a Bulgarian one is searched again in Cyrillic through the phonetic layout, so "mlqko" reaches
+"мляко"; already-Cyrillic and English queries are left alone. The expenditure band is `uncertainty_kcal` = 7700 x
+`sigma_kg` / 14 on every
 expenditure row, kept through holding days. Balance measurements take the optional 6B fields `sway_velocity_pct` and
 `noise_floor_pct` (0-1000 % of leg length per second, null allowed).
 

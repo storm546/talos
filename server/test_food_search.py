@@ -30,6 +30,24 @@ def test_edit_distance_and_trigram_similarity():
     assert 0 < fs.trigram_similarity("brocoli", "broccoli") < 1
 
 
+def test_transliterate_turns_a_latin_keyboard_query_back_into_cyrillic():
+    assert fs.transliterate("mlqko") == "мляко"
+    assert fs.transliterate("domat") == "домат"
+    assert fs.transliterate("banana") == "банана"  # every plain letter maps
+    assert fs.transliterate("мляко") is None  # already Cyrillic is untouched
+    assert fs.transliterate("chicken") == "цхицкен"  # English words still map, but only as a fallback
+
+
+def test_catalogue_search_falls_back_to_cyrillic_after_a_latin_query(api, auth):
+    client, _ = api
+    headers = auth("athlete1")
+    assert any("мляко" in f["name_bg"].casefold() for f in fs.catalog_search("mlqko", 5))
+    # A Latin query that matches English foods still finds them; the Cyrillic pass is only a fallback.
+    assert fs.catalog_search("chicken", 5)[0]["name_en"].startswith("Chicken")
+    # The route reaches the fallback too: a Latin query typed for a Bulgarian one returns catalogue foods.
+    assert any(f["catalog_id"] for f in foods(client, headers, "domat"))
+
+
 def test_correct_only_changes_unknown_words():
     assert fs.correct("кисело мялко") == "кисело мляко"
     assert fs.correct("chiken breast") == "chicken breast"
