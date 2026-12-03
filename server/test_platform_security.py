@@ -59,8 +59,12 @@ def test_delete_data_removes_assistant_usage_rows_but_not_others(api, auth):
         db.execute("INSERT INTO assistant_requests(user_id, requested_at) VALUES (?, ?)", (athlete_id, time.time()))
         db.execute("INSERT INTO assistant_requests(user_id, requested_at) VALUES (?, ?)", (athlete_id, time.time() - 1))
         db.execute("INSERT INTO assistant_requests(user_id, requested_at) VALUES (?, ?)", (other_id, time.time()))
+        db.execute("INSERT INTO assistant_daily(user_id, day, messages) VALUES (?, ?, ?)", (athlete_id, "2026-12-03", 3))
+        db.execute("INSERT INTO assistant_daily(user_id, day, messages) VALUES (?, ?, ?)", (other_id, "2026-12-03", 1))
         db.commit()
     assert client.delete("/api/me/data", headers=athlete).status_code == 204
     with main.database(path) as db:
         assert db.execute("SELECT COUNT(*) FROM assistant_requests WHERE user_id = ?", (athlete_id,)).fetchone()[0] == 0
         assert db.execute("SELECT COUNT(*) FROM assistant_requests WHERE user_id = ?", (other_id,)).fetchone()[0] == 1
+        assert db.execute("SELECT COUNT(*) FROM assistant_daily WHERE user_id = ?", (athlete_id,)).fetchone()[0] == 0
+        assert db.execute("SELECT COUNT(*) FROM assistant_daily WHERE user_id = ?", (other_id,)).fetchone()[0] == 1
