@@ -114,7 +114,8 @@ internal fun MainActivity.snack(message: String, action: String? = null, onActio
             setPadding(dp(16), 0, dp(6), 0)
             background = shape(getColor(R.color.hero), 10)
         }
-        panel.addView(messageView, LinearLayout.LayoutParams(0, -2, 1f).apply { setPadding(0, dp(12), dp(8), dp(12)) })
+        panel.addView(messageView, LinearLayout.LayoutParams(0, -2, 1f))
+        messageView.setPadding(0, dp(12), dp(8), dp(12))
         val actionView = TextView(this).apply {
             text = action
             instrumentType(display = true)
