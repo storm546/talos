@@ -77,7 +77,7 @@ const dictionary = {
     programTitle:'Програма', goal:'Цел', maintain:'Поддържане', lose:'Сваляне', gain:'Качване', rate:'Темп (кг/седмица)',
     recommended:'Препоръчано', appliedBadge:'Приложено', notAppliedBadge:'Не е приложено', estimateKcal:'Оценен разход',
     proteinRange:'Препоръчан белтък', setTarget:'Задайте цел', setProgram:'Задайте цел и темп', setGoal:'Задайте цел за тегло', dayComplete:'Отбележете деня завършен',
-    under18:'Под 18 г.', noProgram:'Няма програма. Задайте цел и темп.', notEnoughData:'Недостатъчно записи за оценка.',
+    under18:'Под 18 г.', ageQuestion:'Под 18 години ли е? (за спортисти)', choose:'Изберете…', under18Yes:'Да, под 18', under18No:'Не, на 18 или повече', noProgram:'Няма програма. Задайте цел и темп.', notEnoughData:'Недостатъчно записи за оценка.',
     guardrailNote:'Препоръката не минава правилата (под 18 г. или под 1500 ккал) и не е записана — обсъдете с треньора.',
     nutritionNote:'Обсъдете тези стойности с треньора си.', noNutrition:'Още няма данни за хранене.',
     adherence:'Придържане към целта', adherenceLine:'дни в ±10 % от дневната цел', averagesLogged:'Средно за дни със записи',
@@ -172,7 +172,7 @@ const dictionary = {
     programTitle:'Program', goal:'Goal', maintain:'Maintain', lose:'Lose', gain:'Gain', rate:'Rate (kg/week)',
     recommended:'Recommended', appliedBadge:'Applied', notAppliedBadge:'Not applied', estimateKcal:'Estimated expenditure',
     proteinRange:'Protein range', setTarget:'Set target', setProgram:'Set goal and rate', setGoal:'Set weight goal', dayComplete:'Mark day complete',
-    under18:'Under 18', noProgram:'No program yet. Set a goal and weekly rate.', notEnoughData:'Not enough logged data for an estimate.',
+    under18:'Under 18', ageQuestion:'Under 18? (athletes)', choose:'Choose…', under18Yes:'Yes, under 18', under18No:'No, 18 or older', noProgram:'No program yet. Set a goal and weekly rate.', notEnoughData:'Not enough logged data for an estimate.',
     guardrailNote:'The recommendation was not saved (under 18 or below 1,500 kcal). Discuss it with your coach.',
     nutritionNote:'Use these numbers to start a conversation with your coach.', noNutrition:'No nutrition data yet.',
     adherence:'Adherence', adherenceLine:'days within ±10% of the daily target', averagesLogged:'Average of logged days',
@@ -717,8 +717,10 @@ function userForm(athleteOnly=false) {
     selectField(form,'role','role',['athlete','coach','admin'].map(role=>[role,t(role)]));
     selectField(form,'club','club_id',state.clubs.map(club=>[club.id,club.name]));
   }
+  const age=selectField(form,'ageQuestion','under_18',[['',t('choose')],['yes',t('under18Yes')],['no',t('under18No')]]);age.required=true; // a forgotten answer must not make a minor an adult
   submit(form,'create',async data=>{
     const body=Object.fromEntries(data);body.role=body.role || 'athlete';if(body.club_id)body.club_id=Number(body.club_id);
+    body.under_18=body.under_18==='yes';
     await api('/api/users',{method:'POST',body:JSON.stringify(body)});await load();message('saved');
   });return form;
 }

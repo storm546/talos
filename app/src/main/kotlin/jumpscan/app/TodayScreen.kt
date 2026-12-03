@@ -240,7 +240,7 @@ private fun MainActivity.openCard(key: String) = when (key) {
     "readiness" -> readinessCheck()
     "plan" -> trainingHome()
     "checkin" -> checkin()
-    "nutrition" -> nutritionHome()
+    "nutrition" -> nutritionHome(todayLocal())
     "training" -> sessionsScreen()
     "weight" -> insights(days = 30)
     "records" -> records()

@@ -112,9 +112,9 @@ internal class HealthReader(context: Context, private val zone: ZoneId = ZoneId.
         return healthCheckin(resting?.beatsPerMinute, estimate, hrv?.heartRateVariabilityMillis, sleep?.let { it.startTime to it.endTime }, zone)
     }
 
-    /** The latest weight of the last 7 days in kg, rounded to 0.1. */
-    fun weight(granted: Set<String>, now: Instant = Instant.now()): Double? =
-        read(WeightRecord::class, granted, now.minus(Duration.ofDays(7)), now).maxByOrNull { it.time }
+    /** Today's latest weight in kg, rounded to 0.1. An older reading would be saved as today's weigh-in. */
+    fun weight(granted: Set<String>, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): Double? =
+        read(WeightRecord::class, granted, now.atZone(zone).toLocalDate().atStartOfDay(zone).toInstant(), now).maxByOrNull { it.time }
             ?.let { Math.round(it.weight.inKilograms * 10) / 10.0 }
 
     /** Today's steps; the aggregate removes duplicates between apps. */

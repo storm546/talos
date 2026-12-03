@@ -21,7 +21,7 @@ internal object Tools {
         Tool("diagnostics", R.string.diagnostics, R.string.tool_diagnostics_note, "diagnostics", local = true) { diagnostics() })
     val food = listOf(
         Tool("cook", R.string.cook_title, R.string.tool_cook_note, "recipe") { cook() },
-        Tool("recipes", R.string.recipes_title, R.string.tool_recipes_note, "recipe") { recipes() },
+        Tool("recipes", R.string.recipes_title, R.string.tool_recipes_note, "recipe") { recipes(todayLocal()) },
         Tool("weight", R.string.tool_weight, R.string.tool_weight_note, "insights") { insights(days = 30) })
     val training = listOf(
         Tool("plans", R.string.tool_plans, R.string.tool_plans_note, "calendar") { trainingHome() },
@@ -40,11 +40,11 @@ internal object Tools {
         Tool("feedback", R.string.feedback_title, R.string.tool_feedback_note, "assistant") { feedback() },
         Tool("leaderboard", R.string.leaderboard_title, R.string.tool_leaderboard_note, "podium") { leaderboard() })
     private val extra = listOf(
-        Tool("photo", R.string.food_photo_title, R.string.tool_photo_note, "camera") { foodPhoto() },
+        Tool("photo", R.string.food_photo_title, R.string.tool_photo_note, "camera") { foodPhoto(todayLocal()) },
         Tool("scan_food", R.string.tool_scan_food, R.string.tool_scan_food_note, "scan") { scanBarcode() },
         Tool("form", R.string.ui_technique, R.string.tool_form_note, "form", local = true) { formHome() },
         Tool("workout", R.string.workout_title, R.string.tool_workout_note, "training") { workoutStart() },
-        Tool("nutrition", R.string.nutrition_title, R.string.tool_nutrition_note, "food") { nutritionHome() })
+        Tool("nutrition", R.string.nutrition_title, R.string.tool_nutrition_note, "food") { nutritionHome(todayLocal()) })
     val all get() = cameraTests + formHistory + food + training + trainingTools + you + club + extra
     operator fun get(key: String) = all.firstOrNull { it.key == key }
 }

@@ -246,6 +246,8 @@ class NewUser(Login):
     name: str = Field(min_length=1, max_length=100)
     role: Literal["admin", "coach", "athlete"]
     club_id: int | None = Field(default=None, gt=0, le=SQLITE_MAX)
+    # Athletes only; the dashboard always asks. Can be changed later with PATCH /api/users/{id}/profile.
+    under_18: bool = False
 
     @field_validator("name")
     @classmethod
@@ -1128,8 +1130,9 @@ def create_app(db_path=None):
         salt = secrets.token_bytes(16)
         try:
             cursor = db.execute(
-                "INSERT INTO users(club_id, email, name, role, password_salt, password_hash) VALUES (?, ?, ?, ?, ?, ?)",
-                (club_id, body.email, body.name, body.role, salt, password_hash(body.password, salt)),
+                "INSERT INTO users(club_id, email, name, role, password_salt, password_hash, under_18) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (club_id, body.email, body.name, body.role, salt, password_hash(body.password, salt),
+                 int(body.role == "athlete" and body.under_18)),
             )
         except sqlite3.IntegrityError:
             raise HTTPException(409, "Email already exists") from None
