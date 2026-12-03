@@ -1,6 +1,17 @@
 """Pure maths for training progression, weekly volume and the energy-balance estimate (SPEC 6.2, 6.3).
 
 No database, no HTTP: plain values in, plain values out, so every rule can be checked by hand.
+
+Sources for the constants below:
+- KCAL_PER_KG 7700: the classic approximation of the energy in a kilogram of body-weight change
+  (Wishnofsky, Am J Clin Nutr 6:542, 1958). It is rough over short spans; Talos only uses it on a smoothed
+  trend over at least 14 days, never on day-to-day scale readings.
+- KCAL_FLOOR 1500: a product safety rule, not a clinical formula. The NHLBI adult guidelines (1998) describe
+  1200-1500 kcal a day as a low-calorie diet; Talos takes the upper end for everyone, coaches included.
+- PROTEIN_PER_KG 1.4-2.0 g per kg a day: the range for exercising people in the ISSN position stand on
+  protein and exercise (Jager et al., J Int Soc Sports Nutr 14:20, 2017). Shown as a range, never prescribed.
+- Talos has no BMR or activity-multiplier formula (Mifflin-St Jeor and similar): the energy the athlete burns
+  is estimated from their own food log and weight trend, which already includes training (SPEC 6.3).
 """
 
 from datetime import date, timedelta
