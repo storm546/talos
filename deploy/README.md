@@ -38,7 +38,7 @@ Use a stable proxy address and set that value, rather than assuming host loopbac
 For a direct Docker run, pass `-e FORWARDED_ALLOW_IPS=<proxy address>`; Compose requires the variable too.
 
 Set `JUMPSCAN_NANOGPT_KEY_FILE` to a readable, private file containing the NanoGPT API key to use
-`deepseek/deepseek-v4.1-flash` for text and `nvidia/nemotron-3.5-super-vl` for photos. Mount the file read-only
+`deepseek/deepseek-v4.1-flash-1017` for text and `nvidia/nemotron-3.5-super-vl` for photos. Mount the file read-only
 inside the container when using Compose. A configured `JUMPSCAN_LLM_URL` takes precedence and uses
 `JUMPSCAN_LLM_MODEL` with its optional `JUMPSCAN_LLM_KEY_FILE`.
 
@@ -47,6 +47,28 @@ Both accept comma-separated `url|model|keyfile` entries. The key file is optiona
 The server tries the next provider on timeouts, rate limits, exhausted credit or 5xx responses.
 `JUMPSCAN_LLM_TIMEOUT` defaults to 60 seconds. Use `JUMPSCAN_VISION_MODEL` to override the photo model
 and `JUMPSCAN_VISION_TIMEOUT` to override its 90-second timeout.
+
+Example systemd drop-in for NanoGPT DeepSeek first and NVIDIA NIM as fallback (no keys in the file, only paths
+to private key files):
+
+```ini
+[Service]
+Environment=JUMPSCAN_LLM_URL=https://nano-gpt.com/api/v1
+Environment=JUMPSCAN_LLM_MODEL=deepseek/deepseek-v4.1-flash-1017
+Environment=JUMPSCAN_LLM_KEY_FILE=/etc/jumpscan/nanogpt.key
+Environment=JUMPSCAN_LLM_FALLBACK=https://integrate.api.nvidia.com/v1|nvidia/nemotron-3-ultra-550b-a55b|/etc/jumpscan/nvidia.key
+Environment=JUMPSCAN_VISION_MODEL=nvidia/nemotron-3.5-super-vl
+Environment=JUMPSCAN_LLM_BALANCE_URL=https://nano-gpt.com/api/check-balance
+Environment=JUMPSCAN_LLM_MIN_BALANCE_USD=1.00
+Environment=JUMPSCAN_ASSISTANT_DAILY_LIMIT=100
+```
+
+Usage and limits: every model call records its tokens per model per day. With `JUMPSCAN_LLM_BALANCE_URL` set,
+the NanoGPT balance is checked with the model's key (sent as `x-api-key`), cached for 10 minutes, and the model is
+skipped for the next one while the spendable balance is below `JUMPSCAN_LLM_MIN_BALANCE_USD` (default 1.00).
+402, 429 and "insufficient credit" replies also hand off. `JUMPSCAN_ASSISTANT_DAILY_LIMIT` caps assistant messages
+per person per UTC day (default 100, 0 turns it off); over it the user gets a plain 429. Admins see today's usage,
+the balance and the answering model at the top of the dashboard's audit log and at `GET /api/admin/ai-usage`.
 
 Use `JUMPSCAN_OVERPASS_URL` and `JUMPSCAN_NOMINATIM_URL` to override nearby store lookup endpoints.
 Add these settings under `environment:` in the Compose file or as `Environment=` lines in the systemd unit.
