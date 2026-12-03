@@ -95,6 +95,7 @@ class LiveFormActivity : ComponentActivity() {
     private var readySince = -1L
     private var outSince = -1L
     private var lastCountdown = -1
+    private var readyHip = 0f to 0f
     private var cues = RepeatCue()
     private var cuesMuted = false
     private var shownCueUntil = 0L
@@ -266,6 +267,7 @@ class LiveFormActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        warnIfMuted()
         running = true
         if (replay || checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) openFeed()
     }
@@ -370,8 +372,12 @@ class LiveFormActivity : ComponentActivity() {
             val ready = calibration.size == 10 && (exercise.signalFront != null || exercise.view == "either" ||
                 exercise.view.equals(observedView.name, true))
             action.isEnabled = replay || ready
+            // Still means the hips stayed put; otherwise the athlete is still walking or getting into position.
+            val hip = frame.landmarks.let { ((it[23].x + it[24].x) / 2) to ((it[23].y + it[24].y) / 2) }
+            if (readySince >= 0 && (kotlin.math.abs(hip.first - readyHip.first) > 0.04f ||
+                    kotlin.math.abs(hip.second - readyHip.second) > 0.04f)) readySince = -1
             if (!replay && ready) {
-                if (readySince < 0) readySince = frame.tMs
+                if (readySince < 0) { readySince = frame.tMs; readyHip = hip }
                 val left = AUTO_START_S - ((frame.tMs - readySince) / 1000).toInt()
                 if (left <= 0) { startSet(); return }
                 if (left != lastCountdown) { lastCountdown = left; announce(left.toString()) }
@@ -407,7 +413,7 @@ class LiveFormActivity : ComponentActivity() {
                 return
             }
         }
-        if (frame.tMs - setStarted >= 60_000) finishSet()
+        if (frame.tMs - setStarted >= if (exercise.mode == "hold") 300_000 else 120_000) finishSet()
     }
 
     private fun updateFeedback(progress: FormProgress, events: List<FormEvent>, inFrame: Boolean) {

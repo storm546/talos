@@ -930,7 +930,7 @@ class MainActivity : Activity() {
             button(getString(R.string.film_again)) {
                 test = if (readinessRun) "readiness" else current.metrics.test
                 selectedSession = resultSession
-                recordJump()
+                recordJump(whenReady = true)
             }
         }
         if (stage == null) text(kind, 14)
@@ -1437,7 +1437,7 @@ class MainActivity : Activity() {
                 notice(getString(R.string.knee_checkup), caution = true)
             if (rows.length() == 0) {
                 notice(getString(R.string.empty_history))
-                button(getString(R.string.record), primary = true) { recordJump() }
+                button(getString(R.string.record), primary = true) { recordJump(whenReady = true) }
             }
             val pastByTest = mutableMapOf<String, MutableList<Double>>()
             val priorHeights = Array(rows.length()) { emptyList<Double>() }
@@ -1484,7 +1484,7 @@ class MainActivity : Activity() {
                         button(getString(R.string.film_again)) {
                             test = metrics.getString("test")
                             selectedSession = null
-                            recordJump()
+                            recordJump(whenReady = true)
                         }
                     }
                 }

@@ -145,6 +145,13 @@ class CameraToolActivity : ComponentActivity() {
     private var aspect = 0f
     private var tone: ToneGenerator? = null
     @Volatile private var active = false
+    // Hands-free start for range of motion and balance: the athlete stands 2-3 m away and cannot tap.
+    private var readySince = -1L
+    private var lastCountdown = -1
+    // Reaction: the tone is scheduled only after the athlete has been still for a moment, so walking
+    // into position after tapping Start is not a false start.
+    @Volatile private var quietSince = -1L
+    @Volatile private var cueScheduled = false
 
     // Range of motion: the current phase's frames and the first side's hold.
     private val frames = ArrayList<Frame>()
@@ -286,6 +293,7 @@ class CameraToolActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        warnIfMuted()
         running = true
         if (replay || checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) openCamera()
     }
@@ -375,6 +383,17 @@ class CameraToolActivity : ComponentActivity() {
         if (!active) {
             val ready = if (mode == "rom") view == joint.view else view == JumpAnalyzer.View.FRONT
             action.isEnabled = ready || replay
+            if (ready && !replay) {
+                if (readySince < 0) readySince = frame.tMs
+                val left = AUTO_START_S - ((frame.tMs - readySince) / 1000).toInt()
+                if (left <= 0) { readySince = -1; lastCountdown = -1; start(); return }
+                if (left != lastCountdown) { lastCountdown = left; beep() }
+                say(R.string.form_auto_start, false, true, left)
+                if (mode == "rom") showAngle(frame)
+                return
+            }
+            readySince = -1
+            lastCountdown = -1
             when {
                 ready || replay -> say(R.string.form_frame_ready, good = true)
                 view == JumpAnalyzer.View.AUTO -> say(R.string.form_hold_frame)
@@ -495,7 +514,8 @@ class CameraToolActivity : ComponentActivity() {
             val crossing = detector.crossingMs.roundToLong() // interpolated between the quiet and the busy frame
             if (mode == "sprint" && startKind == "cue") {
                 if (cueMs < 0 || !cueFinal || crossing <= cueMs) return
-                timed(crossing - cueMs)
+                // The tone plays at the finish line; the athlete hears it distance / 343 m/s later.
+                timed(crossing - cueMs - (distance / SPEED_OF_SOUND * 1000).roundToLong())
             } else if (firstCrossing < 0) {
                 firstCrossing = crossing
                 runOnUiThread { beep(); runStarted = SystemClock.elapsedRealtime(); say(R.string.ft_running, good = true) }
@@ -510,7 +530,15 @@ class CameraToolActivity : ComponentActivity() {
         motion += t to activity
         val cue = cueMs
         if (cue < 0) {
-            if (activity >= LineCrossing.MOTION) runOnUiThread { abortTiming(R.string.ft_false_start) }
+            if (cueScheduled) {
+                if (activity >= LineCrossing.MOTION) runOnUiThread { abortTiming(R.string.ft_false_start) }
+            } else if (activity >= LineCrossing.MOTION) quietSince = -1
+            else if (quietSince < 0) quietSince = t
+            else if (t - quietSince >= 1500) {
+                cueScheduled = true
+                val delay = Random.nextLong(2000, 5000)
+                runOnUiThread { readout.postDelayed({ if (active) cue(300) }, delay) }
+            }
             return
         }
         if (!cueFinal) return // decide once the tone's real start time is known
@@ -554,6 +582,7 @@ class CameraToolActivity : ComponentActivity() {
             "balance" -> { tracker = Balance.Tracker(aspect); say(R.string.ft_lift_foot) }
             else -> worker.execute {
                 detector = LineCrossing.Detector(); stamps.clear(); motion.clear(); cueMs = -1; firstCrossing = -1
+                quietSince = -1; cueScheduled = false
                 // Touching the phone shakes the picture: ignore the first second after Start.
                 ignoreBeforeMs = clockMs() + 1000
                 runOnUiThread { startTiming() }
@@ -565,9 +594,7 @@ class CameraToolActivity : ComponentActivity() {
         runStarted = 0L
         when {
             mode == "reaction" -> {
-                say(R.string.ft_reaction_wait)
-                val delay = Random.nextLong(2000, 5000)
-                readout.postDelayed({ if (active) cue(300) }, delay)
+                say(R.string.ft_reaction_wait) // the tone is scheduled in reactionFrame once the athlete is still
             }
             mode == "sprint" && startKind == "cue" -> {
                 say(R.string.ft_marks); beep()
@@ -614,7 +641,13 @@ class CameraToolActivity : ComponentActivity() {
     override fun onStop() {
         running = false
         generation++
-        active = false
+        if (active) { // a call or a locked screen ends the test: do not come back to a screen that looks mid-test
+            active = false
+            action.setText(R.string.form_start)
+            secondary.visibility = View.GONE
+            idleText()
+        }
+        readySince = -1
         provider?.unbindAll()
         worker.execute { feed?.close(); feed = null; retriever?.release(); retriever = null }
         super.onStop()
@@ -640,3 +673,12 @@ internal fun romLabel(key: String) = when (key) {
 internal fun MediaMetadataRetriever.scaledFrame(timeUs: Long, width: Int, height: Int): Bitmap? =
     if (android.os.Build.VERSION.SDK_INT >= 27) getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST, width, height)
     else getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)?.let { Bitmap.createScaledBitmap(it, width, height, true) }
+
+private const val AUTO_START_S = 3
+private const val SPEED_OF_SOUND = 343.0 // m/s in air at about 20 °C
+
+/** Countdowns and start tones play on the media stream; many people keep it muted in the gym. */
+internal fun android.app.Activity.warnIfMuted() {
+    val audio = getSystemService(AudioManager::class.java) ?: return
+    if (audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) android.widget.Toast.makeText(this, R.string.camera_muted, android.widget.Toast.LENGTH_LONG).show()
+}

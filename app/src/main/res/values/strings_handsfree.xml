@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_muted">Media volume is off, so you will not hear the countdown or the start tone. Turn the volume up.</string>
+</resources>

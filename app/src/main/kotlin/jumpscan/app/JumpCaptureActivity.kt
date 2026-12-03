@@ -106,6 +106,7 @@ class JumpCaptureActivity : ComponentActivity() {
     private var stopAt = Long.MAX_VALUE
     private var manualStart: Button? = null
     private var armed = false
+    private var manual = false // the athlete chose to tap Start instead of waiting hands-free
     private var lastTick = -1
     private var tone: ToneGenerator? = null
     private lateinit var preview: PreviewView
@@ -155,7 +156,7 @@ class JumpCaptureActivity : ComponentActivity() {
         root.addView(status)
         if (armed) manualStart = styleButton(Button(this), false).apply {
             setText(R.string.manual_start)
-            setOnClickListener { armed = false; visibility = android.view.View.GONE; start.setText(R.string.jump_record_start) }
+            setOnClickListener { armed = false; manual = true; visibility = android.view.View.GONE; start.setText(R.string.jump_record_start) }
         }.also { root.addView(it) }
         rateChoices = LinearLayout(this).apply { gravity = Gravity.CENTER }
         root.addView(rateChoices)
@@ -191,6 +192,7 @@ class JumpCaptureActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        warnIfMuted()
         active = true
         val app = applicationContext
         worker.execute {
@@ -350,7 +352,6 @@ class JumpCaptureActivity : ComponentActivity() {
         val feet = (27..32).map { frame.landmarks[it] }.filter { it.visibility >= .5f && it.y in 0f..1f }
         latestFeet = if (feet.size >= 4) feet.maxOf { it.y } else null
         if (recording != null) {
-            if (lastTick != 0 && startedAt > 0 && clearFrames == 0) stopRecording(discard = true)
             if (stopAt == Long.MAX_VALUE && latestFeet?.let { landingWatch?.landed(it) } == true) {
                 status.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                 stopAt = SystemClock.uptimeMillis() + POST_LANDING_MS
@@ -405,6 +406,11 @@ class JumpCaptureActivity : ComponentActivity() {
                                     pick.isEnabled = true
                                     showRates()
                                     status.setText(if (discardClip) R.string.jump_frame_body else R.string.jump_camera_error)
+                                    // Hands-free: the athlete is out of reach, so try again by itself once they are back in frame.
+                                    if (discardClip && intent.getBooleanExtra("when_ready", false) && !manual) {
+                                        armed = true
+                                        tone?.startTone(ToneGenerator.TONE_PROP_NACK, 300)
+                                    }
                                     if (event.hasError() && !discardClip) cameraError()
                                 }
                             } else {
