@@ -434,6 +434,53 @@ function signedOut() {
   setLive('idle');
   render();
 }
+// ---- View routing: back/forward keep the view, and the URL always shows it. ----
+const ROUTES = new Set(['today','team','board','plans','catalogue','groups','sessions','wellbeing','leaderboard','users','clubs','audit','sessionsMine','checkins','history','training','nutrition','form','records','fieldtests']);
+const ATHLETE_VIEWS = new Set(['history','training','nutrition','form','records','fieldtests']);
+function defaultView() { return state.user && state.user.role === 'athlete' ? 'today' : 'team'; }
+function parseHash() {
+  const raw = (location.hash || '').replace(/^#/, '').replace(/\/$/, '');
+  const slash = raw.indexOf('/');
+  const view = slash < 0 ? raw : raw.slice(0, slash);
+  const id = slash < 0 ? null : raw.slice(slash + 1);
+  return [ROUTES.has(view) ? view : defaultView(), id && /^\d+$/.test(id) ? id : null];
+}
+function currentHash() {
+  let route = state.view;
+  if (ATHLETE_VIEWS.has(state.view) && state.selected) route += '/' + state.selected.id;
+  return '#' + route;
+}
+let reroute = false;
+function commitRoute() {
+  const target = currentHash();
+  if (location.hash !== target) {
+    // Assigning location.hash adds a history entry and fires a hashchange we suppress (no window.history:
+    // the jump-history view function shadows it as a global named `history`).
+    reroute = true;
+    location.hash = target;
+  }
+}
+async function resolveSelected(id) {
+  if (state.user && state.user.role === 'athlete') return state.user;
+  if (!id) return null;
+  let athlete = state.athletes.find(item => String(item.id) === id);
+  if (!athlete) {
+    const list = await allPages('/api/athletes').catch(() => []);
+    state.athletes = list;
+    athlete = list.find(item => String(item.id) === id) || null;
+  }
+  return athlete;
+}
+async function navigateFromHash() {
+  const [view, id] = parseHash();
+  if (!ATHLETE_VIEWS.has(view)) state.selected = null;
+  if (id) { const athlete = await resolveSelected(id); if (athlete) state.selected = athlete; }
+  await load(view);
+}
+window.addEventListener('hashchange', () => {
+  if (reroute) { reroute = false; return; }
+  if (state.user) navigateFromHash().catch(() => message('error'));
+});
 function athleteTarget() {
   return state.user && state.user.role === 'athlete' ? state.user : state.selected;
 }
@@ -539,7 +586,7 @@ async function load(view=state.view) {
   if (view === 'fieldtests') data = await fieldtestsData();
   if (view === 'catalogue') data = await catalogueData();
   if (version !== loadVersion || !state.user) return;
-  Object.assign(state, data, {view}); message(''); render('h1');
+  Object.assign(state, data, {view}); message(''); render('h1'); commitRoute();
 }
 function heading(title, subtitle) {
   const wrap = node('div',null,'section-head'); const text = node('div');
