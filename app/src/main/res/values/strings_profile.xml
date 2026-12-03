@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="assistant_copy">Copy reply</string>
+    <string name="assistant_copied">Reply copied.</string>
+    <string name="assistant_prompt_today">What did I log today?</string>
+    <string name="assistant_prompt_plan">What is on my plan today?</string>
+    <string name="assistant_prompt_readiness">How ready am I today?</string>
+</resources>
