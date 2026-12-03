@@ -250,6 +250,7 @@ class LiveFormActivity : ComponentActivity() {
         window.navigationBarColor = getColor(R.color.paper)
         root.requestApplyInsets()
         showProgress(FormProgress())
+        if (!replay) handsFreeHint(root, R.string.handsfree_form, "handsfree_form")
     }
 
     private enum class Tone(val fill: Int, val text: Int) {

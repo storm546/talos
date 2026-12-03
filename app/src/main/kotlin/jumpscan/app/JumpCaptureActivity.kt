@@ -177,6 +177,7 @@ class JumpCaptureActivity : ComponentActivity() {
         }
         root.addView(pick)
         setContentView(root)
+        if (armed) handsFreeHint(stage, R.string.handsfree_jump, "handsfree_jump")
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             permission.launch(Manifest.permission.CAMERA)
         }

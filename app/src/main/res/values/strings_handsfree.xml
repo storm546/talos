@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="camera_muted">Media volume is off, so you will not hear the countdown or the start tone. Turn the volume up.</string>
+    <string name="handsfree_title">No need to touch the phone</string>
+    <string name="handsfree_got_it">Got it</string>
+    <string name="handsfree_form">Stand the phone where it can see you and step back until your whole body fits. The set starts on its own after a short countdown, and stops when you walk back to the phone.</string>
+    <string name="handsfree_pose">Stand the phone where it can see you and step back two or three metres. The measurement starts on its own once you are in position.</string>
+    <string name="handsfree_jump">Stand the phone where it can see you and step back until your whole body fits. The countdown starts on its own once you are in frame. Jump when you hear the start tone.</string>
 </resources>
