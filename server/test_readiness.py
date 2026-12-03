@@ -94,6 +94,12 @@ def test_monotony_and_strain():
     assert r.monotony([300] * 7) is None and r.strain([0] * 7) is None
 
 
+def test_monotony_and_strain_without_a_full_week():
+    # SD is undefined below two days, so a short or empty week is None rather than raising or dividing by zero.
+    assert r.monotony([]) is None and r.monotony([40.0]) is None
+    assert r.strain([]) is None and r.strain([40.0]) is None
+
+
 def test_ewma_and_acute_chronic_ratio():
     assert r.ewma([100, 0, 0], 7) == pytest.approx([100, 75, 56.25])  # lambda 0.25
     assert r.ewma([100, 0], 28) == pytest.approx([100, 100 * 27 / 29])  # lambda 2/29

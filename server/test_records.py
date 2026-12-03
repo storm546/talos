@@ -67,6 +67,10 @@ def test_measurement_error_table_and_frame_rate_classes():
     assert records_api.jump_margin("jump_height", "front", 30) == 11.3
     assert [records_api.fps_class(f) for f in (10, 29.97, 33, 42, 43, 59.94, 100, 120, 200, 240, 400, 480)] == [
         30, 30, 30, 30, 60, 60, 120, 120, 240, 240, 480, 480]
+    # A non-positive rate has no log; it falls back to the slowest class instead of raising.
+    assert records_api.fps_class(0) == 30
+    assert records_api.fps_class(-30) == 30
+    assert records_api.fps_class(1000) == 480
     assert records_api.jump_view({"warnings": ["single_leg_view"]}) == "side"
     assert records_api.jump_view({"warnings": []}) == "front"
 

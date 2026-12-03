@@ -92,7 +92,7 @@
     <string name="calc_epley">Epley</string>
     <string name="calc_brzycki">Brzycki</string>
     <string name="calc_percent_of">Percentages of %1$s (mean of both)</string>
-    <string name="calc_rm_note">Estimates are less reliable above 10 repetitions.</string>
+    <string name="calc_rm_note">One-rep max (1RM): the heaviest load you could lift once, estimated from a lighter set. Less reliable above 10 repetitions.</string>
     <string name="calc_working">Working weight (kg)</string>
     <string name="calc_warmup_set">Warm-up %1$d · %2$d reps</string>
     <string name="calc_work_set">Working sets</string>

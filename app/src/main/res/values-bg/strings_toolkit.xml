@@ -92,7 +92,7 @@
     <string name="calc_epley">Епли</string>
     <string name="calc_brzycki">Бжицки</string>
     <string name="calc_percent_of">Проценти от %1$s (средно от двете)</string>
-    <string name="calc_rm_note">Над 10 повторения оценките са по-неточни.</string>
+    <string name="calc_rm_note">Максимум за едно повторение (1ПМ): най-тежкото, което бихте вдигнали веднъж, изчислено от по-лека серия. Над 10 повторения оценката е по-неточна.</string>
     <string name="calc_working">Работна тежест (кг)</string>
     <string name="calc_warmup_set">Загрявка %1$d · %2$d повт.</string>
     <string name="calc_work_set">Работни серии</string>

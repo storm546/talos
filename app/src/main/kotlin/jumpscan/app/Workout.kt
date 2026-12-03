@@ -457,7 +457,7 @@ private fun MainActivity.workoutSummary(draft: WorkoutDraft, durationMs: Long, m
     })
     text(getString(R.string.workout_duration), 13, getColor(R.color.on_hero), hero)
     statGrid(listOf(Triple(getString(R.string.workout_sets_done), done.sumOf { it.second.size }.toString(), ""),
-        Triple(getString(R.string.workout_volume), metricNumber(volume, "kcal", locale), getString(R.string.unit_kg)),
+        Triple(getString(R.string.workout_volume), metricNumber(volume, "load_kg", locale), getString(R.string.unit_kg)),
         Triple(getString(R.string.workout_records), records.toString(), ""),
         Triple(getString(R.string.workout_exercise_count), done.size.toString(), "")))
     if (records > 0) text(getString(R.string.workout_records_note), 13)
