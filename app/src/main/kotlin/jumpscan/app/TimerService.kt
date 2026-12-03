@@ -177,7 +177,7 @@ class TimerService : Service() {
     private fun finish(alert: Boolean) {
         val state = TimerState
         handler.removeCallbacks(tick)
-        if (state.running) state.finishedAt = SystemClock.elapsedRealtime()
+        if (state.running) state.finishedAt = if (state.paused) state.pausedAt else SystemClock.elapsedRealtime()
         state.running = false
         state.paused = false
         if (alert) {
