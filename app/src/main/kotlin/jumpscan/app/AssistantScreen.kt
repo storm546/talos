@@ -103,6 +103,8 @@ internal fun MainActivity.assistantScreen(message: String? = null, draft: String
                 try { api.post("/api/assistant", body) }
                 catch (error: ApiError) {
                     if (error.status == 503) throw AppError(R.string.assistant_unavailable)
+                    if (error.status == 429) throw AppError(
+                        if (error.detail?.contains("today") == true) R.string.assistant_daily_limit else R.string.assistant_too_fast)
                     throw error
                 }
             }, { response ->

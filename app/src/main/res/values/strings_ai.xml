@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="assistant_daily_limit">You have used all of today\'s assistant messages. Please try again tomorrow.</string>
+    <string name="assistant_too_fast">You have sent a lot of messages in a short time. Please wait a few minutes and try again.</string>
+</resources>

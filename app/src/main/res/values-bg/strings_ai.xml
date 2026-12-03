@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="assistant_daily_limit">Използвахте всички съобщения към помощника за днес. Опитайте отново утре.</string>
+    <string name="assistant_too_fast">Изпратихте много съобщения за кратко време. Изчакайте няколко минути и опитайте отново.</string>
+</resources>
