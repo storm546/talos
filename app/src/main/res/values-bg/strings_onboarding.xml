@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Onboarding and the plain-language glossary. -->
+    <string name="what_means">Какво означава това?</string>
+
+    <!-- One-line reasons the setup screen asks each question. -->
+    <string name="ob_why_equipment">Питаме, за да може Talos да предлага тренировки, които пасват на екипировката, която вече имате.</string>
+    <string name="ob_why_camera">Питаме, за да заснемате скоковете правилно. Записите никога не напускат телефона.</string>
+    <string name="ob_why_health">Питаме, за да може сутрешната Ви проверка да се попълва сама от часовника, ако го позволите.</string>
+
+    <!-- Glossary terms and their plain-language explanations. -->
+    <string name="glossary_term_readiness">Готовност</string>
+    <string name="glossary_readiness">Предположение колко е готово тялото Ви да тренира днес — от съня, настроението, мускулната болка и няколко сутрешни измервания, сравнени с обичайното за Вас.</string>
+    <string name="glossary_term_resting_hr">Пулс в покой</string>
+    <string name="glossary_resting_hr">Пулсът Ви, когато сте напълно в покой, обикновено веднага след събуждане. По-нисък с времето често означава по-добра форма.</string>
+    <string name="glossary_term_hrv">Вариабилност на пулса (HRV)</string>
+    <string name="glossary_hrv">Колко се променя времето между ударите на сърцето. По-висока обикновено означава по-добро възстановяване; спада след тежка тренировка или лоша нощ.</string>
+    <string name="glossary_term_load">Тренировъчно натоварване</string>
+    <string name="glossary_load">Колко работа сте свършили напоследък — изчислено като усилие по минути.</string>
+    <string name="glossary_term_flight_time">Време във въздуха</string>
+    <string name="glossary_flight_time">Колко време двата крака са във въздуха при скока; височината се оценява от него.</string>
+    <string name="glossary_term_countermovement">Скок от място</string>
+    <string name="glossary_countermovement">Сгъвате коленете и скачате право нагоре. Другият вид е да стъпите от ниска платформа и да скочите при контакта.</string>
+    <string name="glossary_term_starting_point">Начално ниво</string>
+    <string name="glossary_starting_point">Вашият обичаен резултат от първите измерени скока — така се сравнявате със себе си, а не с други.</string>
+    <string name="glossary_term_knee_difference">Разлика между коленете</string>
+    <string name="glossary_knee_difference">Колко различно се сгъват двете колена при приземяване. Голяма разлика може да си струва да покажете на треньора.</string>
+    <string name="glossary_term_experimental">Експериментално</string>
+    <string name="glossary_experimental">Това число още не е потвърдено спрямо еталонно измерване — приемайте го като груб ориентир.</string>
+</resources>

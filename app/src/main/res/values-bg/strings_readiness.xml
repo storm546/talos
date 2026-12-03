@@ -21,7 +21,7 @@
     <string name="rd_state_missing">не е въведено днес</string>
     <string name="rd_value_points">%1$s / 25</string>
     <string name="rd_value_bpm">%1$s уд./мин</string>
-    <string name="rd_value_ms">%1$s мс RMSSD</string>
+    <string name="rd_value_ms">%1$s мс</string>
     <string name="rd_value_cm">%1$s см</string>
     <string name="rd_value_sleep">%1$s / 100 · %2$s ч</string>
     <string name="rd_not_advice">Сравнение с Вашите последни 28 дни. Информация за Вас и треньора, не медицински съвет.</string>
@@ -35,10 +35,10 @@
     <string name="rd_usual_learning">Обичайното още не е известно: %1$d от %2$d сутрини</string>
     <string name="rd_no_jump_today">Днес още няма сутрешен скок.</string>
     <string name="rd_back_check">Към сутрешната проверка</string>
-    <string name="rd_checkin_invalid">Проверете сутрешните полета: пулс 25–150, RMSSD до 300 мс и час на лягане и ставане във вид чч:мм.</string>
+    <string name="rd_checkin_invalid">Проверете сутрешните полета: пулс 25–150, вариабилност на пулса до 300 мс и час на лягане и ставане във вид чч:мм.</string>
     <string name="rd_morning">Сутрешни измервания (по желание)</string>
     <string name="rd_resting_hr_field">Пулс в покой (уд./мин)</string>
-    <string name="rd_hrv_field">Вариабилност, RMSSD от часовника (мс)</string>
+    <string name="rd_hrv_field">Вариабилност на пулса от часовника (мс)</string>
     <string name="rd_bedtime_field">Час на лягане (чч:мм)</string>
     <string name="rd_wake_field">Час на ставане (чч:мм)</string>
     <string name="rd_sessions_title">Тренировки и натоварване</string>

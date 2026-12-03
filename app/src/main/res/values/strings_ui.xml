@@ -12,7 +12,7 @@
     <string name="streak_this_week">%1$d of %2$d workouts</string>
     <string name="streak_above_goal">%1$d workouts (goal: %2$d)</string>
     <string name="streak_line">Gym streak: %1$d weeks in a row. %2$s</string>
-    <string name="knee_checkup">Your knees caved inwards on landing in your last 3 jumps. This is a screening hint, not a diagnosis: consider a check-up with a sports doctor or physiotherapist.</string>
+    <string name="knee_checkup">Your knees moved towards each other on landing in your last 3 jumps. That can put extra load through the knee. It is worth showing the video to your coach, or to a sports doctor or physiotherapist if it hurts.</string>
     <string name="ui_reviews">Review before sharing</string>
     <string name="ui_flight">Flight time</string>
     <string name="ui_height">Jump height</string>
@@ -65,7 +65,7 @@
     <string name="flight_demo">Jump demonstration</string>
     <string name="flight_last">Measured flight</string>
     <string name="flight_replay">↻  Tap to replay</string>
-    <string name="flight_reference">Baseline · %1$s %2$s</string>
+    <string name="flight_reference">Starting point · %1$s %2$s</string>
     <string name="flight_target">Target · %1$d reps</string>
     <string name="flight_takeoff">Take-off</string>
     <string name="how_measured">How is this measured?</string>

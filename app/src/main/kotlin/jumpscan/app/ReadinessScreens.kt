@@ -66,6 +66,7 @@ internal val factorLabels = mapOf("wellbeing" to R.string.rd_wellbeing, "resting
 internal fun MainActivity.readinessCheck() {
     layout(getString(R.string.rd_check), "readiness")
     text(getString(R.string.rd_check_intro), 14)
+    glossary(R.string.glossary_term_starting_point, R.string.glossary_starting_point)
     val status = text(getString(R.string.rd_loading), 14)
     val ruler = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     page.addView(ruler)
@@ -180,6 +181,7 @@ private fun MainActivity.loadChart(day: String) {
             else -> R.string.rd_band_similar
         }), 14, getColor(R.color.ink), panel)
         text(getString(R.string.rd_load_note), 12, parent = panel)
+        glossary(R.string.glossary_term_load, R.string.glossary_load, panel)
     }
 }
 

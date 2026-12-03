@@ -16,7 +16,7 @@
     <string name="hc_unavailable">Health Connect не е наличен на този телефон.</string>
     <string name="hc_nothing">В Health Connect още няма нови данни за това.</string>
     <string name="hc_skipped">%1$s от Health Connect (%2$s) е извън допустимите граници и не е попълнено.</string>
-    <string name="hc_no_hrv">Samsung Health не споделя HRV с Health Connect; въведете го ръчно, ако го измервате.</string>
+    <string name="hc_no_hrv">Samsung Health не споделя вариабилност на пулса с Health Connect; въведете я ръчно, ако я измервате.</string>
     <string name="hc_resting_estimated">Пулс в покой, оценка от нощния пулс (уд./мин)</string>
     <string name="hc_session_offer">%1$s: %2$s %3$d мин — добавете?</string>
     <string name="hc_session_add">Добавете</string>
@@ -30,7 +30,7 @@
     <string name="hc_workout">Тренировка</string>
     <string name="hc_p_resting">пулс в покой</string>
     <string name="hc_p_heart">пулс</string>
-    <string name="hc_p_hrv">HRV</string>
+    <string name="hc_p_hrv">вариабилност на пулса</string>
     <string name="hc_p_sleep">сън</string>
     <string name="hc_p_steps">крачки</string>
     <string name="hc_p_weight">тегло</string>
