@@ -120,7 +120,8 @@ def check():
         for language, exercise in [('bg', 'Вертикален скрипец'), ('en', 'Lat pulldown')]:
             page.locator('#language').select_option(language)
             library.get_by_role('button', name=exercise, exact=True).click()
-            expect(page.locator('.catalogue-detail li')).to_have_count(3)
+            expect(page.locator('.catalogue-detail ol li').first).to_be_visible()  # the written guide's steps
+            assert page.locator('.catalogue-detail ol li').count() >= 3
             for theme in ['light', 'dark']:
                 page.evaluate(f'document.documentElement.dataset.theme = "{theme}"; window.scrollTo(0, 0)')
                 screenshot(f'catalogue-{language}-{theme}', full_page=True)

@@ -366,7 +366,14 @@ async function streamLive() {
     } catch { if (generation !== state.liveGeneration) return; }
   }
 }
-function refreshFor(event) {
+let refreshTimer = null, pendingEvent = null;
+function refreshFor(event) {  // a test session sends one event per jump: reload at most once a second
+  if (!relevant(event, state.view)) return;
+  pendingEvent = event;
+  if (refreshTimer) return;
+  refreshTimer = setTimeout(() => { const next = pendingEvent; refreshTimer = null; pendingEvent = null; refreshNow(next); }, 1000);
+}
+function refreshNow(event) {
   const view = state.view;
   if (!relevant(event, view)) return;
   const active = document.activeElement;

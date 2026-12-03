@@ -68,3 +68,17 @@ def test_delete_data_removes_assistant_usage_rows_but_not_others(api, auth):
         assert db.execute("SELECT COUNT(*) FROM assistant_requests WHERE user_id = ?", (other_id,)).fetchone()[0] == 1
         assert db.execute("SELECT COUNT(*) FROM assistant_daily WHERE user_id = ?", (athlete_id,)).fetchone()[0] == 0
         assert db.execute("SELECT COUNT(*) FROM assistant_daily WHERE user_id = ?", (other_id,)).fetchone()[0] == 1
+
+
+def test_demo_lock_keeps_shared_demo_accounts_usable(api, auth, monkeypatch):
+    """With JUMPSCAN_DEMO_LOCK=1 nobody can reset, deactivate or wipe an @demo.test account."""
+    client, path = api
+    athlete = user_id(path, "athlete1")
+    monkeypatch.setenv("JUMPSCAN_DEMO_LOCK", "1")
+    assert client.post(f"/api/users/{athlete}/password", headers=auth("coach"),
+                       json={"password": "another-password"}).status_code == 403
+    assert client.patch(f"/api/users/{athlete}", headers=auth("coach"), json={"active": False}).status_code == 403
+    assert client.delete("/api/me/data", headers=auth("athlete1")).status_code == 403
+    assert client.post("/api/auth/login", json={"email": "athlete1@demo.test", "password": "demo1234"}).status_code == 200
+    monkeypatch.delenv("JUMPSCAN_DEMO_LOCK")
+    assert client.patch(f"/api/users/{athlete}", headers=auth("coach"), json={"active": False}).status_code == 200

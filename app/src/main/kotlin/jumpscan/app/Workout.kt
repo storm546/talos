@@ -316,7 +316,12 @@ internal fun MainActivity.workoutActive(scrollTo: Int = 0) {
                     isSelected = set.done
                 }
                 look()
+                var lastTap = 0L
                 setOnClickListener {
+                    // A sweaty or gloved double tap must not log the set and then un-log it again.
+                    val now = android.os.SystemClock.uptimeMillis()
+                    if (now - lastTap < 700) return@setOnClickListener
+                    lastTap = now
                     if (!set.done && setBody(draft.day, ex.id, null, listOf("${setIndex + 1}", set.reps, set.load, set.rpe)) == null) {
                         snack(getString(R.string.workout_set_invalid)); return@setOnClickListener
                     }
@@ -367,6 +372,8 @@ internal fun MainActivity.workoutActive(scrollTo: Int = 0) {
 }
 
 private fun MainActivity.startRest(ex: LiftExercise) {
+    // Logging a set during an EMOM or Tabata must not replace that timer with a rest.
+    if (TimerState.running && TimerState.kind != "rest") return
     askNotifications()
     restExercise = ex.id
     startTimer("rest", listOf(getString(R.string.rest_title)), listOf(getString(R.string.rest_next, ex.name)),

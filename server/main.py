@@ -1304,9 +1304,19 @@ def create_app(db_path=None):
             "ORDER BY form_sets.created_at DESC, form_sets.id DESC LIMIT ? OFFSET ?",
             (athlete_id, athlete_id, user["role"], user["club_id"], limit, offset))))
 
+    def refuse_demo(db, target_id):
+        """On the public demo (JUMPSCAN_DEMO_LOCK=1) the shared @demo.test accounts cannot be locked out or
+        wiped, so one visitor cannot break the demo for everyone until the nightly reset."""
+        if os.environ.get("JUMPSCAN_DEMO_LOCK") != "1":
+            return
+        row = db.execute("SELECT email FROM users WHERE id = ?", (target_id,)).fetchone()
+        if row is not None and row["email"].endswith("@demo.test"):
+            raise HTTPException(403, "Demo accounts are shared, so this change is turned off on the demo server.")
+
     @app.delete("/api/me/data", status_code=204)
     def delete_data(user=Depends(current_user), db=Depends(get_db)):
         require_role(user, "athlete")
+        refuse_demo(db, user["id"])
         db.execute("DELETE FROM comments WHERE athlete_id = ?", (user["id"],))
         db.execute("DELETE FROM checkins WHERE athlete_id = ?", (user["id"],))
         training_nutrition_api.delete_data(db, user["id"])
@@ -1425,6 +1435,8 @@ def create_app(db_path=None):
         managed_user(db, user, target_id)
         if not body.active and user["id"] == target_id:
             raise HTTPException(403, "You cannot deactivate yourself")
+        if not body.active:
+            refuse_demo(db, target_id)
         db.execute("UPDATE users SET active = ? WHERE id = ?", (body.active, target_id))
         if not body.active:
             db.execute("DELETE FROM tokens WHERE user_id = ?", (target_id,))
@@ -1435,6 +1447,7 @@ def create_app(db_path=None):
     @app.post("/api/users/{target_id}/password", status_code=204)
     def reset_password(target_id: SqlitePath, body: ResetPassword, user=Depends(current_user), db=Depends(get_db)):
         managed_user(db, user, target_id)
+        refuse_demo(db, target_id)
         salt = secrets.token_bytes(16)
         hashed = password_hash(body.password, salt)
         db.execute("UPDATE users SET password_salt = ?, password_hash = ? WHERE id = ?", (salt, hashed, target_id))

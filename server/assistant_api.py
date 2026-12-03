@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 import re
 import secrets
 import sqlite3
+import threading
 import time
 from threading import Lock
 from typing import Annotated, Callable, Literal
@@ -878,13 +879,17 @@ def install(app, h, operations):
         count_request(db, user["id"])
         return user
 
+    # A chat waits on the model for up to several rounds of a minute each. It gets its own slots, so two
+    # people chatting cannot starve the coach's team board, reports and exports of the shared heavy slots.
+    app.state.assistant_slots = threading.BoundedSemaphore(2)
+
     def admit_work(user=Depends(rate_limit)):
-        if not app.state.heavy_slots.acquire(blocking=False):
+        if not app.state.assistant_slots.acquire(blocking=False):
             raise HTTPException(503, h.BUSY_DETAIL, headers=h.BUSY_HEADERS)
         try:
             yield user
         finally:
-            app.state.heavy_slots.release()
+            app.state.assistant_slots.release()
 
     def conversation(db, user_id, conversation_id):
         row = db.execute("SELECT * FROM assistant_conversations WHERE conversation_id = ? AND user_id = ? "
