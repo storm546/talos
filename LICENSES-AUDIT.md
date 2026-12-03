@@ -98,6 +98,7 @@ The NOTICE-file obligation of Apache-2.0 applies when redistributing; CHECK whet
 | `app/src/main/assets/pose_landmarker_lite.task` | 5 777 746 bytes | Google MediaPipe Pose Landmarker (lite), used by the live form tracker | Apache-2.0 per `README.md` | CHECK: as above |
 | `core/src/main/resources/jumpscan/core/airborne-v1.txt` | 336 658 bytes | The project's own temporal CNN weights; header says trained on Twente (CC BY 4.0) and the Kaggle gesture dataset (CC BY 4.0) | project's own, GPL | OK, keep the attribution. QUESTION (minor): whether trained weights are "adapted material" under CC BY 4.0 is not settled; attribution is given in the file header and in `docs/validacia.md` either way |
 | `core/src/main/resources/form_exercises.json` | 17 087 bytes | Project's own exercise catalogue | GPL | OK |
+| `server/exercise_guides.py`, `app/src/main/assets/exercise-guides.json` | ~150 KB | Exercise guides (setup, steps, mistakes, easier and harder variations) in Bulgarian and English, written for Talos in its own words on 2026-12-03; no text copied from books, sites or videos | project's own, GPL | OK |
 
 ## 5. Datasets and clips (used for validation; what is in the repository)
 

@@ -1298,6 +1298,7 @@ constraint is replaced by club and owner uniqueness, preserving IDs and foreign-
 | Endpoint | Scope and behaviour |
 | --- | --- |
 | `GET /api/exercises?muscle=&equipment=&q=` | Club entries plus the caller's own private entries; coaches also see their club's athlete-owned entries and `owner_name`, and admins retain all-club access and the `club_id` filter. Optional filters combine with AND. Muscle matches either list and `q` searches both names case-insensitively. JSON lists are decoded; unset cues return empty lists. |
+| `GET /api/exercise-guides` | Any signed-in user. The written guide for every built-in exercise, keyed by its Bulgarian library name: `{name: {bg|en: {setup, steps[3-5], mistakes[], easier, harder}}}`. The same text ships in the app's `exercise-guides.json`; `server/test_exercise_guides.py` fails if an exercise lacks a field or language, or a guide names an unknown exercise. |
 | `POST /api/exercises` | Staff create club entries; athletes with recorded consent create private entries. New metadata fields are optional; unknown vocabulary keys or invalid cues return 422. Names matching a visible exercise case-insensitively return 409. Two athletes may use the same name privately. Audits `exercise_created`. |
 | `PATCH /api/exercises/{id}` | A partial update of name, kind, lower-body flag or metadata by club staff for club entries or by the owner for a private entry. Ownership and club cannot be patched. Audits `exercise_changed`. |
 | `DELETE /api/exercises/{id}` | Staff may delete club entries; owners may delete their private entries. In-use exercises return 409 (plan, template or logged set). Audits `exercise_deleted`. |
@@ -1311,4 +1312,7 @@ filters and excludes entries owned or promoted from athletes under 18 when a clo
 
 The Android workout picker has muscle-group and equipment pills, bilingual name search, translated summaries,
 a detail sheet and a private-exercise form. The dashboard Exercises view provides search, muscle and equipment
-filters, details, editing and sharing according to role. Labels and cues follow the selected language when available.
+filters, details, editing and sharing according to role. Both show the full guide for built-in exercises: setup, steps,
+cues, common mistakes, main and supporting muscles, equipment, and an easier and a harder variation. The app opens the
+guide from the picker, the active workout, training plan entries and each camera exercise, and offers "Track with
+camera" when a form exercise matches. Labels and cues follow the selected language when available.

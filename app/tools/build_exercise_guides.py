@@ -6,6 +6,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from server.exercise_catalogue import LIBRARY
+from server.exercise_guides import GUIDES
 
 # The catalogue's equipment field identifies the main implement. These groups
 # encode the actual kit and movement when the main implement alone is insufficient.
@@ -56,7 +57,8 @@ def build():
         'Dumbbell Romanian deadlift', 'Reverse lunge', 'Chin-up', 'Hammer curl',
     ]
     return [{**info, 'name': name, 'movement': index[n], 'required': KIT.get(n,
-             () if info['equipment'] == 'bodyweight' else (info['equipment'],)), 'diagram': DIAGRAMS.get(n)}
+             () if info['equipment'] == 'bodyweight' else (info['equipment'],)), 'diagram': DIAGRAMS.get(n),
+             'guide': GUIDES[info['name_en']]}
             for n, (name, _, _, info) in enumerate(LIBRARY, 1)]
 
 if __name__ == '__main__':
