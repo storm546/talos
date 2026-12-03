@@ -3,6 +3,9 @@ package jumpscan.app
 import android.content.Context
 import android.animation.ValueAnimator
 import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Region
+import android.view.MotionEvent
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
@@ -10,6 +13,7 @@ import android.graphics.RectF
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import jumpscan.core.MuscleLoad
 import org.json.JSONObject
 import java.time.DayOfWeek
 import java.time.format.TextStyle
@@ -25,15 +29,29 @@ private val muscleParts = mapOf("chest" to "chest", "front_delts" to "deltoids",
     "neck" to "neck")
 
 private data class MuscleSets(val direct: Int, val assisting: Int) {
-    val exposure: Float get() = direct + assisting * .5f
+    val exposure: Double get() = MuscleLoad.sets(direct, assisting)
+    val level: Int get() = MuscleLoad.level(exposure)
 }
 
 internal fun anatomicalRegion(muscle: String, back: Boolean): String? =
     if ((back && muscle == "front_delts") || (!back && muscle == "rear_delts")) null else muscleParts[muscle]
 
-private fun Map<String, MuscleSets>.byRegion(back: Boolean): Map<String, Float> =
-    entries.mapNotNull { (muscle, sets) -> anatomicalRegion(muscle, back)?.let { it to sets.exposure } }
+/** The highest level among the catalogue muscles drawn as one region. */
+private fun Map<String, MuscleSets>.byRegion(back: Boolean): Map<String, Int> =
+    entries.mapNotNull { (muscle, sets) -> anatomicalRegion(muscle, back)?.let { it to sets.level } }
         .groupBy({ it.first }, { it.second }).mapValues { (_, values) -> values.max() }
+
+private fun mix(a: Int, b: Int, t: Float) = Color.rgb((Color.red(a) + (Color.red(b) - Color.red(a)) * t).toInt(),
+    (Color.green(a) + (Color.green(b) - Color.green(a)) * t).toInt(), (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t).toInt())
+
+/** The safety-yellow ramp from the empty body colour to full signal, one step per MuscleLoad level. */
+private val RAMP = floatArrayOf(0f, .3f, .55f, .8f, 1f)
+private fun Context.loadColour(level: Int) = mix(getColor(R.color.hover), getColor(R.color.signal), RAMP[level.coerceIn(0, 4)])
+private val LEVEL_WORDS = listOf(R.string.figure_level_none, R.string.figure_level_little, R.string.figure_level_working,
+    R.string.figure_level_well, R.string.figure_level_lot)
+
+/** The levels last drawn per side and region, so a new Today only animates the muscles whose level changed. */
+private val shownLevels = mutableMapOf<String, Int>()
 
 /** Calories, protein, steps: the app's own colours for them, readable on light and dark. */
 private val RING_COLOURS = listOf(R.color.accent, R.color.macro_protein, R.color.macro_fat)
@@ -65,25 +83,37 @@ private class VitruvianFigure(context: Context, female: Boolean, private val day
     var side = initialSide
         private set
     private var sets = muscles.byRegion(side == "back")
+    private var from = emptyMap<String, Int>()
     fun turn() {
         side = if (side == "front") "back" else "front"
         sets = muscles.byRegion(side == "back")
         reveal()
     }
+    /** Called with the region slug when a muscle is tapped; anywhere else turns the figure. */
+    var onMuscle: ((String) -> Unit)? = null
+    private val toModel = Matrix()
     private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
     private val ink = context.getColor(R.color.ink)
     private val muted = context.getColor(R.color.muted)
     private val faint = context.getColor(R.color.line)
     private val accent = context.getColor(R.color.accent)
     private val track = context.getColor(R.color.hover)
+    private val ramp = List(5) { context.loadColour(it) }
     private var time = 1f
     private var animation: ValueAnimator? = null
+    /** Motion only when the data changed: the fill moves from the levels last shown to the new ones. */
     private fun reveal() {
         animation?.cancel()
-        time = 0f
-        animation = sweepIn { time = it }
+        val key = "$side:"
+        from = (model().parts.map { it.first }.toSet()).associateWith { shownLevels[key + it] ?: 0 }
+        val changed = from.any { (slug, level) -> level != (sets[slug] ?: 0) }
+        sets.forEach { (slug, level) -> shownLevels[key + slug] = level }
+        from.keys.forEach { if (it !in sets) shownLevels[key + it] = 0 }
+        time = if (changed) 0f else 1f
+        if (changed) animation = sweepIn { time = it }
         invalidate()
     }
+    private fun model() = if (side == "back") back else front
 
     override fun onAttachedToWindow() { super.onAttachedToWindow(); reveal() }
     override fun onDetachedFromWindow() { animation?.cancel(); super.onDetachedFromWindow() }
@@ -97,8 +127,19 @@ private class VitruvianFigure(context: Context, female: Boolean, private val day
         pen.typeface = resources.getFont(R.font.firasans_xcond_bold)
         canvas.drawText(text, x, y, pen)
     }
-    private fun mix(a: Int, b: Int, t: Float) = Color.rgb((Color.red(a) + (Color.red(b) - Color.red(a)) * t).toInt(),
-        (Color.green(a) + (Color.green(b) - Color.green(a)) * t).toInt(), (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t).toInt())
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.action == MotionEvent.ACTION_DOWN) return true
+        if (event.action != MotionEvent.ACTION_UP) return super.onTouchEvent(event)
+        val point = floatArrayOf(event.x, event.y).also { toModel.mapPoints(it) }
+        val hit = model().parts.lastOrNull { (slug, path) ->
+            slug in muscleParts.values && RectF().also { path.computeBounds(it, true) }.contains(point[0], point[1]) &&
+                Region().apply { setPath(path, Region(-2000, -2000, 4000, 4000)) }.contains(point[0].toInt(), point[1].toInt())
+        }?.first
+        val handler = onMuscle
+        if (hit != null && handler != null) handler(hit) else performClick()
+        return true
+    }
 
     override fun onDraw(canvas: Canvas) {
         // A 400 × 400 box with a margin for the caption above and the week below.
@@ -130,25 +171,28 @@ private class VitruvianFigure(context: Context, female: Boolean, private val day
         canvas.drawCircle(cx, cy, 170f, pen)
         canvas.drawLine(cx - 166f, cy, cx + 166f, cy, pen)
         canvas.drawLine(cx, 6f, cx, 338f, pen)
-        val model = if (side == "back") back else front
+        val model = model()
         val b = model.bounds
         if (b.height() <= 0f) {
             canvas.restore()
             return
         }
-        val k = 312f / b.height()
+        // Leonardo's canon: the height equals the square's side (280), the feet stand on its base and the groin
+        // falls at its centre; the navel then sits near the circle's centre.
+        val k = 280f / b.height()
         canvas.save(); canvas.translate(cx - b.centerX() * k, 340f - b.bottom * k); canvas.scale(k, k)
+        Matrix().apply { setScale(k, k); postTranslate(cx - b.centerX() * k + 12f, 340f - b.bottom * k + 24f); postScale(s, s) }.invert(toModel)
         val line = 1.15f / k
         model.outline?.let { pen.style = Paint.Style.FILL; pen.color = track; canvas.drawPath(it, pen); stroke(faint, line); canvas.drawPath(it, pen) }
         var talus: RectF? = null
         for ((slug, path) in model.parts) {
-            val volume = sets[slug] ?: 0f
+            val target = sets[slug] ?: 0
             val progress = (time * 1.3f - (slug.hashCode().ushr(1) % 25) / 100f).coerceIn(0f, 1f)
-            val level = if (volume > 0) (.26f + .74f * (volume / 12).coerceIn(0f, 1f)) * progress else 0f
+            val start = from[slug] ?: 0
             pen.style = Paint.Style.FILL
-            pen.color = mix(track, accent, level)
+            pen.color = mix(ramp[start], ramp[target], progress)
             canvas.drawPath(path, pen)
-            stroke(mix(mix(faint, ink, .24f), accent, level * .7f), line)
+            stroke(mix(mix(faint, ink, .24f), accent, RAMP[target] * progress * .7f), line)
             canvas.drawPath(path, pen)
             if (slug == "ankles") RectF().also { r -> path.computeBounds(r, true); if (talus == null || r.centerX() > talus!!.centerX()) talus = r }
         }
@@ -214,8 +258,47 @@ internal fun MainActivity.figureCard(data: JSONObject?, parent: LinearLayout, op
             text = sideLabel()
         }
     }
-    figure.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     figure.setOnClickListener { rotate.performClick() }
+    val leaders = muscles.entries.sortedByDescending { it.value.exposure }
+    val trainedBy = figureData?.optJSONObject("exercises")
+    fun setsWord(sets: Double) = if (sets % 1.0 == 0.0) sets.toInt().toString() else String.format(locale, "%.1f", sets)
+    fun levelLine(key: String) = (muscles[key] ?: MuscleSets(0, 0)).let {
+        getString(R.string.figure_muscle_sets, getString(LEVEL_WORDS[it.level]), setsWord(it.exposure)) }
+    fun muscleSheet(title: String, keys: List<String>) = bottomSheet(title) { _, sheet ->
+        keys.forEachIndexed { index, key ->
+            if (index > 0) divider(sheet, inset = false)
+            text(catalogueLabel("muscle", key), 17, getColor(R.color.ink), sheet).apply {
+                instrumentType(display = true)
+                setPadding(0, dp(10), 0, 0)
+            }
+            text(levelLine(key), 14, parent = sheet).setPadding(0, dp(2), 0, 0)
+            muscles[key]?.let { text(getString(R.string.figure_muscle_counts, it.direct, it.assisting), 13, parent = sheet) }
+            val names = trainedBy?.optJSONArray(key)?.objects()?.map { e ->
+                e.optString("name_en").takeIf { locale.language == "en" && it.isNotEmpty() && it != "null" } ?: e.optString("name") }.orEmpty()
+            text(if (names.isEmpty()) getString(R.string.figure_no_sets) else getString(R.string.figure_trained_by, names.joinToString(", ")),
+                13, parent = sheet).setPadding(0, dp(2), 0, dp(10))
+        }
+    }
+    if (figureData != null) figure.onMuscle = { region ->
+        val back = figure.side == "back"
+        val keys = muscleParts.keys.filter { anatomicalRegion(it, back) == region }.sortedByDescending { muscles[it]?.exposure ?: 0.0 }
+        if (keys.isNotEmpty()) muscleSheet(keys.joinToString(" · ") { catalogueLabel("muscle", it) }, keys)
+    }
+    figure.contentDescription = if (leaders.isEmpty()) getString(R.string.figure_no_sets)
+        else getString(R.string.figure_said, leaders.joinToString("; ") { "${catalogueLabel("muscle", it.key)}: ${levelLine(it.key)}" })
+
+    // The legend for the ramp, in the same colours as the figure.
+    val legend = LinearLayout(this)
+    panel.addView(legend, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+    LEVEL_WORDS.forEachIndexed { level, word ->
+        legend.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(View(context).apply { setBackgroundColor(loadColour(level)) }, LinearLayout.LayoutParams(-1, dp(8)))
+            addView(TextView(context).apply { text = getString(word); textSize = 11f; maxLines = 2; setTextColor(getColor(R.color.muted)) })
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { if (level > 0) marginStart = dp(4) })
+    }
+    legend.contentDescription = getString(R.string.figure_legend, LEVEL_WORDS.joinToString(", ") { getString(it) })
+    legend.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
 
     // The readings under the figure; each opens its card.
     val line = LinearLayout(this)
@@ -242,7 +325,6 @@ internal fun MainActivity.figureCard(data: JSONObject?, parent: LinearLayout, op
         }
         line.addView(cell, LinearLayout.LayoutParams(0, -2, 1f).apply { if (line.childCount > 0) marginStart = dp(6) })
     }
-    val leaders = muscles.entries.sortedByDescending { it.value.exposure }
     val summary = when {
         figureData == null -> R.string.figure_no_data
         leaders.isEmpty() -> R.string.figure_no_sets
@@ -250,19 +332,9 @@ internal fun MainActivity.figureCard(data: JSONObject?, parent: LinearLayout, op
     }
     if (summary != null) text(getString(summary), 13, parent = panel)
     else button(getString(R.string.figure_muscle_details), parent = panel, look = ActionTone.TEXT) {
-        bottomSheet(getString(R.string.figure_muscle_details)) { _, musclesPanel ->
-            leaders.forEachIndexed { index, (key, sets) ->
-                if (index > 0) divider(musclesPanel, inset = false)
-                text(catalogueLabel("muscle", key), 17, getColor(R.color.ink), musclesPanel).apply {
-                    instrumentType(display = true)
-                    setPadding(0, dp(10), 0, 0)
-                }
-                text(getString(R.string.figure_muscle_counts, sets.direct, sets.assisting), 14, parent = musclesPanel)
-                    .setPadding(0, dp(2), 0, dp(10))
-            }
-        }
+        muscleSheet(getString(R.string.figure_muscle_details), leaders.map { it.key })
     }
-    text(getString(R.string.figure_note), 12, parent = panel).setPadding(0, dp(8), 0, 0)
+    text(getString(R.string.figure_note) + " " + getString(R.string.figure_tap), 12, parent = panel).setPadding(0, dp(8), 0, 0)
 }
 
 /** "Your day" with the Style menu; the plain rings get it too, so the figure can always be turned back on. */

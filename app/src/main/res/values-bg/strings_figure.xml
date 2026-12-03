@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="figure_level_none">Без серии</string>
+    <string name="figure_level_little">Малко (1–4)</string>
+    <string name="figure_level_working">Работи (5–9)</string>
+    <string name="figure_level_well">Добре трениран (10–20)</string>
+    <string name="figure_level_lot">Много (над 20)</string>
+    <string name="figure_muscle_sets">%1$s · %2$s серии за последните 7 дни</string>
+    <string name="figure_trained_by">Упражнения: %1$s</string>
+    <string name="figure_said">Мускули, тренирани през последните 7 дни: %1$s</string>
+    <string name="figure_legend">Цветова скала за сериите през последните 7 дни: %1$s</string>
+    <string name="figure_tap">Докоснете мускул, за да видите сериите и упражненията му.</string>
+</resources>

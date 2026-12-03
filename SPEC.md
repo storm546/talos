@@ -1292,6 +1292,15 @@ a label. The language model is used where it helps.
   ▲/▼ against the usual, the finding), the model's summary as a three-line note, three rings (kcal of target,
   protein of target, 7-day load against the usual week) and one surface of instrument rows (tone dot, label and
   finding, sparkline, mono reading). Everything taps through to the finding sheet.
+- **Talos figure (3 December 2026):** `GET /api/me/today` returns `figure`: `sex` from the latest body tape,
+  `sets` and `assisting_sets` per catalogue muscle over the last 7 days (a set counts once per muscle, as direct when
+  the muscle is primary) and `exercises` per muscle (`{name, name_en}`, most sets first, at most five). The app
+  draws the muscle regions on the body outline at Leonardo's proportions (height equal to the square's side, the
+  groin at its centre) and fills each one on a safety-yellow ramp by direct + 0.5 × assisting sets
+  (`jumpscan.core.MuscleLoad`): none, a little (1–4), working (5–9), well trained (10–20), a lot (over 20), with a
+  legend in words. Tapping a muscle opens its sets and the exercises that trained it; the content description lists
+  the trained muscles. The fill animates only when a level changed since it was last shown (the first Today of a
+  session reveals it once) and not at all when the system removes animations.
 - **Widget:** the Today home-screen widget shows the most important finding (the first to watch, else the first good
   one) under readiness; its own fetch asks for the phone's language.
 - A "not feeling 100%" flag turns the recovery advice into "follow the lighter plan" instead of a harder session.

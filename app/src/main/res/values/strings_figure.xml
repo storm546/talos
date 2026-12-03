@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="figure_level_none">None</string>
+    <string name="figure_level_little">A little (1–4)</string>
+    <string name="figure_level_working">Working (5–9)</string>
+    <string name="figure_level_well">Well trained (10–20)</string>
+    <string name="figure_level_lot">A lot (over 20)</string>
+    <string name="figure_muscle_sets">%1$s · %2$s sets in the last 7 days</string>
+    <string name="figure_trained_by">Trained by: %1$s</string>
+    <string name="figure_said">Muscles trained in the last 7 days: %1$s</string>
+    <string name="figure_legend">Colour scale for sets in the last 7 days: %1$s</string>
+    <string name="figure_tap">Tap a muscle to see its sets and exercises.</string>
+</resources>

@@ -127,7 +127,7 @@ def test_figure_counts_sets_per_primary_muscle_and_takes_sex_from_the_tape(api, 
     client, _ = api
     coach = auth("coach")
     athlete, headers = make_athlete(client, auth)
-    assert today(client, headers)["figure"] == {"sex": None, "sets": {}, "assisting_sets": {}}
+    assert today(client, headers)["figure"] == {"sex": None, "sets": {}, "assisting_sets": {}, "exercises": {}}
     squat = exercise_id(client, coach)
     for n in (1, 2):
         assert client.post("/api/set-logs", headers=headers, json={
@@ -140,4 +140,6 @@ def test_figure_counts_sets_per_primary_muscle_and_takes_sex_from_the_tape(api, 
     muscles = exercise["muscles_primary"]
     assert muscles
     assert figure == {"sex": "female", "sets": {m: 2 for m in muscles},
-                      "assisting_sets": {m: 2 for m in exercise["muscles_secondary"] if m not in muscles}}
+                      "assisting_sets": {m: 2 for m in exercise["muscles_secondary"] if m not in muscles},
+                      "exercises": {m: [{"name": exercise["name"], "name_en": exercise["name_en"]}]
+                                    for m in muscles + exercise["muscles_secondary"]}}
