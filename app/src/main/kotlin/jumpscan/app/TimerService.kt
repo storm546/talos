@@ -35,9 +35,12 @@ internal object TimerState {
     var startedAt = 0L
     var finishedAt = 0L
     var running = false
+    var paused = false
+    var pausedAt = 0L
 
-    fun remainingMs(now: Long = SystemClock.elapsedRealtime()) = (phaseEnd - now).coerceAtLeast(0)
-    fun elapsedMs(now: Long = SystemClock.elapsedRealtime()) = (if (running) now else finishedAt) - startedAt
+    private fun effectiveNow(now: Long) = if (paused) pausedAt else now
+    fun remainingMs(now: Long = SystemClock.elapsedRealtime()) = (phaseEnd - effectiveNow(now)).coerceAtLeast(0)
+    fun elapsedMs(now: Long = SystemClock.elapsedRealtime()) = (if (running) effectiveNow(now) else finishedAt) - startedAt
 }
 
 internal fun clock(ms: Long): String {
@@ -62,6 +65,8 @@ class TimerService : Service() {
         const val START = "jumpscan.timer.START"
         const val ADJUST = "jumpscan.timer.ADJUST"
         const val SKIP = "jumpscan.timer.SKIP"
+        const val PAUSE = "jumpscan.timer.PAUSE"
+        const val RESUME = "jumpscan.timer.RESUME"
         const val STOP = "jumpscan.timer.STOP"
         private const val RUNNING_ID = 41
         private const val DONE_ID = 42
@@ -96,6 +101,8 @@ class TimerService : Service() {
                 state.startedAt = SystemClock.elapsedRealtime()
                 state.phaseEnd = state.startedAt + (state.seconds.firstOrNull() ?: 0) * 1000L
                 state.running = true
+                state.paused = false
+                state.pausedAt = 0L
                 lastBeep = -1
                 getSystemService(NotificationManager::class.java).cancel(DONE_ID)
                 // Bounded: the plan plus a minute, or four hours for a stopwatch.
@@ -119,7 +126,23 @@ class TimerService : Service() {
                 state.phaseEnd = maxOf(now + 1000, state.phaseEnd + intent.getIntExtra("delta", 0) * 1000L)
                 notifyRunning()
             }
-            SKIP -> if (state.running) { state.phaseEnd = SystemClock.elapsedRealtime(); step() }
+            SKIP -> if (state.running && !state.paused) { state.phaseEnd = SystemClock.elapsedRealtime(); step() }
+            PAUSE -> if (state.running && !state.paused) {
+                state.paused = true
+                state.pausedAt = SystemClock.elapsedRealtime()
+                handler.removeCallbacks(tick)
+                notifyRunning()
+            }
+            RESUME -> if (state.running && state.paused) {
+                val gap = SystemClock.elapsedRealtime() - state.pausedAt
+                state.phaseEnd += gap
+                state.startedAt += gap
+                state.paused = false
+                lastBeep = -1
+                handler.removeCallbacks(tick)
+                handler.post(tick)
+                notifyRunning()
+            }
             STOP -> finish(alert = false)
             else -> if (!state.running) stopSelf()
         }
@@ -128,7 +151,7 @@ class TimerService : Service() {
 
     private fun step() {
         val state = TimerState
-        if (!state.running || state.seconds.isEmpty()) return
+        if (!state.running || state.paused || state.seconds.isEmpty()) return
         val now = SystemClock.elapsedRealtime()
         val left = state.phaseEnd - now
         val second = (left + 999) / 1000
@@ -152,6 +175,7 @@ class TimerService : Service() {
         handler.removeCallbacks(tick)
         if (state.running) state.finishedAt = SystemClock.elapsedRealtime()
         state.running = false
+        state.paused = false
         if (alert) {
             say(getString(if (state.kind == "rest") R.string.voice_rest_over else R.string.timer_done))
             tone?.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 900)
@@ -200,13 +224,21 @@ class TimerService : Service() {
         val state = TimerState
         val stopwatch = state.seconds.isEmpty()
         val wall = System.currentTimeMillis()
-        return Notification.Builder(this, "timer").setSmallIcon(R.drawable.ic_timer).setOngoing(true).setOnlyAlertOnce(true)
+        val builder = Notification.Builder(this, "timer").setSmallIcon(R.drawable.ic_timer).setOngoing(true).setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_STOPWATCH).setContentIntent(openApp())
-            .setContentTitle(state.labels.getOrNull(state.index) ?: getString(R.string.timer_title))
-            .setContentText(state.details.getOrNull(state.index).orEmpty())
-            .setUsesChronometer(true).setChronometerCountDown(!stopwatch)
-            .setWhen(if (stopwatch) wall - state.elapsedMs() else wall + state.remainingMs())
-            .addAction(Notification.Action.Builder(null, getString(R.string.timer_stop), PendingIntent.getService(this, 1,
+        if (state.paused) {
+            builder.setContentTitle(getString(R.string.timer_paused))
+                .setContentText(getString(R.string.timer_paused_remaining, clock(state.remainingMs())))
+        } else {
+            builder.setContentTitle(state.labels.getOrNull(state.index) ?: getString(R.string.timer_title))
+                .setContentText(state.details.getOrNull(state.index).orEmpty())
+                .setUsesChronometer(true).setChronometerCountDown(!stopwatch)
+                .setWhen(if (stopwatch) wall - state.elapsedMs() else wall + state.remainingMs())
+        }
+        if (state.kind != "rest") builder.addAction(Notification.Action.Builder(null, getString(if (state.paused) R.string.timer_resume else R.string.timer_pause),
+                PendingIntent.getService(this, 2, Intent(this, TimerService::class.java)
+                    .setAction(if (state.paused) RESUME else PAUSE), PendingIntent.FLAG_IMMUTABLE)).build())
+        return builder.addAction(Notification.Action.Builder(null, getString(R.string.timer_stop), PendingIntent.getService(this, 1,
                 Intent(this, TimerService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)).build())
             .build()
     }

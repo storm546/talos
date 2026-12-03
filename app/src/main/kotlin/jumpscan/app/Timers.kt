@@ -190,13 +190,17 @@ internal fun MainActivity.timerRunning() {
         .also { panel.addView(it, LinearLayout.LayoutParams(-1, dp(16)).apply { topMargin = dp(16); bottomMargin = dp(6) }) }
     val elapsed = text("", 13, getColor(R.color.on_hero), panel).apply { gravity = Gravity.CENTER; instrumentType(numeric = true) }
     val controls = row(center = false)
-    button(getString(R.string.timer_stop), parent = controls) { timerCommand(TimerService.STOP) }
-        .apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { topMargin = dp(12) } }
+    val pause = button(getString(if (state.paused) R.string.timer_resume else R.string.timer_pause), parent = controls, look = ActionTone.TONAL) {
+        if (TimerState.paused) timerCommand(TimerService.RESUME) else timerCommand(TimerService.PAUSE)
+    }.apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { topMargin = dp(12) } }
     if (!stopwatch) button(getString(R.string.timer_skip), parent = controls, look = ActionTone.TONAL) { timerCommand(TimerService.SKIP) }
+        .apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { topMargin = dp(12); marginStart = dp(8) } }
+    button(getString(R.string.timer_stop), parent = controls) { timerCommand(TimerService.STOP) }
         .apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { topMargin = dp(12); marginStart = dp(8) } }
     text(getString(R.string.timer_background_note), 13).setPadding(0, dp(14), 0, 0)
     ticker(big) {
         if (!state.running) return@ticker timerFinished()
+        pause.text = getString(if (state.paused) R.string.timer_resume else R.string.timer_pause)
         val now = SystemClock.elapsedRealtime()
         if (stopwatch) {
             phase.text = getString(R.string.timer_stopwatch).uppercase(locale)
