@@ -252,7 +252,7 @@ def test_no_third_party_product_names_in_shipped_coaching_code():
         assert word not in text
 
 
-# --- adaptive expenditure and the weekly program: faithful to the owner's reference (1e-9) ---
+# --- adaptive expenditure and weekly targets on fixed test data ---
 
 
 @pytest.fixture
