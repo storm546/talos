@@ -17,7 +17,7 @@
     <string name="hc_unavailable">Health Connect is not available on this phone.</string>
     <string name="hc_nothing">Health Connect has nothing new for this yet.</string>
     <string name="hc_skipped">%1$s from Health Connect (%2$s) is outside the allowed range and was not filled.</string>
-    <string name="hc_no_hrv">Samsung Health does not share HRV with Health Connect; type it in if you measure it.</string>
+    <string name="hc_no_hrv">Samsung Health does not share heart rate variability with Health Connect; type it in if you measure it.</string>
     <string name="hc_resting_estimated">Resting heart rate, estimated from night heart rate (bpm)</string>
     <string name="hc_session_offer">%1$s: %2$s %3$d min — add?</string>
     <string name="hc_session_add">Add</string>
@@ -31,7 +31,7 @@
     <string name="hc_workout">Workout</string>
     <string name="hc_p_resting">resting heart rate</string>
     <string name="hc_p_heart">heart rate</string>
-    <string name="hc_p_hrv">HRV</string>
+    <string name="hc_p_hrv">heart rate variability</string>
     <string name="hc_p_sleep">sleep</string>
     <string name="hc_p_steps">steps</string>
     <string name="hc_p_weight">weight</string>
