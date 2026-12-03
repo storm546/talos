@@ -222,4 +222,5 @@
     <string name="body_deleted">Photo deleted.</string>
     <string name="body_photo_saved">Photo saved on this phone.</string>
     <string name="body_points">%1$s pp</string>
+    <string name="nutr_terms">Energy you burn: the calories your body uses in a day, training included, estimated from your food log and weight.\nMaintenance: eating about as much as you burn, so your weight stays the same.\nDeficit: eating less than you burn, so your weight goes down.\nSurplus: eating more than you burn, so your weight goes up.\nMacros: protein, carbs and fat, the three parts of food that give it calories.</string>
 </resources>

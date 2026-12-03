@@ -378,6 +378,7 @@ private fun MainActivity.insightPage(day: String, days: Int, data: Insight, mess
     // Expenditure and the weekly check-in.
     section(R.string.nutr_program).setPadding(0, dp(22), 0, 0)
     text(getString(R.string.nutr_coach_note), 13)
+    text(getString(R.string.nutr_terms), 13)
     val estimate = data.expenditure?.optJSONObject("expenditure")
     if (estimate == null) text(getString(R.string.nutr_no_expenditure), 14)
     else {
