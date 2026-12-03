@@ -51,7 +51,7 @@ def check():
         assert page.evaluate('getComputedStyle(document.documentElement).colorScheme') == 'light'
         page.emulate_media(color_scheme='dark')
         assert page.evaluate('getComputedStyle(document.documentElement).colorScheme') == 'dark'
-        accents = {'ember': ('#ff965b', '#9f4114'), 'ocean': ('#5eb8ff', '#1f5fa8'), 'forest': ('#7fd88f', '#2e6b3a'),
+        accents = {'ember': ('#ffd400', '#7a5a00'), 'ocean': ('#5eb8ff', '#1f5fa8'), 'forest': ('#7fd88f', '#2e6b3a'),
                    'lavender': ('#b9a6f0', '#5b44a8'), 'ruby': ('#ff7a8a', '#a3263a')}
         for theme, index in (('dark', 0), ('light', 1)):
             page.emulate_media(color_scheme=theme)
@@ -346,6 +346,9 @@ def check():
         page.locator('.board-table').wait_for()
         assert sorted(page.locator('.board-table tbody td:nth-child(2)').all_text_contents()) == ['Александра И.', 'Даниел С.']
         assert page.locator('.board-hidden').inner_text().endswith(': 4')
+        # The board now leads with training (active days); pick jump height before checking the flight lanes.
+        page.locator('.board-controls').get_by_role('button', name='Височина на скока', exact=True).click()
+        page.locator('.board-controls button[aria-pressed=true]', has_text='Височина на скока').wait_for()
         assert page.locator('.board-lanes .flight-lane').count() == 2
         page.locator('.board-controls').get_by_role('button', name='Време във въздуха', exact=True).click()
         page.locator('.board-controls button[aria-pressed=true]', has_text='Време във въздуха').wait_for()
@@ -353,8 +356,7 @@ def check():
         page.locator('.board-controls').get_by_role('button', name='30 дни', exact=True).click()
         page.locator('.board-controls button[aria-pressed=true]', has_text='30 дни').wait_for()
         page.locator('#board-group').select_option(label='Състезатели')
-        page.locator('.board-table tbody tr').first.wait_for()
-        assert page.locator('.board-table tbody tr').count() == 1
+        expect(page.locator('.board-table tbody tr')).to_have_count(1)
         page.locator('#board-group').select_option(label='Целият клуб')
         page.locator('.board-controls').get_by_role('button', name='Височина на скока', exact=True).click()
         page.locator('.board-controls button[aria-pressed=true]', has_text='Височина на скока').wait_for()

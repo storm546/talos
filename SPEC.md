@@ -758,8 +758,10 @@ Records are computed from data the server already holds; nothing new is measured
 - **Personal records:** `GET /api/athletes/{id}/records` (athlete own, coach own club, admin all; cross-club
   404) returns, per measure, the best value, its date and source id, and the previous best: jump height
   (best of non-warning jumps; uncertain results excluded and counted), flight time, heaviest logged set per
-  exercise (load and reps), estimated one-rep max per exercise (Epley, sets of at most 10 reps), and longest
-  validated form hold. A new record publishes a `record` event (no values) and the athlete's app shows it.
+  exercise (load and reps), estimated one-rep max per exercise (Epley, sets of at most 10 reps), most reps in one
+  set without added weight per exercise (`most_reps`, unit `reps`; sets with no load or load 0, such as pull-ups),
+  and longest validated form hold. Records are computed on every read, so deleting a set, jump or form set
+  removes or replaces any record it held; deleting a workout keeps its sets and their records. A new record publishes a `record` event (no values) and the athlete's app shows it.
 - **Leaderboard:** `GET /api/clubs/me/leaderboard?measure=jump_height|flight_time&period=30|90|all&group_id=`
   (members of the caller's club). Each athlete appears only if they opted in
   (`PATCH /api/me/profile {leaderboard_opt_in: bool}`, default false); athletes marked under 18 appear only

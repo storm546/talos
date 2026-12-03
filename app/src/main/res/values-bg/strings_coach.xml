@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Most repetitions in one set without added weight (bodyweight exercises such as pull-ups). -->
+    <string name="records_most_reps">%1$d повторения без допълнителна тежест</string>
+</resources>

@@ -157,17 +157,23 @@ def compute_records(db, athlete_id, catalogue):
         add(measure, "ms", "measurement", rows, lambda row: row["value"],
             rank=(lambda row: -row["value"]) if faster else None, **dict(extra))
 
+    # Sets with a load give the heaviest set and estimated one-rep max; sets without one (bodyweight, such as
+    # pull-ups or push-ups) give the most repetitions in one set. Records are computed on every read, so editing
+    # or deleting a set changes them at once.
     sets = {}
     for row in db.execute(
             "SELECT set_logs.id, day AS date, exercise_id, exercises.name, reps, load_kg FROM set_logs "
-            "JOIN exercises ON exercises.id = set_logs.exercise_id WHERE athlete_id = ? AND load_kg > 0 "
+            "JOIN exercises ON exercises.id = set_logs.exercise_id WHERE athlete_id = ? "
             "ORDER BY day, set_logs.id", (athlete_id,)):
         sets.setdefault((row["name"], row["exercise_id"]), []).append(dict(row))
     for (name, exercise_id), rows in sorted(sets.items()):
-        add("heaviest_set", "kg", "set_log", rows, lambda row: row["load_kg"],
+        loaded = [r for r in rows if r["load_kg"]]
+        add("heaviest_set", "kg", "set_log", loaded, lambda row: row["load_kg"],
             rank=lambda row: (row["load_kg"], row["reps"]), exercise_id=exercise_id, exercise=name)
-        add("estimated_1rm", "kg", "set_log", [r for r in rows if r["reps"] <= EPLEY_MAX_REPS],
+        add("estimated_1rm", "kg", "set_log", [r for r in loaded if r["reps"] <= EPLEY_MAX_REPS],
             lambda row: epley(row["load_kg"], row["reps"]), exercise_id=exercise_id, exercise=name)
+        add("most_reps", "reps", "set_log", [r for r in rows if not r["load_kg"]], lambda row: row["reps"],
+            exercise_id=exercise_id, exercise=name)
     return {"athlete_id": athlete_id, "excluded_jumps": excluded, "records": records}
 
 

@@ -994,6 +994,72 @@ def test_review_upload_missing_or_invisible_session_is_422(api, auth, session):
     assert client.post("/api/jumps", headers=athlete, json={**METRICS, "session_id": sid}).status_code == 422
 
 
+def test_deleting_group_makes_sessions_club_wide(api, auth):
+    client, path = api
+    coach = auth("coach")
+    athlete1 = auth("athlete1")
+    gid = client.post("/api/groups", headers=coach, json={"name": "Изтриваема"}).json()["id"]
+    aid = user_id(path, "athlete1")
+    assert client.put(f"/api/groups/{gid}/members", headers=coach, json={"athlete_ids": [aid]}).status_code == 200
+    sid = client.post("/api/sessions", headers=coach, json=session_body(group_id=gid)).json()["id"]
+    assert client.delete(f"/api/groups/{gid}", headers=coach).status_code == 204
+    with main.database(path) as db:
+        assert db.execute("SELECT group_id FROM sessions WHERE id = ?", (sid,)).fetchone()[0] is None
+        assert db.execute("SELECT COUNT(*) FROM group_members WHERE group_id = ?", (gid,)).fetchone()[0] == 0
+    # The group's session now belongs to the whole club, so an athlete still sees it.
+    assert any(s["id"] == sid for s in client.get("/api/sessions", headers=athlete1).json())
+
+
+def test_team_checkins_scales_to_many_athletes(api, auth):
+    client, path = api
+    coach = auth("coach")
+    now = time.time()
+    with main.database(path) as db:
+        club_id = db.execute("SELECT id FROM clubs WHERE name = 'Демо клуб'").fetchone()[0]
+        db.executemany(
+            "INSERT INTO users(club_id, email, name, role, password_salt, password_hash) "
+            "VALUES (?, ?, ?, 'athlete', x'', x'')",
+            [(club_id, f"athlete{i}@scale.test", f"Спортист {i}") for i in range(200)])
+        ids = [row[0] for row in db.execute(
+            "SELECT id FROM users WHERE email LIKE '%@scale.test' ORDER BY id")]
+        db.executemany(
+            "INSERT INTO checkins(athlete_id, day, sleep, fatigue, soreness, stress, mood, "
+            "training_minutes, rpe, created_at, updated_at) VALUES (?, ?, 4, 4, 4, 4, 4, 60, 6, ?, ?)",
+            [(aid, today(), now, now) for aid in ids])
+        db.commit()
+    started = time.time()
+    roster = client.get("/api/checkins/team", params={"day": today()}, headers=coach).json()
+    elapsed = time.time() - started
+    assert len(roster) == 206  # 6 seeded athletes plus the 200 added here
+    assert sum(1 for row in roster if row["name"].startswith("Спортист ") and row["wellbeing"] == 20) == 200
+    assert elapsed < 5, f"team check-ins for 200 athletes took {elapsed:.1f}s"
+
+
+def test_concurrent_comments_both_persist(api, auth):
+    client, path = api
+    coach = auth("coach")
+    athlete = auth("athlete1")
+    aid = user_id(path, "athlete1")
+    bodies = ("От треньора", "От спортиста")
+    before = {c["body"] for c in client.get("/api/comments", params={"athlete_id": aid},
+                                            headers=coach).json()}
+    unread_before = client.get("/api/me/unread", headers=athlete).json()["comments"]
+
+    def post(args):
+        headers, body = args
+        return client.post("/api/comments", headers=headers,
+                           json={"athlete_id": aid, "body": body}).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(post, [(coach, bodies[0]), (athlete, bodies[1])]))
+    assert sorted(responses) == [201, 201]
+    thread = {c["body"] for c in client.get("/api/comments", params={"athlete_id": aid},
+                                            headers=coach).json()}
+    assert set(bodies) <= thread and set(bodies).isdisjoint(before)
+    # Only the coach's comment adds to the athlete's unread count; their own does not.
+    assert client.get("/api/me/unread", headers=athlete).json()["comments"] == unread_before + 1
+
+
 def test_review_event_proxy_buffering_disabled(api, auth):
     client, path = api
     coach = auth("coach")
