@@ -154,6 +154,15 @@ def test_checkin_accepts_heart_rate_hrv_and_sleep_times(api, auth):
     assert export["checkins"][0]["resting_hr"] == 52 and export["training_sessions"] == []
 
 
+def test_sleep_crossing_midnight_counts_the_whole_night(api, auth):
+    client, path = api
+    athlete, headers = make_athlete(client, auth)
+    put_checkin(client, headers, 0, bedtime="23:30", wake_time="00:30")
+    sleep = factors(client.get(f"/api/athletes/{athlete}/readiness?days=1", headers=headers).json())["sleep"]
+    assert sleep["sleep"]["hours"] == 1.0  # 30 + 30 minutes, across the day boundary
+    assert sleep["state"] == "worse"  # far below the 8-10 h need, so it is said plainly
+
+
 def test_readiness_from_personal_baselines_with_factors(api, auth):
     client, path = api
     athlete, headers = make_athlete(client, auth)
