@@ -136,6 +136,13 @@ def program_targets(expenditure, goal, rate_kg_week, protein, fat, effective_dat
 
     calories = expenditure +/- 7700 * rate / 7 (maintain holds); carbs fill the remainder after protein and
     fat. Raises ValueError when the calorie target leaves no room, exactly as the reference method does.
+
+    Sources: 4 kcal per gram of protein and carbohydrate and 9 kcal per gram of fat are the general Atwater
+    factors (FAO, "Food energy - methods of analysis and conversion factors", 2003, ch. 3). 7700 kcal per kg of
+    body-weight change is the classic approximation of Wishnofsky (Am J Clin Nutr 6:542, 1958); it is rough for
+    short spans, which is why the expenditure itself is re-estimated from the athlete's own logs every day.
+    The 0-2 kg/week rate limit is the API contract (SPEC 6.3); the 1500 kcal floor and the under-18 rule are
+    applied afterwards by training_nutrition.check_target, never here.
     """
     if expenditure is None:
         raise ValueError("Save an expenditure seed on or before this date first.")
@@ -149,3 +156,11 @@ def program_targets(expenditure, goal, rate_kg_week, protein, fat, effective_dat
     return {"effective_date": effective_date, "expires_on": _shift(effective_date, 7), "goal": goal,
             "rate_kg_week": rate_kg_week, "expenditure_kcal": value, "mode": expenditure["status"],
             "calories": calories, "protein": protein, "fat": fat, "carbs": carbs}
+
+
+def rounded_target(rec):
+    """Whole-number calories and grams that still add up: carbs are recomputed from the rounded calories,
+    protein and fat, so 4 x protein + 4 x carbs + 9 x fat is within 2 kcal of the calories shown."""
+    calories, protein, fat = round(rec["calories"]), round(rec["protein"]), round(rec["fat"])
+    return {"calories": calories, "protein_g": protein, "carbs_g": max(0, round((calories - 4 * protein - 9 * fat) / 4)),
+            "fat_g": fat}
