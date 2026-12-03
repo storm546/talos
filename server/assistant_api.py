@@ -184,6 +184,7 @@ def prune(db, now):
 def delete_data(db, user_id):
     db.execute("DELETE FROM assistant_conversations WHERE user_id = ?", (user_id,))
     db.execute("DELETE FROM assistant_proposals WHERE user_id = ?", (user_id,))
+    db.execute("DELETE FROM assistant_requests WHERE user_id = ?", (user_id,))
 
 
 def deletion_id(db, user_id):
