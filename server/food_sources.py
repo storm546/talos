@@ -238,31 +238,43 @@ def _number(value):
 
 
 def off_food(product, code):
-    """Normalise an Open Food Facts product to per-100 g values, or None when the label is incomplete."""
+    """Normalise an Open Food Facts product to per-100 g values, or None when the label is incomplete.
+
+    Per-100 g fields win. A label that only gives per-serving values is scaled to 100 g when the serving size
+    is in grams. Energy falls back from kcal to kJ (1 kcal = 4.184 kJ; OFF's plain `energy` field is kJ).
+    A label whose protein, carbs and fat add up to more than 100 g per 100 g is rejected as impossible.
+    """
     if not isinstance(product, dict) or not isinstance(product.get("nutriments"), dict):
         return None
     n = product["nutriments"]
-    kcal = _number(n.get("energy-kcal_100g"))
-    if kcal is None and _number(n.get("energy-kj_100g")) is not None:
-        kcal = _number(n["energy-kj_100g"]) / 4.184
-    values = {"kcal": kcal, "protein_g": _number(n.get("proteins_100g")),
-              "carbs_g": _number(n.get("carbohydrates_100g")), "fat_g": _number(n.get("fat_100g"))}
-    if any(v is None for v in values.values()) or values["kcal"] > 1000 or \
-            any(values[k] > 100 for k in ("protein_g", "carbs_g", "fat_g")):
-        return None
-    detail = {}
-    for key, field, scale in (("fiber", "fiber_100g", 1), ("sugar", "sugars_100g", 1),
-                              ("saturated_fat", "saturated-fat_100g", 1), ("sodium", "sodium_100g", 1000)):
-        if (value := _number(n.get(field))) is not None:
-            detail[key] = value * scale
-    if "sodium" not in detail and (salt := _number(n.get("salt_100g"))) is not None:
-        detail["sodium"] = salt / 2.5 * 1000
     servings = []
     size = product.get("serving_size")
     if isinstance(size, str) and (grams := re.search(r"(\d+(?:[.,]\d+)?)\s*g\b", size)):
         weight = float(grams.group(1).replace(",", "."))
         if 0 < weight <= 5000:
             servings.append({"label": size.strip()[:60], "grams": weight})
+
+    def per100(field):
+        if (value := _number(n.get(f"{field}_100g"))) is not None:
+            return value
+        if servings and (value := _number(n.get(f"{field}_serving"))) is not None:
+            return value * 100 / servings[0]["grams"]
+        return None
+
+    kcal = per100("energy-kcal")
+    if kcal is None and (kj := next((v for v in (per100("energy-kj"), per100("energy")) if v is not None), None)) is not None:
+        kcal = kj / 4.184
+    values = {"kcal": kcal, "protein_g": per100("proteins"), "carbs_g": per100("carbohydrates"), "fat_g": per100("fat")}
+    if any(v is None for v in values.values()) or values["kcal"] > 1000 or \
+            values["protein_g"] + values["carbs_g"] + values["fat_g"] > 101:
+        return None
+    detail = {}
+    for key, field, scale in (("fiber", "fiber", 1), ("sugar", "sugars", 1),
+                              ("saturated_fat", "saturated-fat", 1), ("sodium", "sodium", 1000)):
+        if (value := per100(field)) is not None:
+            detail[key] = value * scale
+    if "sodium" not in detail and (salt := per100("salt")) is not None:
+        detail["sodium"] = salt / 2.5 * 1000
     name = product.get("product_name") if isinstance(product.get("product_name"), str) else ""
     brand = product.get("brands") if isinstance(product.get("brands"), str) else ""
     return {"name_bg": (name.strip() or code)[:100], "brand": brand.strip()[:100], "barcode": code,
