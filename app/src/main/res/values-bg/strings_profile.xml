@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="assistant_copy">Копирай отговора</string>
+    <string name="assistant_copy">Копирайте отговора</string>
     <string name="assistant_copied">Отговорът е копиран.</string>
     <string name="assistant_prompt_today">Какво съм записал днес?</string>
     <string name="assistant_prompt_plan">Какво имам по план днес?</string>

@@ -122,7 +122,8 @@ class TimerService : Service() {
                 handler.post(tick)
             }
             ADJUST -> if (state.running) {
-                val now = SystemClock.elapsedRealtime()
+                // While paused the clock is frozen at pausedAt, so adjust against that, not the real time.
+                val now = if (state.paused) state.pausedAt else SystemClock.elapsedRealtime()
                 state.phaseEnd = maxOf(now + 1000, state.phaseEnd + intent.getIntExtra("delta", 0) * 1000L)
                 notifyRunning()
             }
@@ -139,6 +140,9 @@ class TimerService : Service() {
                 state.startedAt += gap
                 state.paused = false
                 lastBeep = -1
+                // The wake lock from START may have timed out during a long pause; renew it for what is left.
+                val left = if (state.seconds.isEmpty()) 4 * 3600_000L else state.remainingMs() + state.seconds.drop(state.index + 1).sum() * 1000L + 60_000L
+                wake?.acquire(left)
                 handler.removeCallbacks(tick)
                 handler.post(tick)
                 notifyRunning()

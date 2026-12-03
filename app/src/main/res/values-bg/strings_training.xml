@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="timer_pause">Пауза</string>
-    <string name="timer_resume">Продължи</string>
+    <string name="timer_resume">Продължете</string>
     <string name="timer_paused">Таймерът е на пауза</string>
     <string name="timer_paused_remaining">Остава: %1$s</string>
     <string name="workout_unfinished_title">Незавършена тренировка</string>
