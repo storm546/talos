@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="form_experimental_label">Експериментално: %1$s</string>
+    <string name="form_setup_label">Телефон: %1$s</string>
+    <string name="form_open_guide">Как се прави</string>
+</resources>
