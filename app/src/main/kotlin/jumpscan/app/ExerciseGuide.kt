@@ -129,3 +129,19 @@ internal fun catalogueCamera(exercise: JSONObject): jumpscan.core.FormExercise? 
     }
     return jumpscan.core.FormExercises.all.firstOrNull { it.nameEn.equals(canonical, ignoreCase = true) }
 }
+
+/** The catalogue entry for a name shown elsewhere (plans, history), loaded or built in. */
+internal fun MainActivity.catalogueExercise(name: String): JSONObject? =
+    (gymData?.exercises.orEmpty() + offlineExerciseLibrary()).firstOrNull { it.optString("name") == name || it.optString("name_en") == name }
+
+/** The built-in exercise a camera exercise tracks; the form ids are read at runtime, never listed here. */
+internal fun MainActivity.catalogueExercise(camera: jumpscan.core.FormExercise): JSONObject? =
+    offlineExerciseLibrary().firstOrNull { catalogueCamera(it)?.id == camera.id }
+
+/** A quiet "Exercise guide" action wherever an exercise is named; nothing when no entry is known. */
+internal fun MainActivity.guideAction(exercise: JSONObject?, parent: android.widget.LinearLayout) {
+    exercise ?: return
+    button(getString(R.string.guide_title), parent = parent, look = ActionTone.TEXT) {
+        exerciseGuideSheet(exercise, gymData?.exercises ?: offlineExerciseLibrary(), exerciseKit())
+    }.contentDescription = getString(R.string.guide_title) + ": " + catalogueName(exercise)
+}

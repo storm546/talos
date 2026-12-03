@@ -41,4 +41,10 @@
     <string name="today_simple_kcal">Записани %1$s ккал</string>
     <string name="guide_library">Библиотека с упражнения</string>
     <string name="guide_custom_selection">Мое оборудване</string>
+    <string name="guide_setup">Подготовка</string>
+    <string name="guide_cues">Ключови моменти</string>
+    <string name="guide_mistakes">Чести грешки</string>
+    <string name="guide_secondary">Помагат и · %1$s</string>
+    <string name="guide_easier">По-лесно · %1$s</string>
+    <string name="guide_harder">По-трудно · %1$s</string>
 </resources>

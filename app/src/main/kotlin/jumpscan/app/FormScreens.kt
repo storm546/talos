@@ -176,6 +176,7 @@ private fun MainActivity.exerciseCard(exercise: FormExercise, icon: String, repl
         if (replay) setOnLongClickListener { choose(); openLiveForm(true); true }
     }
     iconButton("gallery", getString(R.string.ui_video_for, exercise.label(bg)), head) { choose(); formVideo() }
+    guideAction(catalogueExercise(exercise), panel)
     if (exercise.sided) {
         val sides = row(panel, 6).apply { setPadding(dp(52), 0, 0, 0) }
         val toggles = listOf("L" to R.string.form_left, "R" to R.string.form_right).map { (value, label) ->

@@ -506,10 +506,16 @@ internal fun MainActivity.programs(message: String? = null) {
             for (day in program.getJSONArray("days").objects()) {
                 val items = day.getJSONArray("items").objects()
                 text(day.optString(if (bg) "name" else "name_en", day.getString("name")), 14, getColor(R.color.muted)).setPadding(0, dp(8), 0, 0)
-                text(items.joinToString("\n") {
-                    val dose = if (it.optBoolean("hold")) getString(R.string.programs_hold, it.getInt("sets")) else "${it.getInt("sets")}×${it.getInt("reps")}"
-                    "${it.optString(if (bg) "exercise" else "exercise_en", it.getString("exercise"))}  $dose"
-                }, 15)
+                for (item in items) {
+                    val dose = if (item.optBoolean("hold")) getString(R.string.programs_hold, item.getInt("sets")) else "${item.getInt("sets")}×${item.getInt("reps")}"
+                    val line = text("${item.optString(if (bg) "exercise" else "exercise_en", item.getString("exercise"))}  $dose", 15)
+                    // Underlined lines open the exercise guide.
+                    catalogueExercise(item.getString("exercise"))?.let { exercise ->
+                        line.paintFlags = line.paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
+                        line.minHeight = dp(48)
+                        line.setOnClickListener { exerciseGuideSheet(exercise, gymData?.exercises ?: offlineExerciseLibrary(), exerciseKit()) }
+                    }
+                }
             }
             button(getString(R.string.programs_adopt)) {
                 work(getString(R.string.feature_saving), { featureApi().post("/api/programs/${program.getString("key")}/adopt", JSONObject()) }, { result ->
