@@ -3,18 +3,16 @@
 <head>
 <meta charset="utf-8">
 <title>Talos — презентация</title>
-<!-- Defence deck, 15 slides at 16:9, in the app's own look (dark, one orange accent, Space Grotesk).
-     `node docs/build.cjs slides.html` prints one slide per PDF page.
-     Screenshots: docs/img/scr-*.png, taken from 1.4.0-beta33 against the live server on 28.11.2026. -->
+<!-- Fifteen 16:9 slides. App and web captures come from Documentation V2. -->
 <style>
-/* Inter Tight (OFL, docs/fonts): a grotesk with Cyrillic; Space Grotesk, the app's face, has no Cyrillic. */
+/* Inter Tight (OFL, docs/fonts) includes Cyrillic. */
 @font-face { font-family: "Grotesk"; src: url("fonts/inter-tight-cyrillic-wght-normal.woff2"); font-weight: 100 900;
   unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
 @font-face { font-family: "Grotesk"; src: url("fonts/inter-tight-latin-wght-normal.woff2"); font-weight: 100 900; }
 @font-face { font-family: "Mono"; src: url("../server/static/fonts/jetbrainsmono_regular.woff2"); }
 @page { size: 297mm 167.06mm; margin: 0; }
 * { box-sizing: border-box; }
-:root { --paper: #141619; --surface: #212428; --line: #34383d; --ink: #f4f1e9; --muted: #b6b4ae; --accent: #ff965b; --good: #98d7c8; }
+:root { --paper: #141619; --surface: #212428; --line: #34383d; --ink: #f4f1e9; --muted: #b6b4ae; --accent: #ffd400; --good: #98d7c8; }
 html, body { margin: 0; background: var(--paper); }
 body { font-family: "Grotesk", "Liberation Sans", sans-serif; color: var(--ink); }
 .slide { width: 297mm; height: 167.06mm; padding: 14mm 17mm 12mm; position: relative; overflow: hidden;
@@ -80,7 +78,7 @@ td.hi { color: var(--accent); }
   </div>
   <div class="who">Адриан Пламенов Атанасов · XII клас<br>ГПЧЕ „Ромен Ролан“, Стара Загора<br>Ръководител: Ивелина Глинджурска</div>
   <div class="side">
-    <div class="phone"><img src="img/scr-today.png" alt="Днес"></div>
+    <div class="phone"><img src="img/dokumentacia-v2-android-figure.png" alt="Витрувианската фигура в „Твоят ден“"></div>
   </div>
 </section>
 
@@ -102,18 +100,12 @@ td.hi { color: var(--accent); }
   <p class="kicker">Решението</p>
   <h1>Скокът в центъра, <em>тренировката около него</em></h1>
   <div class="row">
-    <div class="phones">
-      <div class="phone s"><img src="img/scr-form.png" alt="Техника"></div>
-      <div class="phone s"><img src="img/scr-food.png" alt="Храна"></div>
-      <div class="phone s"><img src="img/scr-workout.png" alt="Тренировка"></div>
-    </div>
-    <div class="grow">
-      <ul>
-        <li><b>Скок:</b> височина, сгъване, колене навътре, сигнал за преглед</li><li><b>Техника:</b> брояч на повторения, обхват, баланс, спринт</li>
-        <li><b>Храна:</b> 13 588 храни, баркод, снимка на чинията, цели</li>
-        <li><b>Тренировка:</b> серии с почивка, програми, рекорди, седмична серия</li>
-        <li><b>Днес:</b> готовност, сън и натоварване, обяснени с думи</li>
-      </ul>
+    <div class="grid3">
+      <div class="card"><h3>Скок</h3><p>Височина, време на полет, сгъване, колене навътре и сигнал за преглед.</p></div>
+      <div class="card"><h3>Техника</h3><p>Броене на повторения, обхват, баланс и полеви тестове.</p></div>
+      <div class="card"><h3>Храна</h3><p>Дневник, баркод, снимка на хранене, рецепти и дневни цели.</p></div>
+      <div class="card"><h3>Тренировка</h3><p>Серии, таймер за почивка, програми и каталог с 81 упражнения.</p></div>
+      <div class="card"><h3>Днес</h3><p>Дневни цели, сън, готовност и натоварване спрямо личната база.</p></div>
     </div>
   </div>
   <img class="mark" src="../server/static/wordmark.svg" alt=""><span class="num">03</span>
@@ -132,8 +124,7 @@ td.hi { color: var(--accent); }
       </div>
     </div>
     <div class="phones">
-      <div class="phone s"><img src="img/scr-jump.png" alt="Тест със скок"></div>
-      <div class="phone s"><img src="img/scr-knee-check.png" alt="Сигнал за преглед"></div>
+      <div class="phone s"><img src="img/dokumentacia-v2-android-history.png" alt="История на скоковете с височина и несигурност"></div>
     </div>
   </div>
   <img class="mark" src="../server/static/wordmark.svg" alt=""><span class="num">04</span>
@@ -150,7 +141,6 @@ td.hi { color: var(--accent); }
       <p class="muted">Пример: t = 360 ms → h ≈ 15,9 cm. При 60 кадъра в секунда един кадър е 16,7 ms, затова всяко число идва с допуск (± 4,3 cm на екрана).</p>
       <p style="margin-top:5mm"><b>Колене навътре:</b> разстоянието между коленете спрямо това между глезените в най-ниската точка. Под 0,6 в 3 скока подред → сигнал (по Noyes и сътр., 2005).</p>
     </div>
-    <div class="phones"><div class="phone s"><img src="img/scr-jump-history.png" alt="История на скоковете"></div></div>
   </div>
   <img class="mark" src="../server/static/wordmark.svg" alt=""><span class="num">05</span>
 </section>
@@ -159,8 +149,8 @@ td.hi { color: var(--accent); }
 <section class="slide">
   <p class="kicker">По желание: треньор</p>
   <h1>Ако имате треньор, <em>той вижда същото</em></h1>
-  <img class="shot" src="img/scr-web-board.png" alt="Табло на треньора" style="height:92mm; align-self:flex-start">
-  <p class="cap">Кой е попълнил днес, последният скок на всеки, сесии, планове. Нов резултат се появява сам, без презареждане (Server-Sent Events).</p>
+  <img class="shot" src="img/dokumentacia-v2-web-catalogue.png" alt="Каталог на упражненията в уеб панела" style="height:92mm; align-self:flex-start">
+  <p class="cap">Готовност на отбора, измервания, сесии, планове и каталог на упражненията. Нов резултат се появява сам, без презареждане (Server-Sent Events).</p>
   <img class="mark" src="../server/static/wordmark.svg" alt=""><span class="num">06</span>
 </section>
 
@@ -247,13 +237,13 @@ td.hi { color: var(--accent); }
 <!-- 12 -->
 <section class="slide">
   <p class="kicker">Качество</p>
-  <h1>815 автоматични теста</h1>
+  <h1>Автоматични проверки</h1>
   <div class="grid3">
-    <div class="card"><div class="stat">707</div><p style="margin-top:3mm">минаващи теста на сървъра (pytest): права, роли, проверка на данните, атаки</p></div>
-    <div class="card"><div class="stat">108</div><p style="margin-top:3mm">теста на ядрото (JUnit): формули, броене, паритет телефон–видео</p></div>
-    <div class="card"><div class="stat">405</div><p style="margin-top:3mm">записа в Git от 16.11.2026; кодът е публичен в GitHub</p></div>
+    <div class="card"><h3>Сървър</h3><p>Права, роли, входни данни и изолация между клубовете (pytest).</p></div>
+    <div class="card"><h3>Ядро</h3><p>Формули, броене и съответствие между анализа на телефона и валидатора (JUnit).</p></div>
+    <div class="card"><h3>Уеб панел</h3><p>Вход и основни действия в браузъра (Playwright).</p></div>
   </div>
-  <p class="note">Плюс проверки на приложението на емулатор (вход, всички екрани, двата езика) и проверки на уеб панела с Playwright.</p>
+  <p class="note">Android проверките обхващат входа, навигацията и ключови действия. Приложението и уеб панелът поддържат български и английски.</p>
   <img class="mark" src="../server/static/wordmark.svg" alt=""><span class="num">12</span>
 </section>
 
@@ -282,7 +272,6 @@ td.hi { color: var(--accent); }
       <p><b>Не е проверено:</b> дали сигналът хваща истински риск (нужни са данни от хора с контузия); скорост и батерия на реален телефон.</p>
       <p><b>Следва:</b> проверка на сигнала с физиотерапевт, още упражнения през прага, Google Play.</p>
     </div>
-    <div class="phones"><div class="phone s"><img src="img/scr-profile.png" alt="Профил"></div></div>
   </div>
   <img class="mark" src="../server/static/wordmark.svg" alt=""><span class="num">14</span>
 </section>
