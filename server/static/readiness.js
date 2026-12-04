@@ -139,7 +139,7 @@ function board(content) {
     for (const [value, name] of [['', t('rdAllGroups')], ...groups.map(g => [String(g.id), g.name])]) {
       const option = node('option', name); option.value = value; option.selected = value === String(state.readiness.group); select.append(option);
     }
-    select.addEventListener('change', () => { state.readiness.group = select.value; load('board'); });
+    select.addEventListener('change', () => { state.readiness.group = select.value; run(() => load('board')); });
     controls.append(select);
   }
   const sort = node('select'); sort.id = 'rd-sort'; sort.setAttribute('aria-label', t('rdSort'));

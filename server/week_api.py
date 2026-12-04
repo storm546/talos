@@ -9,7 +9,7 @@ The consistency score is the habit strength of Loop Habit Tracker, uhabits-core 
 `core/src/main/kotlin/jumpscan/core/Consistency.kt`; see LICENSES-AUDIT.md.
 """
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 import hashlib
 import json
 import math
@@ -19,7 +19,7 @@ from fastapi import Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict
 
 from . import assistant_api, readiness_api
-from .display_dates import display_date_range
+from .display_dates import display_date_range, local_today
 
 REASONS = ("ill", "aches", "tired", "busy")
 MODES = ("rest", "lighter")
@@ -147,7 +147,7 @@ def streak(training, plans, last):
 # --- the weekly report ---
 
 def parse_week(value):
-    today = datetime.now(timezone.utc).date()
+    today = local_today()
     current = today - timedelta(days=today.weekday())
     if value is None:
         return current
@@ -163,7 +163,7 @@ def parse_week(value):
 
 def week_facts(c, monday):
     sunday = monday + timedelta(days=6)
-    last = min(sunday, datetime.now(timezone.utc).date())  # the same end day as Today's consistency
+    last = min(sunday, local_today())  # the same end day as Today's consistency
     span = dict(from_=monday.isoformat(), to=sunday.isoformat())
     sessions = c.get("/api/training-sessions")(athlete_id=None, **span, user=c.user, db=c.db)
     previous = c.get("/api/training-sessions")(athlete_id=None, from_=(monday - timedelta(days=7)).isoformat(),
@@ -237,7 +237,7 @@ def install(app, h):
         h.require_role(user, "athlete")
         from .today_api import Context  # today_api imports this module
         monday = parse_week(week)
-        facts = week_facts(Context(app, user, db, datetime.now(timezone.utc).date()), monday)
+        facts = week_facts(Context(app, user, db, local_today()), monday)
         external = assistant_api.model_is_external()
         local_only = bool(user["under_18"])
         if local_only and external:  # minors' data never goes to a cloud model

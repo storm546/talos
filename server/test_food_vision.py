@@ -262,3 +262,12 @@ def test_nvidia_reasoning_models_answer_without_thinking(api, auth, model, monke
     monkeypatch.setenv("JUMPSCAN_LLM_URL", "https://integrate.api.nvidia.com/v1")
     photo(client, auth("athlete1"))
     assert model.seen[-1]["chat_template_kwargs"] == {"enable_thinking": False}
+
+
+def test_photo_gives_up_at_the_deadline_without_calling_the_model(api, auth, model, monkeypatch):
+    # The app stops waiting after 120 s; past the deadline no model call starts and the answer is the plain 503.
+    client, _ = api
+    monkeypatch.setenv("JUMPSCAN_VISION_DEADLINE", "0")
+    model.replies = ['{"items": []}']
+    assert photo(client, auth("athlete1")).status_code == 503
+    assert model.seen == []

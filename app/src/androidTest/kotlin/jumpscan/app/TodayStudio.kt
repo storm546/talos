@@ -55,7 +55,13 @@ internal fun todayChecks(test: Instrumentation) {
     account.edit().clear().putString("server", "http://127.0.0.1:9").putString("token", "fixture")
         .putString("name", "Ana Test").putLong("user_id", 7).commit()
     today.edit().clear().commit()
-    context.saveToday(todayFixture())
+    val requestAccount = checkNotNull(context.todayAccount())
+    check(context.saveToday(todayFixture(), requestAccount))
+    account.edit().putString("token", "different-fixture").putLong("user_id", 8).commit()
+    check(context.cachedToday() == null)
+    check(!context.saveToday(todayFixture(), requestAccount))
+    check(context.cachedToday() == null)
+    account.edit().putString("token", "fixture").putLong("user_id", 7).commit()
     var host = test.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
     try {
         // Cards and tiles in drawing order: the readiness hero, the tiles two per row, then plan and messages (SPEC 10.9).

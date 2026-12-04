@@ -24,7 +24,7 @@ from pydantic import AfterValidator, Field, StringConstraints, ValidationError, 
 
 from . import readiness_api as rd, training_nutrition_api as tn
 from .exercise_catalogue import Equipment, Muscle
-from .display_dates import display_date
+from .display_dates import display_date, local_today
 from .response_data import json_chunks
 
 
@@ -451,9 +451,16 @@ def call_model(client, url, model, headers, messages, tools, *, allow_tools, thi
         raise model_unavailable() from None
 
 
-def call_chain(client, chain, start, messages, tools, *, allow_tools, think=True):
-    """Try the models from `start` on; returns (message, index of the model that answered)."""
+def call_chain(client, chain, start, messages, tools, *, allow_tools, think=True, deadline=None):
+    """Try the models from `start` on; returns (message, index of the model that answered).
+    With a `deadline` (time.monotonic()), no call starts after it and each read waits at most until it."""
     for index in range(start, len(chain)):
+        if deadline is not None:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                logging.warning("Assistant deadline reached; giving up")
+                raise model_unavailable()
+            client.timeout = httpx.Timeout(min(left, client.timeout.read or left), connect=min(2.0, left))
         try:
             return call_model(client, *chain[index], messages, tools, allow_tools=allow_tools, think=think), index
         except ModelBusy:
@@ -963,7 +970,7 @@ def install(app, h, operations):
         external = any(model_is_external(entry[0]) for entry in chain)
         names = route_tools([body.message] + [turn["message"] for turn in history[:1]], user["role"])
         offered = [d for d in definitions if names is None or d["function"]["name"] in names]
-        today = datetime.now(timezone.utc).date()
+        today = local_today()
         language = body.language or ("bg" if re.search(r"[А-Яа-я]", body.message) else "en")
         messages = [{"role": "system", "content": SYSTEM_PROMPT + SKILLS + f"\nToday is {today.isoformat()} "
                      f"({today.strftime('%A')}). Authenticated caller: " + json.dumps(
@@ -973,11 +980,14 @@ def install(app, h, operations):
                              {"role": "assistant", "content": turn["reply"]}))
         messages.append({"role": "user", "content": body.message})
         actions = []
-        with httpx.Client(timeout=httpx.Timeout(float(os.environ.get("JUMPSCAN_LLM_TIMEOUT", 60)), connect=2.0),
-                          trust_env=False) as client:
+        # The app stops waiting after 30 s; answer with a plain "unavailable" before that instead of hanging.
+        deadline = time.monotonic() + float(os.environ.get("JUMPSCAN_ASSISTANT_DEADLINE", 25))
+        timeout = float(os.environ.get("JUMPSCAN_LLM_TIMEOUT", 60))
+        with httpx.Client(timeout=httpx.Timeout(timeout, connect=2.0), trust_env=False) as client:
             for round_no in range(TOOL_ROUNDS + 1):
+                client.timeout = httpx.Timeout(timeout, connect=2.0)
                 response, active = call_chain(client, chain, active, messages, offered,
-                                              allow_tools=round_no < TOOL_ROUNDS)
+                                              allow_tools=round_no < TOOL_ROUNDS, deadline=deadline)
                 if not isinstance(response, dict):
                     logging.warning("Assistant reply rejected: not an object")
                     raise model_unavailable()

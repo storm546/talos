@@ -18,11 +18,12 @@ class TodayWidget : AppWidgetProvider() {
         val done = goAsync()
         Thread {
             try {
-                val account = context.getSharedPreferences("account", Context.MODE_PRIVATE)
-                val token = account.getString("token", "").orEmpty()
-                val server = account.getString("server", null)
-                if (token.isNotEmpty() && server != null)
-                    runCatching { context.saveToday(org.json.JSONObject(api(server, "/api/me/today?day=${todayLocal()}&language=${if (context.resources.configuration.locales[0].language == "bg") "bg" else "en"}", token = token))) }
+                val account = context.todayAccount()
+                if (account != null) runCatching {
+                    val language = if (context.resources.configuration.locales[0].language == "bg") "bg" else "en"
+                    val body = api(account.server, "/api/me/today?day=${todayLocal()}&language=$language", token = account.token)
+                    context.saveToday(org.json.JSONObject(body), account)
+                }
                 refresh(context)
             } finally { done.finish() }
         }.start()

@@ -34,6 +34,8 @@ class MainActivity : Activity() {
     private var task: Future<*>? = null
     private var generation = 0
     private val prefs by lazy { getSharedPreferences("account", MODE_PRIVATE) }
+    internal var pendingPhoto: PendingPhoto? = null
+    internal var cookState = CookState()
     private var analysis: Analysis? = null
     private data class FrameEdits(var index: Int, var takeoffMs: Long?, var landingMs: Long?,
         val suggested: Boolean = false)
@@ -97,6 +99,7 @@ class MainActivity : Activity() {
         lastForm = retained?.form
         assistantChat = retained?.chat ?: AssistantChat()
         savedInstanceState?.getString("form_exercise")?.let { formChoice = FormChoice(it, savedInstanceState.getString("form_side")) }
+        pendingPhoto = PendingPhoto.restore(savedInstanceState)
         formFromWorkout = savedInstanceState?.getBoolean("form_from_workout") == true
         savedInstanceState?.getInt("phone_trial")?.takeIf { it in 1..23 }?.let {
             pendingTrial = PhoneTrial(it, savedInstanceState.getInt("phone_fps").takeIf { fps -> fps > 0 })
@@ -152,6 +155,7 @@ class MainActivity : Activity() {
         outState.putString("form_side", formChoice.side)
         outState.putBoolean("form_from_workout", formFromWorkout)
         outState.putString("screen", screen)
+        pendingPhoto?.save(outState)
         pendingTrial?.let {
             outState.putInt("phone_trial", it.number)
             outState.putInt("phone_fps", it.targetFps ?: 0)
@@ -384,6 +388,7 @@ class MainActivity : Activity() {
                 val prior = prefs.getLong("user_id", 0)
                 if (prior != id || base() != address) {
                     clearFlightMemory()
+                    clearAccountScreenState()
                     selectedSession = null
                     resultSession = null
                     if (prior != 0L) lastForm = null
@@ -395,6 +400,7 @@ class MainActivity : Activity() {
                 prefs.edit().putString("server", address).putString("token", newToken)
                     .putString("name", name).putString("email", emailValue).putLong("user_id", id)
                     .remove("offline_mode").apply()
+                TodayWidget.refresh(this)
                 if (analysis != null) result() else home()
                 sendPending(automatic = true)
             }, { login(it, showServer = connection.visibility == View.VISIBLE, server = address) })
@@ -526,6 +532,8 @@ class MainActivity : Activity() {
         clearFlightMemory(); showExperimental = false
         gymData = null
         prefs.edit().remove("token").remove("name").remove("email").remove("user_id").apply()
+        clearAccountScreenState()
+        TodayWidget.refresh(this)
         selectedSession = null
         resultSession = null
         analysis = null
@@ -777,7 +785,7 @@ class MainActivity : Activity() {
         catch (_: Exception) {
             val error = getString(R.string.no_video_app)
             if (request == 30) { pendingTrial = null; diagnostics(error) }
-            else if (request in 12..13) formHome(error) else if (request == 40) snack(getString(R.string.scan_camera_failed)) else if (request in FOOD_REQUESTS) snack(getString(R.string.food_no_app)) else jumpHome(error)
+            else if (request in 12..13) formHome(error) else if (request == 40) snack(getString(R.string.scan_camera_failed)) else if (request in FOOD_REQUESTS) { pendingPhoto = null; snack(getString(R.string.food_no_app)) } else jumpHome(error)
         }
     }
 
@@ -877,14 +885,26 @@ class MainActivity : Activity() {
         text(getString(R.string.first_ten), 14)
     }
 
+    private fun expireSession() {
+        prefs.edit().remove("token").apply()
+        clearAccountScreenState()
+        TodayWidget.refresh(this)
+    }
+
+    private fun clearAccountScreenState() {
+        pendingPhoto = null
+        cookState = CookState()
+        clearTodayCache()
+    }
+
     private fun clearFlightMemory() {
-        prefs.edit().remove("flight_strip").remove("flight_cmj").remove("flight_drop_jump").apply()
+        prefs.edit().remove("flight_strip").remove("flight_cmj").remove("flight_drop_jump").remove("knee_marks").remove("current_knee_marks").apply()
     }
 
     private fun localHeights(test: String): List<Double> = prefs.getString("flight_$test", "").orEmpty().split(',').mapNotNull { it.toDoubleOrNull() }
 
     /** Locally kept knee marks of recent jumps, newest first. */
-    private fun kneeMarks(): List<String> = prefs.getString("knee_marks", "").orEmpty().split(',').filter { it.isNotEmpty() }.reversed()
+    private fun kneeMarks(): List<String> = prefs.getString("current_knee_marks", "").orEmpty().split(',').filter { it.isNotEmpty() }.reversed()
 
     private fun kneeCheck(marks: List<String>) = KneeCheck.suggestCheckup(marks.map { mark ->
         KneeCheck.Mark(mark.substringBefore('|').toDoubleOrNull(), mark.substringAfter('|').split(';').filter { it.isNotEmpty() }) })
@@ -894,7 +914,7 @@ class MainActivity : Activity() {
             val heights = localHeights(run.metrics.test)
             prefs.edit().putString("flight_strip", it.encode()).putString("flight_${run.metrics.test}",
                 ((if (replace && heights.isNotEmpty()) heights.dropLast(1) else heights) + it.heightCm).takeLast(7).joinToString(","))
-                .putString("knee_marks", ((if (replace) kneeMarks().drop(1) else kneeMarks()).reversed() +
+                .remove("knee_marks").putString("current_knee_marks", ((if (replace) kneeMarks().drop(1) else kneeMarks()).reversed() +
                     "${run.metrics.kneeAnkleRatio ?: ""}|${run.metrics.warnings.joinToString(";")}").takeLast(KneeCheck.JUMPS * 3).joinToString(",")).apply()
         }
     }
@@ -1262,7 +1282,7 @@ class MainActivity : Activity() {
                 if (!isDestroyed && token() == savedToken && base() == savedBase && prefs.getLong("user_id", 0) == savedOwner) {
                     applyUploadReceipts(sent)
                     if (error is ApiError && (error as ApiError).status == 401) {
-                        prefs.edit().remove("token").apply()
+                        expireSession()
                         if (screen != "busy") login(getString(R.string.session_expired))
                     } else {
                         if (screen == "result") result() else if (screen == "home") refreshToday() else if (screen == "jump") jumpHome() else if (screen == "profile") profile()
@@ -1537,7 +1557,7 @@ class MainActivity : Activity() {
 
     private fun workFailure(error: Exception, failure: (String) -> Unit) {
         if (error is ApiError && error.status == 401 && token().isNotEmpty()) {
-            prefs.edit().remove("token").apply()
+            expireSession()
             login(getString(R.string.session_expired))
         } else failure(errorMessage(error))
     }

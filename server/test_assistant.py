@@ -789,3 +789,23 @@ def test_staff_tools_never_send_a_minors_data_to_an_external_model(api, auth, fa
     assert chat(client, auth("coach")).status_code == 200
     summary, team = results(observed, 1)
     assert "data" in summary and any(row.get("id") == minor or row.get("athlete_id") == minor for row in team["data"])
+
+
+def test_call_chain_stops_at_the_deadline(monkeypatch):
+    # A slow provider must not hold the request past the app's 30 s wait: no call starts after the deadline,
+    # and the read timeout shrinks to the time left.
+    monkeypatch.setattr(assistant_api, "_cooldowns", {})
+    timeouts = []
+
+    def handle(request):
+        timeouts.append(request.extensions["timeout"]["read"])
+        raise httpx.ReadTimeout("slow", request=request)
+
+    chain = [("https://slow.test/v1/chat/completions", "m", {}), ("https://backup.test/v1/chat/completions", "m", {})]
+    with REAL_CLIENT(transport=httpx.MockTransport(handle), timeout=60) as client:
+        with pytest.raises(assistant_api.HTTPException) as caught:
+            assistant_api.call_chain(client, chain, 0, [], None, allow_tools=False, deadline=assistant_api.time.monotonic() - 1)
+        assert caught.value.status_code == 503 and timeouts == []
+        with pytest.raises(assistant_api.HTTPException):
+            assistant_api.call_chain(client, chain, 0, [], None, allow_tools=False, deadline=assistant_api.time.monotonic() + 3)
+    assert len(timeouts) == 2 and all(0 < value <= 3 for value in timeouts)

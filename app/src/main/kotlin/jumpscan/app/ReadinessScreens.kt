@@ -19,7 +19,10 @@ internal fun <T> MainActivity.later(view: android.view.View, load: () -> T, show
     val host = page
     readinessWork.submit {
         val result = runCatching(load).getOrNull()
-        runOnUiThread { if (!isDestroyed && page === host && view.isAttachedToWindow) show(result) }
+        runOnUiThread { if (!isDestroyed && page === host && view.isAttachedToWindow) {
+            // An unexpected reply shows the offline state instead of closing the app.
+            try { show(result) } catch (_: Exception) { if (result != null) runCatching { show(null) } }
+        } }
     }
 }
 

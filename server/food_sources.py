@@ -368,7 +368,7 @@ def parse_foods(content):
     return foods
 
 
-def ask_model(url, model, headers, text):
+def ask_model(url, model, headers, text, timeout=30.0):
     """Parse one meal through a configured chat-completions model."""
     from . import assistant_api as aa
 
@@ -376,7 +376,7 @@ def ask_model(url, model, headers, text):
             "messages": [{"role": "system", "content": PROMPT},
                          {"role": "user", "content": json.dumps({"meal_description": text}, ensure_ascii=False)}]}
     try:
-        with httpx.Client(timeout=httpx.Timeout(30.0, connect=2.0), trust_env=False) as client:
+        with httpx.Client(timeout=httpx.Timeout(timeout, connect=min(2.0, timeout)), trust_env=False) as client:
             result = aa.post_model(client, url, model, headers, body, 256 * 1024)
         return parse_foods(result["choices"][0]["message"]["content"])
     except (aa.ModelBusy, httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError):

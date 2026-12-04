@@ -10,9 +10,11 @@ from functools import lru_cache
 import hashlib
 from itertools import groupby
 import json
+import os
 from pathlib import Path
 import re
 import sqlite3
+import time
 from typing import Annotated, Literal
 
 from fastapi import Depends, HTTPException, Query, Request
@@ -2131,10 +2133,15 @@ def install(app, h):
             models = [entry for entry in models if not h.assistant_api.model_is_external(entry[0])]
         if not app.state.heavy_slots.acquire(blocking=False):
             raise HTTPException(503, h.BUSY_DETAIL, headers=h.BUSY_HEADERS)
+        # The app waits 30 s; stop trying models before that and answer with the plain 503.
+        deadline = time.monotonic() + float(os.environ.get("JUMPSCAN_ASSISTANT_DEADLINE", 25))
         try:
             for entry in models:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    raise HTTPException(503, "The meal model is unavailable. Enter the food manually.")
                 try:
-                    parsed = fs.ask_model(*entry, body.text)
+                    parsed = fs.ask_model(*entry, body.text, timeout=min(30.0, left))
                     break
                 except fs.Unavailable:
                     continue

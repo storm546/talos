@@ -41,7 +41,8 @@ inside the container when using Compose. A configured `JUMPSCAN_LLM_URL` takes p
 Configure text fallbacks with `JUMPSCAN_LLM_FALLBACK` and image-capable fallbacks with `JUMPSCAN_VISION_FALLBACK`.
 Both accept comma-separated `url|model|keyfile` entries. The key file is optional for unauthenticated endpoints.
 The server tries the next provider on timeouts, rate limits, exhausted credit or 5xx responses.
-`JUMPSCAN_LLM_TIMEOUT` defaults to 60 seconds. Use `JUMPSCAN_VISION_MODEL` to override the photo model
+`JUMPSCAN_LLM_TIMEOUT` defaults to 60 seconds; one assistant chat request gives up after `JUMPSCAN_ASSISTANT_DEADLINE`
+(25 seconds, under the app's 30-second wait) with a plain "unavailable" answer. Use `JUMPSCAN_VISION_MODEL` to override the photo model
 and `JUMPSCAN_VISION_TIMEOUT` to override its 90-second timeout.
 
 Example systemd drop-in for NanoGPT DeepSeek first and NVIDIA NIM as fallback (no keys in the file, only paths

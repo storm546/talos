@@ -252,3 +252,18 @@ def test_adjustment_scope_bounds_audit_export_and_delete(api, auth):
     assert client.delete("/api/me/data", headers=headers).status_code == 204
     with main.database(path) as db:
         assert db.execute("SELECT COUNT(*) FROM day_adjustments WHERE athlete_id = ?", (athlete,)).fetchone()[0] == 0
+
+
+def test_current_week_follows_sofia_time_not_utc(monkeypatch):
+    # Monday 00:30 in Sofia is still Sunday 22:30 UTC; the default week must already be the new one.
+    from datetime import datetime, timezone
+    from server import display_dates
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 6, 22, 30, tzinfo=timezone.utc).astimezone(tz)
+
+    monkeypatch.setattr(display_dates, "datetime", Clock)
+    assert display_dates.local_today() == date(2026, 12, 7)
+    assert week_api.parse_week(None) == date(2026, 12, 7)

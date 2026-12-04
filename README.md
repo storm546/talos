@@ -2,7 +2,7 @@
 
 <img src="docs/img/banner.png" alt="Talos – Тренировка, храна, сън и здраве. Всичко на едно място." width="100%">
 
-**[Опитайте на живо](https://talos.stormlabs.cloud)**  ·  [Документация V2](Talos-документация-V2.pdf)  ·  [Презентация](Talos-презентация.pdf)  ·  [Листовка](Talos-листовка.pdf)  ·  [Изтеглете APK](https://github.com/storm546/talos/releases/latest)
+**[Опитайте на живо](https://talos.stormlabs.cloud)**  ·  [Документация V2](Talos-документация-V2.pdf)  ·  [Презентация](Talos-презентация.pdf)  ·  [Листовка](Talos-листовка.pdf)  ·  [Изтеглете APK](https://github.com/storm546/talos/releases/tag/v1.4.0-beta48)
 
 [![CI](https://github.com/storm546/talos/actions/workflows/ci.yml/badge.svg)](https://github.com/storm546/talos/actions/workflows/ci.yml)
 ![license](https://img.shields.io/badge/license-GPL--3.0-ff965b?style=flat-square)
@@ -35,7 +35,7 @@ Talos е лично приложение за тренировка, храна, 
 
 1. Насочете камерата към кода или отворете [talos.stormlabs.cloud](https://talos.stormlabs.cloud).
 2. Влезте с тестов акаунт: администратор, треньор или спортист ([testovi-akaunti.md](docs/testovi-akaunti.md)).
-3. За телефона: изтеглете подписания APK от [Releases](https://github.com/storm546/talos/releases/latest) (Android 8.0+).
+3. За телефона: изтеглете подписания APK от [Releases](https://github.com/storm546/talos/releases/tag/v1.4.0-beta48) (Android 8.0+).
 
 <sub>Демонстрационните акаунти и данни са измислени и се възстановяват всяка нощ.</sub>
 

@@ -557,6 +557,18 @@ def test_ai_parse_proposes_and_logs_nothing_until_batch(api, auth, monkeypatch):
         assert client.post("/api/me/nutrition/ai-parse", json={"text": "oats"}, headers=athlete).status_code == 503
 
 
+
+def test_ai_parse_gives_up_before_the_app_stops_waiting(api, auth, monkeypatch):
+    # The app waits 30 s; past the deadline no model is called and the answer is the plain 503.
+    client, _ = api
+    monkeypatch.setenv("JUMPSCAN_LLM_URL", "http://127.0.0.1:1/v1")
+    monkeypatch.setenv("JUMPSCAN_LLM_MODEL", "test-model")
+    monkeypatch.delenv("JUMPSCAN_LLM_KEY_FILE", raising=False)
+    monkeypatch.setenv("JUMPSCAN_ASSISTANT_DEADLINE", "0")
+    seen = mock_http(monkeypatch, lambda request: model_reply([]))
+    response = client.post("/api/me/nutrition/ai-parse", json={"text": "oats"}, headers=auth("athlete1"))
+    assert response.status_code == 503 and "manually" in response.json()["detail"] and seen == []
+
 # --- migration from the 6.3 schema ---
 
 def test_migrates_the_6_3_nutrition_schema_in_place(tmp_path):

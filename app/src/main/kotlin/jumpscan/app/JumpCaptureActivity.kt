@@ -200,7 +200,8 @@ class JumpCaptureActivity : ComponentActivity() {
             runCatching {
                 CameraFormFeed(app, worker, { bitmap, frame, _, _ ->
                     bitmap.recycle()
-                    main.post { if (active && frame.tMs >= poseAfter) observe(frame) }
+                    // A bad frame only skips one framing hint.
+                    main.post { if (active && frame.tMs >= poseAfter) runCatching { observe(frame) } }
                 }, { main.post { if (active) cameraError() } })
             }.onSuccess { feed = it }.onFailure { main.post { if (active) cameraError() } }
         }

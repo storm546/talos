@@ -1,3 +1,17 @@
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+try:
+    SOFIA = ZoneInfo("Europe/Sofia")
+except ZoneInfoNotFoundError:  # no time-zone data on the host: fall back to UTC rather than fail at startup
+    SOFIA = timezone.utc
+
+
+def local_today():
+    """Today's date where the clubs are (Europe/Sofia), not UTC: 00:00-02:00 local is still yesterday in UTC."""
+    return datetime.now(SOFIA).date()
+
+
 BG_MONTHS = (
     "януари", "февруари", "март", "април", "май", "юни",
     "юли", "август", "септември", "октомври", "ноември", "декември",

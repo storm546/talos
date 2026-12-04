@@ -43,21 +43,34 @@ internal fun Context.hideCard(key: String, hidden: Boolean) {
     todayPrefs().edit().putString("hidden", next.joinToString(",")).apply()
 }
 
-/** The last good `today` answer for this account and server, with the wall-clock time it arrived. */
+internal data class TodayAccount(val id: Long, val server: String, val token: String)
+
+internal fun Context.todayAccount(): TodayAccount? {
+    val account = getSharedPreferences("account", Context.MODE_PRIVATE).all
+    val token = (account["token"] as? String)?.takeIf { it.isNotEmpty() } ?: return null
+    val server = (account["server"] as? String)?.takeIf { it.isNotEmpty() } ?: return null
+    return TodayAccount(account["user_id"] as? Long ?: 0, server, token)
+}
+
+/** The last good answer for the signed-in account and server. Older, unverified cache entries are ignored. */
 internal fun Context.cachedToday(): Pair<JSONObject, Long>? {
-    val account = getSharedPreferences("account", Context.MODE_PRIVATE)
+    val account = todayAccount() ?: return null
     val prefs = todayPrefs()
-    if (prefs.getLong("user", -1) != account.getLong("user_id", 0) || prefs.getString("server", null) != account.getString("server", null))
-        return null
-    val body = prefs.getString("body", null) ?: return null
+    if (prefs.getLong("user", -1) != account.id || prefs.getString("server", null) != account.server) return null
+    val body = prefs.getString("scoped_body", null) ?: return null
     return runCatching { JSONObject(body) to prefs.getLong("at", 0) }.getOrNull()
 }
 
-internal fun Context.saveToday(body: JSONObject) {
-    val account = getSharedPreferences("account", Context.MODE_PRIVATE)
-    todayPrefs().edit().putString("body", body.toString()).putLong("at", System.currentTimeMillis())
-        .putLong("user", account.getLong("user_id", 0)).putString("server", account.getString("server", null)).apply()
+internal fun Context.clearTodayCache() {
+    todayPrefs().edit().remove("body").remove("scoped_body").remove("at").remove("user").remove("server").apply()
+}
+
+internal fun Context.saveToday(body: JSONObject, account: TodayAccount? = todayAccount()): Boolean {
+    if (account == null || account != todayAccount()) return false
+    todayPrefs().edit().remove("body").putString("scoped_body", body.toString())
+        .putLong("at", System.currentTimeMillis()).putLong("user", account.id).putString("server", account.server).apply()
     TodayWidget.refresh(this)
+    return true
 }
 
 private fun MainActivity.stamp(state: String) = localDate(todayLocal(), locale) + "  ·  " + state
@@ -141,15 +154,17 @@ private fun MainActivity.pullRefresh() {
 internal fun MainActivity.refreshToday() {
     val cards = page.findViewWithTag<LinearLayout>("today-cards") ?: return
     val status = page.findViewWithTag<android.widget.TextView>("today-status")
-    val api = featureApi()
+    val account = todayAccount() ?: return
+    val api = FeatureApi(account.server, account.token)
     later(cards, { api.obj("/api/me/today?day=${todayLocal()}&language=${language()}") }) { fresh ->
+        if (account != todayAccount()) return@later
         if (fresh == null) {
             val cached = cachedToday()
             status?.text = stamp(if (cached == null) getString(R.string.today_offline_empty) else getString(R.string.today_offline, clockOf(cached.second)))
             if (cached == null && page.findViewWithTag<View>("phone-tools") == null) phoneTools()
             return@later
         }
-        saveToday(fresh)
+        if (!saveToday(fresh, account)) return@later
         status?.text = stamp(getString(R.string.today_updated, clockOf(System.currentTimeMillis())))
         drawToday(cards, fresh)
     }
@@ -177,6 +192,14 @@ internal fun todayDrawOrder(keys: List<String>) = keys.filter { it == "readiness
 
 /** The whole Today, redrawn when the aggregate or the phone's steps change. */
 private fun MainActivity.drawToday(cards: LinearLayout, data: JSONObject?) {
+    // A reply or an older cached copy the cards cannot read falls back to the empty cards, never a closed app.
+    try { drawTodayCards(cards, data) } catch (e: Exception) {
+        if (data == null) throw e
+        cards.setTag(R.id.today_sections, null); drawTodayCards(cards, null)
+    }
+}
+
+private fun MainActivity.drawTodayCards(cards: LinearLayout, data: JSONObject?) {
     val section = TODAY_CARDS.joinToString { sectionOf(it, data).toString() } + healthSteps + data?.opt("figure") + figureStyle() +
         getSharedPreferences("today", Context.MODE_PRIVATE).getString("figure_sex", "")
     if (cards.getTag(R.id.today_sections) == section) return

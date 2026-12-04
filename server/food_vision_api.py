@@ -135,9 +135,15 @@ def ask(kind, prompt, user_content, *, local_only=False):
     timeout = httpx.Timeout(float(os.environ.get("JUMPSCAN_VISION_TIMEOUT", 90)), connect=5.0)
     with httpx.Client(timeout=timeout, trust_env=False) as client:
         chain = aa.model_chain() if kind == "recipes" and aa.model_settings()[1] else vision_chain()
+        # The app waits 120 s for a photo answer; give up with the plain 503 before that.
+        deadline = time.monotonic() + float(os.environ.get("JUMPSCAN_VISION_DEADLINE", 110))
         for url, model, headers in chain:
             if local_only and aa.model_is_external(url):
                 continue
+            left = deadline - time.monotonic()
+            if left <= 0:
+                break
+            client.timeout = httpx.Timeout(min(left, timeout.read), connect=min(5.0, left))
             try:
                 payload = {"model": model, "messages": messages, "temperature": 0.2, "max_tokens": 4000}
                 if "api.nvidia.com" in url:  # NIM reasoning models otherwise spend the whole budget thinking and return no JSON

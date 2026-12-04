@@ -161,7 +161,7 @@ function segmented(label, choices, current, pick) {
 function leaderboard(content) {
   const data = state.leaderboard;
   const own = state.user.role === 'athlete';
-  const pick = change => { Object.assign(state.board, change); load('leaderboard'); };
+  const pick = change => { Object.assign(state.board, change); return run(() => load('leaderboard')); };
   const jump = data.smallest_change != null;
   const hero = overviewHero(t('recClubBoard'), t('recBoard'), t(REC_LABEL[data.measure]) + ' · ' +
     (jump ? t(data.view === 'side' ? 'recSide' : 'recFront') + ' · ' : '') + t(REC_PERIOD[data.period]));

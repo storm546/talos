@@ -38,10 +38,28 @@ internal const val FOOD_GALLERY = 71
 internal val FOOD_REQUESTS = FOOD_CAMERA..FOOD_GALLERY
 private const val MODEL_TIMEOUT_MS = 120_000
 
-private class CookState(val ingredients: MutableList<String> = mutableListOf(), var goal: String = "any",
-                        var stores: List<JSONObject>? = null, var recipes: List<JSONObject>? = null)
-private var cookState = CookState()
-internal var photoFor = "meal"
+internal class CookState(val ingredients: MutableList<String> = mutableListOf(), var goal: String = "any",
+                         var stores: List<JSONObject>? = null, var recipes: List<JSONObject>? = null)
+
+internal enum class PhotoPurpose { MEAL, PANTRY, PROGRESS }
+
+internal data class PendingPhoto(val purpose: PhotoPurpose, val scope: String, val day: String, val meal: String) {
+    fun save(state: android.os.Bundle) {
+        state.putString("photo_purpose", purpose.name)
+        state.putString("photo_scope", scope)
+        state.putString("photo_day", day)
+        state.putString("photo_meal", meal)
+    }
+
+    companion object {
+        fun restore(state: android.os.Bundle?): PendingPhoto? {
+            state ?: return null
+            val purpose = PhotoPurpose.entries.firstOrNull { it.name == state.getString("photo_purpose") } ?: return null
+            return PendingPhoto(purpose, state.getString("photo_scope") ?: return null,
+                state.getString("photo_day") ?: return null, state.getString("photo_meal") ?: return null)
+        }
+    }
+}
 
 /** At most [max] px on the long side, upright, re-encoded as JPEG so no EXIF (location, device, time) survives. */
 internal fun foodJpeg(input: ByteArray, max: Int = 1024): ByteArray {
@@ -87,7 +105,6 @@ internal fun MainActivity.photoNotice(next: () -> Unit) {
 
 internal fun MainActivity.foodPhoto(day: String = diaryDay, message: String? = null) {
     diaryDay = day
-    photoFor = "meal"
     if (!photoNoticeSeen()) return photoNotice { foodPhoto(day) }
     layout(getString(R.string.food_photo_title), "food_photo")
     featureError(message)
@@ -97,51 +114,75 @@ internal fun MainActivity.foodPhoto(day: String = diaryDay, message: String? = n
     button(getString(R.string.food_photo_add_manually), look = ActionTone.TEXT) { foods(day) }
 }
 
-private fun MainActivity.photoButtons() = toolRow(UiTile(R.string.food_photo_camera, "camera") { takeFoodPhoto() },
-    UiTile(R.string.food_photo_gallery, "gallery") { pickFoodPhoto() })
+private fun MainActivity.photoButtons() =
+    toolRow(UiTile(R.string.food_photo_camera, "camera") { takeFoodPhoto(PhotoPurpose.MEAL) },
+        UiTile(R.string.food_photo_gallery, "gallery") { pickFoodPhoto(PhotoPurpose.MEAL) })
 
 private fun MainActivity.cameraFile() = File(cacheDir, "food-photo/photo.jpg")
 
-internal fun MainActivity.takeFoodPhoto() {
+internal fun MainActivity.takeFoodPhoto(purpose: PhotoPurpose) {
     if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
         requestPermissions(arrayOf(Manifest.permission.CAMERA), 66)
         return snack(getString(R.string.food_camera_needed))
     }
     val file = cameraFile().apply { parentFile?.mkdirs(); delete() }
     val uri = FileProvider.getUriForFile(this, "$packageName.diagnostic-files", file)
+    pendingPhoto = PendingPhoto(purpose, bodyScope(), diaryDay, diaryMeal)
     launchVideo(Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, uri)
         .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION), FOOD_CAMERA)
 }
 
-internal fun MainActivity.pickFoodPhoto() {
+internal fun MainActivity.pickFoodPhoto(purpose: PhotoPurpose) {
     val pick = if (Build.VERSION.SDK_INT >= 33) Intent(MediaStore.ACTION_PICK_IMAGES)
         else Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE)
+    pendingPhoto = PendingPhoto(purpose, bodyScope(), diaryDay, diaryMeal)
     launchVideo(pick.setType("image/*"), FOOD_GALLERY)
 }
 
 internal fun MainActivity.foodPhotoResult(request: Int, result: Int, uri: Uri?) {
-    val back = { if (photoFor == "meal") foodPhoto(diaryDay) else if (photoFor == "progress") body() else cook(diaryDay) }
-    if (result != android.app.Activity.RESULT_OK) return back()
+    val photo = pendingPhoto
+    pendingPhoto = null
     val file = cameraFile()
-    if (photoFor == "progress") return work(getString(R.string.feature_saving), {
-        saveProgressPhoto(if (request == FOOD_CAMERA) file.readBytes().also { file.delete() }
-            else contentResolver.openInputStream(checkNotNull(uri))!!.use { it.readBytes() })
-    }, { body(getString(R.string.body_photo_saved)) }, { body(it) })
-    analyseFoodPhoto(diaryDay) {
-        if (request == FOOD_CAMERA) file.readBytes().also { file.delete() }
-        else contentResolver.openInputStream(checkNotNull(uri))!!.use { stream ->
-            stream.readBytes().also { if (it.size > 40 * 1024 * 1024) throw AppError(R.string.food_photo_unreadable) }
+    if (photo == null || photo.scope != bodyScope()) {
+        if (request == FOOD_CAMERA) file.delete()
+        return
+    }
+    diaryDay = photo.day
+    diaryMeal = photo.meal
+    if (result != android.app.Activity.RESULT_OK) {
+        if (request == FOOD_CAMERA) file.delete()
+        return when (photo.purpose) {
+            PhotoPurpose.MEAL -> foodPhoto(photo.day)
+            PhotoPurpose.PANTRY -> cook(photo.day)
+            PhotoPurpose.PROGRESS -> body()
         }
     }
+    val read = {
+        if (request == FOOD_CAMERA) {
+            try { file.readBytes() } finally { file.delete() }
+        } else {
+            contentResolver.openInputStream(checkNotNull(uri))!!.use { it.readBytes() }
+                .also { if (it.size > 40 * 1024 * 1024) throw AppError(R.string.food_photo_unreadable) }
+        }
+    }
+    if (photo.purpose == PhotoPurpose.PROGRESS) {
+        val destination = progressPhotos()
+        return work(getString(R.string.feature_saving), {
+            saveProgressPhoto(read(), destination)
+        }, { body(getString(R.string.body_photo_saved)) }, { body(it) })
+    }
+    analyseFoodPhoto(photo.day, photo.purpose, read)
 }
 
-/** Shrinks the image and sends it for the meal review or the pantry list; [read] runs off the main thread. */
-internal fun MainActivity.analyseFoodPhoto(day: String, read: () -> ByteArray) {
+/** Shrinks a meal or pantry photo and sends it for analysis. Progress photos are handled locally. */
+internal fun MainActivity.analyseFoodPhoto(day: String, purpose: PhotoPurpose, read: () -> ByteArray) {
+    require(purpose != PhotoPurpose.PROGRESS)
     val api = featureApi()
-    val meal = photoFor == "meal"
+    val meal = purpose == PhotoPurpose.MEAL
+    val mealSlot = diaryMeal
     work(getString(if (meal) R.string.food_photo_working else R.string.cook_working), {
         val body = JSONObject().put("image_jpeg_base64", Base64.encodeToString(foodJpeg(read()), Base64.NO_WRAP))
-        if (meal) api.post("/api/me/nutrition/photo", body.put("meal", diaryMeal), MODEL_TIMEOUT_MS)
+        if (meal) api.post("/api/me/nutrition/photo", body.put("meal", mealSlot), MODEL_TIMEOUT_MS)
         else api.post("/api/me/nutrition/pantry", body, MODEL_TIMEOUT_MS)
     }, { response ->
         if (meal) photoReview(day, response.optJSONArray("items")?.objects().orEmpty())
@@ -235,7 +276,7 @@ internal fun MainActivity.photoReview(day: String, items: List<JSONObject>, mess
     button(getString(R.string.food_photo_add_manually), look = ActionTone.TEXT) { foods(day) }
 }
 
-private fun addIngredient(name: String) {
+private fun MainActivity.addIngredient(name: String) {
     val clean = name.trim().take(60)
     if (clean.isNotEmpty() && cookState.ingredients.none { it.equals(clean, ignoreCase = true) } && cookState.ingredients.size < 30)
         cookState.ingredients += clean
@@ -246,13 +287,12 @@ internal fun MainActivity.startCook(day: String = diaryDay) { cookState = CookSt
 /** "What can I cook?": ingredients from a photo or typed, a goal, optional nearby stores, then up to 3 recipe cards. */
 internal fun MainActivity.cook(day: String = diaryDay, message: String? = null) {
     diaryDay = day
-    photoFor = "pantry"
     val state = cookState
     layout(getString(R.string.cook_title), "cook")
     if (message != null) notice(message)
     text(getString(R.string.cook_note), 14)
-    toolRow(UiTile(R.string.food_photo_camera, "camera") { if (photoNoticeSeen()) takeFoodPhoto() else photoNotice { cook(day) } },
-        UiTile(R.string.food_photo_gallery, "gallery") { if (photoNoticeSeen()) pickFoodPhoto() else photoNotice { cook(day) } })
+    toolRow(UiTile(R.string.food_photo_camera, "camera") { if (photoNoticeSeen()) takeFoodPhoto(PhotoPurpose.PANTRY) else photoNotice { cook(day) } },
+        UiTile(R.string.food_photo_gallery, "gallery") { if (photoNoticeSeen()) pickFoodPhoto(PhotoPurpose.PANTRY) else photoNotice { cook(day) } })
     section(R.string.cook_ingredients).setPadding(0, dp(18), 0, dp(2))
     if (state.ingredients.isEmpty()) text(getString(R.string.cook_no_ingredients), 14)
     state.ingredients.chunked(3).forEach { names ->
@@ -344,9 +384,11 @@ private fun MainActivity.nearbyStores(day: String) {
     val last = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER, LocationManager.GPS_PROVIDER)
         .mapNotNull { runCatching { manager.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }
     if (last != null) return loadStores(day, last.latitude, last.longitude)
+    val scope = bodyScope()
     if (Build.VERSION.SDK_INT >= 30) runCatching {
         manager.getCurrentLocation(LocationManager.NETWORK_PROVIDER, null, mainExecutor) { found ->
-            if (found != null && !isDestroyed) loadStores(day, found.latitude, found.longitude)
+            if (isDestroyed || scope != bodyScope()) return@getCurrentLocation
+            if (found != null) loadStores(day, found.latitude, found.longitude)
             else snack(getString(R.string.cook_location_unknown))
         }
     }.onFailure { snack(getString(R.string.cook_location_unknown)) }

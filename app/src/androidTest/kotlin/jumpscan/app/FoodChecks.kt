@@ -136,7 +136,7 @@ internal class FoodStudio(private val test: Instrumentation, private val server:
             check(test.screenOf(host, "food_photo") == "food_photo")
 
             // Meal photo -> review: three matched foods with grams and switches, one "not found".
-            test.runOnMainSync { host.analyseFoodPhoto(day) { testJpeg(1600, 1200) } }
+            test.runOnMainSync { host.analyseFoodPhoto(day, PhotoPurpose.MEAL) { testJpeg(1600, 1200) } }
             check(test.screenOf(host, "food_photo_review") == "food_photo_review")
             test.runOnMainSync {
                 val shown = texts(host.page)
@@ -152,7 +152,7 @@ internal class FoodStudio(private val test: Instrumentation, private val server:
             // Pantry photo -> editable chips -> stores -> recipe cards.
             test.runOnMainSync { host.startCook(day) }
             check(test.screenOf(host, "cook") == "cook")
-            test.runOnMainSync { host.analyseFoodPhoto(day) { testJpeg(1200, 1600) } }
+            test.runOnMainSync { host.analyseFoodPhoto(day, PhotoPurpose.PANTRY) { testJpeg(1200, 1600) } }
             test.foodWait("ingredient chips") { texts(host.page).count { it.endsWith("  ×") } == 5 }
             check(test.screenOf(host, "cook") == "cook")
             shot("ingredients")
@@ -188,8 +188,15 @@ internal class FoodStudio(private val test: Instrumentation, private val server:
             }
             test.foodClick(host, host.getString(R.string.body_save))
             test.foodWait("body-fat estimate") { texts(host.page).any { it.startsWith("16") && "±" in it } }
-            test.runOnMainSync { host.saveProgressPhoto(testJpeg(1200, 1600)) }
-            check(host.progressPhotos().listFiles().orEmpty().size == 1)
+            val selected = File(host.cacheDir, "progress-fixture.jpg").apply { writeBytes(testJpeg(1200, 1600)) }
+            try {
+                test.runOnMainSync {
+                    val request = PendingPhoto(PhotoPurpose.PROGRESS, host.bodyScope(), day, "lunch")
+                    host.pendingPhoto = PendingPhoto.restore(android.os.Bundle().also(request::save))
+                    host.foodPhotoResult(FOOD_GALLERY, android.app.Activity.RESULT_OK, android.net.Uri.fromFile(selected))
+                }
+                test.foodWait("restored progress photo saved locally") { host.progressPhotos().listFiles().orEmpty().size == 1 }
+            } finally { selected.delete() }
             test.runOnMainSync { host.body() }
             check(test.screenOf(host, "body") == "body")
             shot("body")

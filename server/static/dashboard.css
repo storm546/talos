@@ -292,3 +292,5 @@ input:focus,select:focus,textarea:focus {border-color:var(--accent)}
 .main-nav button:hover,.subnav button:hover {background:var(--hover);color:var(--ink);filter:none}
 .main-nav button[aria-current],.subnav button[aria-current] {background:var(--signal);border-color:var(--signal);color:#111111}
 .main-nav button[aria-current] .nav-glyph {background:#111111;color:var(--signal)}
+/* A very long unbroken name wraps instead of widening the page on a phone. */
+#identity,.section-head>div {min-width:0;overflow-wrap:anywhere}

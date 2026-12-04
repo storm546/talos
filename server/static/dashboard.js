@@ -5,7 +5,7 @@ const dictionary = {
     signIn:'Вход', signOut:'Изход', email:'Имейл', password:'Парола', name:'Име', role:'Роля', club:'Клуб',
     admin:'Администратор', coach:'Треньор', athlete:'Спортист', team:'Отбор', users:'Потребители', clubs:'Клубове', audit:'Дневник', aiModels:'Езикови модели днес', aiActive:'Отговаря сега', aiNoActive:'Нито един модел не е на разположение', aiModel:'Модел', aiCalls:'Заявки', aiTokensIn:'Думи към модела (токени)', aiTokensOut:'Думи от модела (токени)', aiBalance:'Остатък', aiState:'Състояние', aiReady:'на разположение', aiBusy:'зает, изчакване', aiLowBalance:'малко средства, прескача се', aiLimit:'Съобщения към асистента на човек за ден', aiUnlimited:'без ограничение',
     ownHistory:'Моите скокове', loading:'Зареждане…', error:'Заявката не бе изпълнена. Проверете данните и опитайте отново.',
-    expired:'Сесията изтече. Влезте отново.', invalidLogin:'Невалиден имейл или парола.', rateLimit:'Твърде много опити. Опитайте след 15 минути.',
+    expired:'Сесията изтече. Влезте отново.', offline:'Няма връзка със сървъра. Проверете интернета и опитайте отново.', invalidLogin:'Невалиден имейл или парола.', rateLimit:'Твърде много опити. Опитайте след 15 минути.',
     forbidden:'Нямате достъп до това действие.', notFound:'Записът не е намерен.', conflict:'Този запис вече съществува.',
     badInput:'Проверете полетата. Паролата трябва да е поне 8 знака.', saved:'Промените са запазени.',
     jumps:'Скокове', lastJump:'Последен скок', ratio:'Разстояние между коленете спрямо глезените', peakMean:'Средно максимално сгъване (°)',
@@ -100,7 +100,7 @@ const dictionary = {
     signIn:'Sign in', signOut:'Sign out', email:'Email', password:'Password', name:'Name', role:'Role', club:'Club',
     admin:'Admin', coach:'Coach', athlete:'Athlete', team:'Team', users:'Users', clubs:'Clubs', audit:'Audit log', aiModels:'Language models today', aiActive:'Answering now', aiNoActive:'No model is available', aiModel:'Model', aiCalls:'Calls', aiTokensIn:'Words to the model (tokens)', aiTokensOut:'Words from the model (tokens)', aiBalance:'Balance left', aiState:'State', aiReady:'available', aiBusy:'busy, waiting', aiLowBalance:'low balance, skipped', aiLimit:'Assistant messages per person per day', aiUnlimited:'no limit',
     ownHistory:'My jumps', loading:'Loading…', error:'Request failed. Check your entries and try again.',
-    expired:'Your session expired. Sign in again.', invalidLogin:'Invalid email or password.', rateLimit:'Too many attempts. Try again in 15 minutes.',
+    expired:'Your session expired. Sign in again.', offline:'No connection to the server. Check the internet and try again.', invalidLogin:'Invalid email or password.', rateLimit:'Too many attempts. Try again in 15 minutes.',
     forbidden:'You do not have access to this action.', notFound:'Record not found.', conflict:'This record already exists.',
     badInput:'Check your entries. Passwords need at least 8 characters.', saved:'Changes saved.',
     jumps:'Jumps', lastJump:'Last jump', ratio:'Knee spacing compared with ankle spacing', peakMean:'Average deepest knee bend (°)',
@@ -284,7 +284,9 @@ async function run(action, control) {
 async function api(path, options={}) {
   const headers = {...options.headers}; if (state.token) headers.Authorization = 'Bearer ' + state.token;
   if (options.body) headers['Content-Type'] = 'application/json';
-  const response = await fetch(path, {...options, headers, cache:'no-store'});
+  // A lost connection says so instead of the generic "check your entries"; an aborted wait stays an abort.
+  const response = await fetch(path, {...options, headers, cache:'no-store'})
+    .catch(error => { throw error.name === 'TypeError' ? new Error('offline') : error; });
   if (!response.ok) {
     const code = response.status;
     if (code === 401 && state.token) {signedOut(); throw new Error('expired');}
@@ -399,7 +401,7 @@ function refreshNow(event) {
     }
     window.scrollTo(0, scroll);
     if (activeId) { const el = document.getElementById(activeId); if (el) el.focus(); }
-  }).catch(() => {});
+  }).catch(error => { if (expectedLoad === loadVersion) message(error.message === 'expired' ? 'expired' : ''); });  // no stuck "Loading…"
 }
 function relevant(event, view) {
   if (!state.user || !state.token) return false;
@@ -437,13 +439,18 @@ function signedOut() {
 // ---- View routing: back/forward keep the view, and the URL always shows it. ----
 const ROUTES = new Set(['today','team','board','plans','catalogue','groups','sessions','wellbeing','leaderboard','users','clubs','audit','sessionsMine','checkins','history','training','nutrition','form','records','fieldtests']);
 const ATHLETE_VIEWS = new Set(['history','training','nutrition','form','records','fieldtests']);
+const STAFF_ONLY = new Set(['team','board','plans','groups','wellbeing','users','clubs','audit']);
 function defaultView() { return state.user && state.user.role === 'athlete' ? 'today' : 'team'; }
 function parseHash() {
   const raw = (location.hash || '').replace(/^#/, '').replace(/\/$/, '');
   const slash = raw.indexOf('/');
   const view = slash < 0 ? raw : raw.slice(0, slash);
   const id = slash < 0 ? null : raw.slice(slash + 1);
-  return [ROUTES.has(view) ? view : defaultView(), id && /^\d+$/.test(id) ? id : null];
+  // A typed, old or back-button address for another role's page opens this role's start page instead of an error.
+  const role = state.user && state.user.role;
+  const allowed = ROUTES.has(view) && !(role === 'athlete' ? STAFF_ONLY.has(view)
+    : view === 'today' || view === 'checkins' || (role !== 'admin' && (view === 'clubs' || view === 'audit')));
+  return [allowed ? view : defaultView(), id && /^\d+$/.test(id) ? id : null];
 }
 function currentHash() {
   let route = state.view;
@@ -475,11 +482,11 @@ async function navigateFromHash() {
   const [view, id] = parseHash();
   if (!ATHLETE_VIEWS.has(view)) state.selected = null;
   if (id) { const athlete = await resolveSelected(id); if (athlete) state.selected = athlete; }
-  await load(view);
+  await load(view === 'history' && !athleteTarget() ? defaultView() : view);
 }
 window.addEventListener('hashchange', () => {
   if (reroute) { reroute = false; return; }
-  if (state.user) navigateFromHash().catch(() => message('error'));
+  if (state.user) run(navigateFromHash);
 });
 function athleteTarget() {
   return state.user && state.user.role === 'athlete' ? state.user : state.selected;
@@ -1194,7 +1201,7 @@ function wellbeing(content) {
     week.append(b);
   }
   content.append(week);
-  input.addEventListener('change', () => { state.wellbeingDay = input.value; load('wellbeing'); });
+  input.addEventListener('change', () => { state.wellbeingDay = input.value; run(() => load('wellbeing')); });
   const grid = table(['name','wellbeing','load','items'], t('wellbeingView'));
   grid.wrap.classList.add('club-table');
   for (const row of state.wellbeing) {
@@ -1309,17 +1316,20 @@ function feedbackSection(content, athlete, comments, isOwn) {
   refs.append(jumpSel, sessSel);
   form.append(refs);
   const send = node('button', t('send')); send.type = 'submit';
-  form.addEventListener('submit', async event => {
+  form.addEventListener('submit', event => {
     event.preventDefault();
     const body = String(textarea.value).trim(); if (!body) { textarea.focus(); return; }
-    const jumpId = form.querySelector('[name=jump_id]').value;
-    const sessionId = form.querySelector('[name=session_id]').value;
-    const bodyObj = {athlete_id: athlete.id, body};
-    if (jumpId) bodyObj.jump_id = Number(jumpId);
-    if (sessionId) bodyObj.session_id = Number(sessionId);
-    await api('/api/comments', {method:'POST', body:JSON.stringify(bodyObj)});
-    await load('history');
-    message('saved');
+    // run() shows a failure and keeps the button off while sending, so a double click posts once.
+    run(async () => {
+      const jumpId = form.querySelector('[name=jump_id]').value;
+      const sessionId = form.querySelector('[name=session_id]').value;
+      const bodyObj = {athlete_id: athlete.id, body};
+      if (jumpId) bodyObj.jump_id = Number(jumpId);
+      if (sessionId) bodyObj.session_id = Number(sessionId);
+      await api('/api/comments', {method:'POST', body:JSON.stringify(bodyObj)});
+      await load('history');
+      message('saved');
+    }, send);
   });
   form.append(send);
   section.append(form);
@@ -1907,7 +1917,7 @@ async function confirmProposal(id, control) {
   try {
     await api('/api/assistant/confirm', {method:'POST', body:JSON.stringify({proposal_id: id})});
     a.proposal = null; a.note = 'assistantApplied';
-    load().catch(() => {});
+    run(load);
   } catch (err) {
     a.note = (err.message === 'conflict' || err.message === 'notFound') ? 'proposalGone' : 'assistantError';
     a.proposal = null;
@@ -1951,7 +1961,7 @@ function render(focusSelector=null) {
     submit(form,'signIn',async data=>{message('loading');const result=await api('/api/auth/login',{method:'POST',body:JSON.stringify(Object.fromEntries(data))});password.value='';state.token=result.token;state.user=result.user;state.offset=0;streamLive();try{await load(state.user.role==='athlete'?'today':'team');}catch(error){signedOut();throw error;}});panel.append(form);content.append(panel);return;
   }
   $('identity').textContent = state.user.name + ' · ' + t(state.user.role);
-  $('session').append(button('signOut',async()=>{await api('/api/auth/logout',{method:'POST'});loadVersion++;signedOut();message('');}));
+  $('session').append(button('signOut',async()=>{await api('/api/auth/logout',{method:'POST'}).catch(()=>{});loadVersion++;signedOut();message('');}));
   const nav=node('nav', null, 'main-nav');nav.setAttribute('aria-label',t('overview'));
   const own = state.user.role === 'athlete';
   const views=own?[['today','overview','index'],['sessionsMine','mySessions','club'],['checkins','myCheckins','checkin'],['leaderboard','recBoard','history'],['catalogue','catTitle','training']]:[

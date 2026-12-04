@@ -278,7 +278,10 @@ class LiveFormActivity : ComponentActivity() {
         worker.execute {
             try {
                 val cameraFeed = CameraFormFeed(applicationContext, worker, { bitmap, frame, latency, run ->
-                    runOnUiThread { if (ticket == generation && running) onFrame(bitmap, frame, latency, run) }
+                    runOnUiThread { if (ticket == generation && running) {
+                        // A frame the analysis cannot handle ends the set with the camera error, never a closed screen.
+                        try { onFrame(bitmap, frame, latency, run) } catch (_: Exception) { generation++; failed() }
+                    } }
                 }, { runOnUiThread { if (ticket == generation) failed() } })
                 feed?.close()
                 feed = cameraFeed

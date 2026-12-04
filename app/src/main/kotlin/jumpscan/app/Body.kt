@@ -16,12 +16,14 @@ private val GIRTHS = listOf("waist_cm" to R.string.body_waist, "neck_cm" to R.st
 
 /** One folder per athlete on one server (the same id on another server is another person), in app-private storage;
  *  app backup is off, so the photos stay on this phone. */
-internal fun MainActivity.progressPhotos() = File(filesDir, "progress/" + java.security.MessageDigest.getInstance("SHA-256")
-    .digest("${base()}\n${athleteId()}".toByteArray()).joinToString("") { "%02x".format(it) }.take(32)).apply { mkdirs() }
+internal fun MainActivity.bodyScope() = java.security.MessageDigest.getInstance("SHA-256")
+    .digest("${base()}\n${athleteId()}".toByteArray()).joinToString("") { "%02x".format(it) }.take(32)
 
-internal fun MainActivity.saveProgressPhoto(bytes: ByteArray) {
+internal fun MainActivity.progressPhotos() = File(filesDir, "progress/" + bodyScope()).apply { mkdirs() }
+
+internal fun MainActivity.saveProgressPhoto(bytes: ByteArray, destination: File = progressPhotos()) {
     val name = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HHmmss")) + ".jpg"
-    File(progressPhotos(), name).writeBytes(foodJpeg(bytes, 1600))
+    File(destination, name).writeBytes(foodJpeg(bytes, 1600))
 }
 
 internal fun MainActivity.body(message: String? = null) {
@@ -32,7 +34,7 @@ internal fun MainActivity.body(message: String? = null) {
 private fun MainActivity.bodyPage(rows: List<JSONObject>, message: String?) {
     layout(getString(R.string.body_title), "body")
     if (message != null) notice(message)
-    val settings = getSharedPreferences("body", android.content.Context.MODE_PRIVATE)
+    val settings = getSharedPreferences("body-" + bodyScope(), android.content.Context.MODE_PRIVATE)
     fun cm(row: JSONObject, key: String) = row.optDouble(key).takeIf { !row.isNull(key) && it.isFinite() }
     fun one(value: Double) = String.format(locale, "%.1f", value)
     // Latest estimate and the change since the first one.
@@ -67,8 +69,8 @@ private fun MainActivity.bodyPage(rows: List<JSONObject>, message: String?) {
         if (photos.size == 1) pair.addView(android.view.View(this), LinearLayout.LayoutParams(0, 0, 1f))
         if (photos.size > 2) text(getString(R.string.body_photo_count, photos.size), 12)
     }
-    toolRow(UiTile(R.string.food_photo_camera, "camera") { photoFor = "progress"; takeFoodPhoto() },
-        UiTile(R.string.food_photo_gallery, "gallery") { photoFor = "progress"; pickFoodPhoto() })
+    toolRow(UiTile(R.string.food_photo_camera, "camera") { takeFoodPhoto(PhotoPurpose.PROGRESS) },
+        UiTile(R.string.food_photo_gallery, "gallery") { pickFoodPhoto(PhotoPurpose.PROGRESS) })
     if (photos.isNotEmpty()) button(getString(R.string.body_delete_latest), look = ActionTone.TEXT) {
         photos.last().delete()
         body(getString(R.string.body_deleted))

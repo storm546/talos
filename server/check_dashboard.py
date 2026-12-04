@@ -588,6 +588,16 @@ def check():
         page.get_by_role('button', name='Потвърдете изтриването', exact=True).click()
         page.get_by_text('Записите Ви са изтрити.', exact=True).wait_for()
         assert page.locator('svg').count() == 0
+        # A coach-only address opens the athlete's start page and a lost connection shows an offline message;
+        # signing out still works offline.
+        page.evaluate("location.hash = '#team'")
+        expect(page).to_have_url(re.compile('#today$'))
+        page.context.set_offline(True)
+        page.locator('main nav').get_by_role('button', name='Моите сесии', exact=True).click()
+        page.get_by_text('Няма връзка със сървъра. Проверете интернета и опитайте отново.', exact=True).wait_for()
+        page.get_by_role('button', name='Изход', exact=True).click()
+        page.locator('#login-form').wait_for()
+        page.context.set_offline(False)
         assert not errors, errors
         assert not external, external
         browser.close()

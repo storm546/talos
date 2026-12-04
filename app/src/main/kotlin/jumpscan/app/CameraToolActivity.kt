@@ -306,7 +306,9 @@ class CameraToolActivity : ComponentActivity() {
         worker.execute {
             try {
                 val cameraFeed = CameraFormFeed(applicationContext, worker, { bitmap, frame, _, _ ->
-                    runOnUiThread { if (ticket == generation && running) onPose(bitmap, frame) }
+                    runOnUiThread { if (ticket == generation && running) {
+                        try { onPose(bitmap, frame) } catch (_: Exception) { generation++; failed() }
+                    } }
                 }, { runOnUiThread { if (ticket == generation) failed() } })
                 feed?.close(); feed = cameraFeed
                 if (replay) openReplay(ticket, cameraFeed) else runOnUiThread { if (ticket == generation && running) bindCamera(ticket, cameraFeed) }
