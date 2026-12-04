@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
 const dir = __dirname;
 const out = join(dir, 'out');
 // The three jury documents are also kept at the repository root under their Bulgarian names (linked from README.md).
-const rootCopies = { dokumentacia: 'Talos-документация.pdf', slides: 'Talos-презентация.pdf', 'listovka-a4': 'Talos-листовка.pdf' };
+const rootCopies = { dokumentacia: 'Talos-документация.pdf', 'dokumentacia-v2': 'Talos-документация-V2.pdf', slides: 'Talos-презентация.pdf', 'listovka-a4': 'Talos-листовка.pdf' };
 mkdirSync(out, { recursive: true });
 // Markdown files get the shared print style; .html files (the flyer) carry their own layout.
 const files = process.argv.slice(2).length ? process.argv.slice(2)
@@ -42,11 +42,19 @@ try {
     const name = basename(file).replace(/\.(md|html)$/, '');
     if (file.endsWith('.html')) await page.goto(pathToFileURL(join(dir, basename(file))).href, { waitUntil: 'load' });
     else {
+      const v2 = name === 'dokumentacia-v2';
+      const title = v2 ? 'Talos — документация, окончателна версия V2' : name;
+      const style = v2 ? `
+        h1, h2, h3 { break-after: avoid; }
+        p, li { break-inside: avoid; }
+        p:not(.fig):not(.figcap) { text-align: justify; text-indent: 1em; }
+        .fig { align-items: center; break-inside: avoid; break-after: avoid; }
+      ` : '';
       const body = marked.parse(readFileSync(join(dir, basename(file)), 'utf8'));
       // Written next to the PDF and opened by file URL: Chrome loads local images only for file pages.
       // The base URL lets relative image paths such as img/app-editor.png resolve.
       const html = join(out, `${name}.html`);
-      writeFileSync(html, `<!doctype html><html lang="bg"><head><meta charset="utf-8"><title>${name}</title><base href="${pathToFileURL(dir + '/')}"><style>${css}</style></head><body>${body}</body></html>`);
+      writeFileSync(html, `<!doctype html><html lang="bg"><head><meta charset="utf-8"><title>${title}</title><base href="${pathToFileURL(dir + '/')}"><style>${css}${style}</style></head><body>${body}</body></html>`);
       await page.goto(pathToFileURL(html).href, { waitUntil: 'load' });
     }
     await page.pdf({ path: join(out, `${name}.pdf`), format: 'A4', preferCSSPageSize: true, printBackground: true });

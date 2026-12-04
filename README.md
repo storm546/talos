@@ -2,7 +2,7 @@
 
 <img src="docs/img/banner.png" alt="Talos – Тренировка, храна, сън и здраве. Всичко на едно място." width="100%">
 
-**[Опитайте на живо](https://talos.stormlabs.cloud)**  ·  [Документация](Talos-документация.pdf)  ·  [Презентация](Talos-презентация.pdf)  ·  [Листовка](Talos-листовка.pdf)  ·  [Изтеглете APK](https://github.com/storm546/talos/releases/latest)
+**[Опитайте на живо](https://talos.stormlabs.cloud)**  ·  [Документация V2](Talos-документация-V2.pdf)  ·  [Презентация](Talos-презентация.pdf)  ·  [Листовка](Talos-листовка.pdf)  ·  [Изтеглете APK](https://github.com/storm546/talos/releases/latest)
 
 [![CI](https://github.com/storm546/talos/actions/workflows/ci.yml/badge.svg)](https://github.com/storm546/talos/actions/workflows/ci.yml)
 ![license](https://img.shields.io/badge/license-GPL--3.0-ff965b?style=flat-square)
@@ -142,7 +142,7 @@ docs/       документацията за турнира, проверкат
 
 | | |
 |---|---|
-| [Документация](Talos-документация.pdf) | описанието на проекта по Приложение 1 на регламента, пет страници |
+| [Документация V2](Talos-документация-V2.pdf) · [Предишна версия](Talos-документация.pdf) | описание на проекта по Приложение 1 на регламента |
 | [Презентация](Talos-презентация.pdf) | защитата, 15 слайда |
 | [Листовка](Talos-листовка.pdf) | A4, за печат |
 | [Ръководство](docs/rakovodstvo.md) · [Проверка](docs/validacia.md) · [Формули](docs/formuli.md) | как се използва, колко е точно, как се смята |
