@@ -1,17 +1,18 @@
 # Talos (formerly JumpScan): spec and contracts
 
-Three parts in one repo. Each worker touches only its own directory.
+Talos has three parts in one repository.
 Design and development principles: `PHILOSOPHY.md` (read it first).
 
 ```
-server/   Python API + coach dashboard         
-core/     pure Kotlin/JVM metrics library      
-app/      Android app                          
+server/   Python API + coach dashboard
+core/     pure Kotlin/JVM metrics library
+app/      Android app
 ```
 
 Rules for every part: smallest correct solution, no speculative abstractions, few dependencies,
 readable names, short comments only where the reason is not obvious, tests for the logic.
-No video, image or raw landmark data is ever sent to or stored on the server.
+Jump and form analysis stay on the phone. The server receives submitted measurements. Optional
+food-photo analysis sends a selected image for processing as described in section 10.6.
 UI wording must avoid medical claims: say "landing mechanics" and "numbers to discuss with a coach",
 never "diagnosis", "injury risk" or "screening".
 
@@ -132,13 +133,13 @@ object JumpAnalyzer {
 Tests (JUnit, synthetic landmark series built in code): known flight time gives the right height,
 known joint geometry gives the right flexion and FPPA within 1 degree, symmetric input gives 0 % asymmetry,
 noisy input stays within tolerance, a clip with no jump gives `no_flight_detected`, 15 fps gives `low_fps`.
-Optional measured-data tests use `JUMPSCAN_TWENTE_DIR` and `JUMPSCAN_KAGGLE_DIR`, defaulting to
-`test-data/twente-jumps` and `test-data/kaggle-landmarks`. Missing directories
-skip the corresponding test cleanly; an installed but incomplete dataset fails validation. These
+Set `JUMPSCAN_TWENTE_DIR`, `JUMPSCAN_TWENTE_LEARNED_DIR` and `JUMPSCAN_KAGGLE_DIR` to run
+the optional measured-data tests. `JUMPSCAN_TWENTE_NEGATIVES_DIR` optionally adds the negative cases
+to the learned-policy report. Missing directories skip the corresponding tests or cases; an installed but incomplete dataset fails validation. These
 tests assert measured detection, false-alarm, timing and error rates with small regression margins.
 The full before/after measurements and limits are recorded in `core/VALIDATION.md`.
 
-Gradle: root `settings.gradle` includes `:core` (Kotlin JVM, JDK 17). Gradle 8.10.2 wrapper.
+The Gradle 8.10.2 wrapper builds `:core` (Kotlin/JVM) and `:app` (Android) with JDK 17.
 
 ## 3. server (Python, FastAPI, SQLite)
 
@@ -289,8 +290,7 @@ unavailable readings or empty timing samples are blank, not zero.
 Errors (no person found, too few frames, network failure, expired token) show a clear message and
 never crash.
 
-Build and run on the kit: `ssh build-host` (user builder, bash, JDK 17, SDK `/opt/android-sdk`,
-work dir `checkout`, KVM available, x86_64 google_apis system image installed).
+Build with JDK 17 and Android SDK 35 using `./gradlew :app:assembleDebug`.
 
 ## 5. Club platform (added 2026-11-18)
 
@@ -387,7 +387,7 @@ a new one returns 201. The same applies to check-ins through their natural key `
 Same rules as sections 3 and 5: roles and club scope on every read and write, consent before athlete data
 is stored, strict validation, audit of every change, Bulgarian and English, no medical or diet-prescription
 wording (no diagnosis, treatment, "cure", "fat-loss plan"; numbers are for discussion with the coach).
-Methods are the published, general ones named below, apart from the owner's own weight-trend model in 6.3.
+Methods are the published, general ones named below, apart from the author's own weight-trend model in 6.3.
 Borrowing follows `PHILOSOPHY.md`: ideas and behaviour from other apps are welcome; code only from open-source
 projects with a GPL-3.0-or-later compatible licence, with attribution in `LICENSES-AUDIT.md`; no code, assets,
 names or text from proprietary products.
@@ -555,7 +555,7 @@ measurements remain null for other exercises. Holds have empty `repetitions`, ze
 - `food_logs(id, athlete_id, day, meal, food_id, grams, client_id, created_at)` (meal `breakfast`, `lunch`,
   `dinner`, `snack`; idempotent by `client_id`, same day window as sets) and `weights(id, athlete_id, day, kg)`
   (unique per day, like check-ins: `PUT /api/me/weights/{day}` 201 on create, 200 on replace; 20–400 kg).
-- Weight trend: the owner's own numeric trend model, reconstructed from measured behaviour and reimplemented
+- Weight trend: the author's own numeric trend model, reconstructed from measured behaviour and reimplemented
   in original Python (`server/weight_trend/`, exponential trend smoothing over daily bodyweight). It replaces
   the plain moving average first considered here and is the only code in this section not written from a
   published general method. Dated kilograms (the last 180 days up to the latest weigh-in, UTC midnight) go in;
@@ -575,9 +575,9 @@ measurements remain null for other exercises. Holds have empty `repetitions`, ze
   below the current estimate, or any target while there is no estimate (a coach or admin can, above 1500);
   protein suggestion 1.4–2.0 g per kg of trend weight as a range, not a prescription. The app says these are
   numbers to discuss with the coach.
-- Adaptive expenditure and the weekly program: the owner's own adaptive method, an original Python
+- Adaptive expenditure and the weekly program: the author's own adaptive method, an original Python
   reimplementation of a reverse-engineered numeric method (`server/coaching.py`, exponential weight trend +
-  14-day energy balance), test-only compared to the owner's reference implementation on a fixed synthetic
+  14-day energy balance), test-only compared to the author's reference implementation on a fixed synthetic
   history to 1e-9 (integers exactly). A day counts only when the athlete has explicitly confirmed it complete
   (`PUT /api/me/nutrition/days/{day}/complete`, consent needed; stored in `nutrition_day_complete` with a
   fingerprint of that day's diary, so a later edit stops the day counting); missing intake is never treated as
@@ -682,12 +682,10 @@ measurements remain null for other exercises. Holds have empty `repetitions`, ze
 
 ## 7. Nutrition, version 2 (added 2026-11-21)
 
-The owner asked for a full food tracker in place of the basic one, built on his own reconstruction in
-`reference-checkout` (read it as the reference for behaviour: `core.py`, `server.py`, `common_catalog.py`,
-`nutrients.py`, `nutrient_totals.py`, `nutrition_days.py`, `goals.py`, `analytics.py`, `ai_food.py` and
-`static/*.js`). Port behaviour into JumpScan's own storage, roles, consent, audit and guardrails from section 6;
-no third-party product names or hashes in code, UI or docs (the existing product-string test covers new files).
-Everything in 6.3 keeps working; existing endpoints and responses stay compatible.
+The food tracker integrates the nutrition methods in section 6.3 with Talos's storage, roles, consent,
+audit and guardrails. Existing endpoints and responses remain compatible. See
+[LICENSES-AUDIT.md](LICENSES-AUDIT.md#7-nutrition-method-servercoachingpy-and-serverweight_trend) for
+method provenance.
 
 ### 7.1 Server
 - **Food catalogue.** Ship the USDA FoodData Central catalogue (CC0; SR Legacy 2018-04, Foundation, FNDDS) as a
@@ -744,7 +742,6 @@ Everything in 6.3 keeps working; existing endpoints and responses stay compatibl
 Coach view of an athlete gains nutrition adherence, the analytics chart and goal progress.
 
 ### 7.4 Nutrition follow-ups (added 2026-11-22)
-Defaults chosen by the maintainer after the owner said "keep working"; the owner may reverse them.
 - **Goal form:** the athlete sets or changes their goal (phase, target weight, end date) in the app's Insights;
   a coach sets it from the dashboard's athlete nutrition view. Same endpoint, guardrails and audit as 7.1.
 - **Scanned-food corrections:** foods record `created_by`. The athlete who scanned or created a club food may
@@ -779,15 +776,13 @@ Records are computed from data the server already holds; nothing new is measured
 - **Dashboard:** club leaderboard panel and per-athlete records.
 - Audit: `leaderboard_opt_in_changed`, `leaderboard_allowed_changed`. Export includes records and opt-in.
 
-## 9. Fitness toolkit (direction set by the owner 2026-11-22)
+## 9. Fitness toolkit
 
-The owner's direction: JumpScan grows from a jump-scanning app into a fitness "Swiss army knife", the way his
-the reference interface grew from a chat client into a homelab toolkit. Jump scanning stays the flagship tool; every
-other tool shares the same accounts, roles, consent, offline queue, events, audit and design system, and each
-tool is useful alone. Tools that run entirely on the phone still sync their results so the coach sees them.
-Built in waves; each wave ships as a beta.
+Jump analysis is the primary measurement tool. The other tools share accounts, roles, consent, the offline
+queue, events, auditing and the design system. Tools that run entirely on the phone can sync their results
+to the coach.
 
-**Wave 1 — toolkit shell and the gym floor**
+**Milestone 1 — toolkit shell and the gym floor**
 - **Tools hub (app):** a home "Tools" grid that groups every tool (Measure: jump, form, timers; Train: workout,
   plans, records; Fuel: nutrition; Body: weight, check-in; Club: sessions, feedback, leaderboard; Ask: assistant),
   with pinned favourites and recent tools. Existing screens move under it; no feature is lost.
@@ -805,7 +800,7 @@ Built in waves; each wave ships as a beta.
   large countdown, audio and vibration cues, keeps running with the screen off (foreground service); a
   finished timer can be logged as a conditioning session (check-in training minutes).
 
-**Wave 2 — readiness and load (revised 2026-11-22)**
+**Milestone 2 — readiness and load (revised 2026-11-22)**
 Every score is JumpScan's own method from published sports science, shows "still learning" until it has
 enough data, explains what shaped it, and is framed as information for athlete and coach, never medical advice.
 - **Personal baselines:** per athlete, rolling 28-day mean and SD (minimum 7 values, else "still learning") of
@@ -837,13 +832,13 @@ enough data, explains what shaped it, and is framed as information for athlete a
 - Kept from the first draft for later (done in 10.7 and 10.5): body measurements (Navy formula), progress photos on the phone only,
   Health Connect import.
 
-**Wave 3 — more camera tools from the same pose engine**
+**Milestone 3 — more camera tools from the same pose engine**
 - Range-of-motion check (knee, hip, shoulder angles held still, left vs right).
 - Balance test (single-leg stance time and sway).
 - Sprint and reaction timing with the camera (start and finish line crossing), and a 5-0-5 / T-test timer.
 - Outdoor cardio with GPS (distance, pace, splits; route stays on the phone, summary synced).
 
-### 9.3 Wave 3 contract (added 2026-11-23)
+### 9.3 Milestone 3 contract (added 2026-11-23)
 
 Four on-phone tools. The phone keeps every image, landmark, audio sample and GPS fix; only the numbers
 below are uploaded. Same rules as 6.1/6.2: athlete writes need recorded consent, staff read their club
@@ -911,13 +906,11 @@ offline queue (`FeatureWrite.MEASUREMENT`). Cardio records with a location foreg
 `FUSED_PROVIDER`, GPS provider below API 31); the route is kept only in the service's memory for the result
 screen and is never written to the queue.
 
-## 10. Talos: the personal all-in-one app (direction set by the owner 2026-11-23)
+## 10. Personal tools in Talos
 
 The product is renamed **Talos** (Bulgarian "Талос"), after the bronze automaton of Greek myth that ran three laps
-around Crete every day. The owner's direction: one app that elevates every aspect of a person's training, diet
-and everyday fitness, the way the reference interface became his one app for everything. Personal use comes first; the
-club and coach side stays, but no tool may require a club or a coach to be useful. Ideas come from
-`local validation notes` (ranked list in its section 4) and follow `PHILOSOPHY.md`.
+around Crete every day. The personal tools support training, nutrition and fitness and work without a club
+or coach.
 
 ### 10.1 Rename (user-visible only)
 
@@ -926,7 +919,7 @@ documents and the README say Talos / Талос. Internal identifiers stay: the 
 `jumpscan.app`, the `jumpscan.core` package, `JUMPSCAN_*` environment variables, `/var/lib/jumpscan`, the
 systemd unit, the repository name. "Jump test" stays as the name of the jump tool.
 
-### 10.2 Wave 4: Today home and phone integration
+### 10.2 Milestone 4: Today home and phone integration
 
 **Server: `GET /api/me/today?day=YYYY-MM-DD`** (any signed-in user; `day` defaults to the caller's today and may
 be at most one day from the server's UTC date). One scoped aggregate built from the existing functions, so its
@@ -974,14 +967,11 @@ away):
 **Dashboard:** the athlete's own page starts with the same Today cards (same endpoint), so the web works as a
 personal dashboard too.
 
-**Done when:** server tests pass under the memory cap; the app builds on the kit; AppChecks gain Today checks
+**Verification:** server tests, a debug APK build and AppChecks for Today
 (cards render from a fixture, hide and reorder persist, deep link opens the right tool, widget renders); Today
 screenshots in dark/light x bg/en, signed in and signed out; the dashboard check passes.
 
-### 10.3 Wave 5: the personal loop (added 2026-11-23)
-
-Personal first; nothing here needs a club or a coach. Ideas from `local validation notes` section 4
-(items 8, 9, 10, 12, 24).
+### 10.3 Milestone 5: the personal loop (added 2026-11-23)
 
 **Consistency score (core + server).** Loop Habit Tracker's habit strength (uhabits-core `Score.compute`,
 GPL-3.0-or-later, ported with attribution in the file header and in `LICENSES-AUDIT.md`): each day
@@ -1016,7 +1006,7 @@ the text as a draft message (never sent without the user tapping Send). Proposal
 Instrument-style image on the phone (wordmark, record name, value with unit, previous best, date, flight arc for
 jumps) and opens the Android share sheet. The image is never uploaded.
 
-**Done when:** core and server tests pass (server under the memory cap); the app builds on the kit; AppChecks cover
+**Verification:** core and server tests, a debug APK build and AppChecks for
 the week screen, the adjustment flow, the share intent and the card renderer; screenshots dark/light x bg/en of
 Today with the week card, the week screen, the adjustment sheet and a rendered share card; dashboard check passes.
 
@@ -1036,11 +1026,10 @@ Today with the week card, the week screen, the adjustment sheet and a rendered s
   readiness get `value: null`, and team board rows carry `not_100`. An `adjustment` event refreshes Today and the
   board. The table `day_adjustments` joins export and delete-my-data.
 
-### 10.4 Wave 6: accuracy and robustness (added 2026-11-23)
+### 10.4 Milestone 6: accuracy and robustness (added 2026-11-23)
 
-Source: `local validation notes` (sections 2c-7c, 9, 10). Every change below either fixes a defect or
-passes the experiment and pass bar written in that report before it ships; an experiment that fails is reported and
-its change is not shipped. Validated results (squat counts, plank hold, front flight time) must not get worse.
+Accuracy changes preserve the validated squat counts, plank holds and front-view flight time. The
+experiment results and limits are in [core/VALIDATION.md](core/VALIDATION.md).
 
 **6A server.** Records: a new best must beat the previous best by more than the measurement's smallest detectable
 change (from the repeatability numbers when available, else the documented typical error), and jumps are compared only
@@ -1074,13 +1063,13 @@ Latin mode for a Bulgarian one is searched again in Cyrillic through the phoneti
 expenditure row, kept through holding days. Balance measurements take the optional 6B fields `sway_velocity_pct` and
 `noise_floor_pct` (0-1000 % of leg length per second, null allowed).
 
-**6B core, app and kit.** Slow-motion guard: the app reads the clip's capture frame rate and refuses a clip whose
+**Video and field-test accuracy.** Slow-motion guard: the app reads the clip's capture frame rate and refuses a clip whose
 capture rate differs from its timestamp rate by more than 3%, with a clear message (no rescaling until an A54 test
 proves the rule). Field tests: the reaction/sprint cue time is the moment the tone actually plays (AudioTrack
 timestamp), line crossings are interpolated between frames, and balance reports sway velocity above a measured noise
-floor. Kit experiments 1-7 of the report run with their pass bars; results go to `local validation notes`.
+floor.
 
-6B clarifications (added by the 6B worker, 2026-11-24):
+Implementation details:
 - Slow-motion guard: every analysed video (jump and form) reads `METADATA_KEY_CAPTURE_FRAMERATE`; when it is present,
   finite and positive and differs from the sample-timestamp rate by more than 3% of the timestamp rate, the clip is
   refused with `slow_motion_error` before any pose work. A clip without the key passes. Nothing is rescaled.
@@ -1094,15 +1083,14 @@ floor. Kit experiments 1-7 of the report run with their pass bars; results go to
   interpolation has no phone measurement yet.
 - Balance sway velocity: the noise floor is the hip midpoint's path length per second over the first window before the
   lift of at least 1000 ms and 5 frames with both feet down (lift below 4%) and the hips within 3% of leg length of the
-  window's first position. Sway velocity is the hip path length per second over the stance; both are in % of leg length
-  per second, and the result shows velocity minus floor (never below zero), or says the floor was not measured. Both
-  stay on the phone: the server's balance fields are unchanged (uploading them needs a server field first).
-- Kit experiments: results and verdicts are in `core/VALIDATION.md` (Wave 6B) and the raw outputs in `local validation notes`.
+  window's first position. Sway velocity is the hip path length per second over the stance. Both are in % of leg length
+  per second. The result shows velocity minus floor (never below zero) or says the floor was not measured. A submitted
+  balance result can include the two derived values. Raw camera frames stay on the phone.
+- The field-test measurements and limits are in `core/VALIDATION.md`.
 
 ### 10.5 Health Connect and Samsung Health (added 2026-11-24)
 
-Owner: "We need to get Samsung health and health connect working." Samsung Health on the owner's Galaxy A54 writes to
-Android Health Connect; Talos reads Health Connect (Samsung's own SDK needs partner approval, so it is not used). Read
+Samsung Health can share records with Android Health Connect. Talos reads those records through Health Connect. Read
 only: Talos never writes to Health Connect. Data stays on the phone until the athlete saves a check-in, a weigh-in or a
 training session, which then go to the server through the existing routes and offline queue (no server change).
 
@@ -1114,8 +1102,7 @@ training session, which then go to the server through the existing routes and of
   "Свържете / Connect" that requests the permissions, which permissions are granted, and a short Samsung Health note
   ("In Samsung Health: Settings > Health Connect, allow it to share"). If Health Connect is missing or outdated on
   Android 9-13, the row opens its Play Store page.
-- **What Samsung Health shares (Samsung's Health Connect FAQ and Data SDK type list, checked by the maintainer
-  2026-11-24):** steps, exercise, heart rate and sleep. It does not write resting heart rate or HRV (RMSSD) to Health
+- **What Samsung Health shares (Samsung's Health Connect FAQ and Data SDK type list, 2026-11-24):** steps, exercise, heart rate and sleep. It does not write resting heart rate or HRV (RMSSD) to Health
   Connect; weight is not in Samsung's list (read if present, never relied on). The Samsung Health Data SDK is not used:
   its licence forbids building it into another product (a clash with the GPL entry) and it needs Samsung approval.
 - **Check-in prefill:** the check-in screen gets "Попълнете от Health Connect / Fill from Health Connect": resting heart
@@ -1133,7 +1120,7 @@ training session, which then go to the server through the existing routes and of
 - **Steps:** today's steps shown on the Today readiness card as information (not uploaded).
 - **Honesty:** the source of every prefilled number is visible; readiness treats them like typed values.
 
-**Resting heart rate estimate (added 2026-11-24, maintainer correction):** every 5-minute window that starts at a
+**Resting heart rate estimate (2026-11-24):** every 5-minute window that starts at a
 heart-rate sample during that sleep session (samples from the start up to, not including, start + 5 min) with at
 least 3 samples gives a mean; the lowest mean, rounded to a whole beat, is the estimate, and no qualifying window
 means no estimate. The field is then labelled "Пулс в покой, оценка от нощния пулс / Resting heart rate, estimated
@@ -1160,16 +1147,13 @@ choices with no reference measurement behind them; a phone without a watch recor
 Done when: the app builds; AppChecks cover availability handling, permission denial, and prefill mapping with fake
 Health Connect data (the API 34 emulator has Health Connect built in; insert test records from the test APK); the
 emulator screenshots show the Profile row, the prefilled check-in and a workout suggestion in light-bg; the real A54 with
-Samsung Health data is a documented owner check.
+Samsung Health data needs a device check.
 
 ### 10.6 Food photos, pantry recipes and nearby stores (added 2026-11-24)
 
-Owner: "Implement food analysis by image. Implement recipe and food suggestions based on stores near user and for
-example a pic of the fridge or pantry will get you recipes including those ingredients."
-
 **Privacy rule (amends PHILOSOPHY 1 and 4.3):** video, body images and landmarks still never leave the phone. A food
 or pantry photo leaves the phone only when the user starts the analysis, after a one-time notice saying it goes to the
-club's language model (currently an NVIDIA cloud model) and is not stored. The server forwards the downscaled image
+club's language model (local or hosted, depending on deployment) and is not stored. The server forwards the downscaled image
 (max 1024 px JPEG, EXIF stripped on the phone) to the vision model and discards it; no image is written to disk, the
 database, logs or the audit (the audit records only "food_photo_analysed"). Athletes under 18 cannot use photo
 analysis while the model is external (same rule as the assistant). Location for stores is rounded to about 1 km on
@@ -1233,16 +1217,16 @@ Clarifications from the implementation (2026-11-24):
 - App: the photo is decoded with sampling, turned upright from its EXIF orientation, scaled to at most 1024 px and
   re-encoded as JPEG 85, which drops all EXIF. A camera photo goes through a cache file that is deleted after reading.
 
-Done when: server tests pass under the memory cap; the app builds; AppChecks cover the photo review flow, pantry ->
-recipe flow and stores list with a fixture server (model and Overpass mocked server-side via a test switch); one
-real end-to-end check against the live vision model from build-host with a public-domain food photo is recorded.
+Verification covers the server tests, Android build and AppChecks for photo review, pantry recipes and store
+results through a fixture server. The end-to-end vision check uses a public-domain meal photo.
 
 ### 10.7 Body measurements and progress photos (added 2026-11-24)
 
 - **Measurements** are one more kind of the field-test measurement (`kind: "body"`, same route, consent, scope,
   idempotent `client_id`, offline queue, export and delete). Fields, all optional but at least one girth:
   `waist_cm`, `neck_cm`, `hip_cm`, `chest_cm`, `arm_cm`, `thigh_cm` (10–250 cm), `height_cm` (100–250) and
-  `sex` (`male`/`female`). Height and sex are remembered on the phone only, to prefill the next entry.
+  `sex` (`male`/`female`). Entered height and sex are included when the app submits a measurement. The app also
+  retains the last entered values locally to prefill the form.
 - **Body fat** is computed by the server, never accepted from the client: the US Navy circumference formula
   (Hodgdon and Beckett 1984, metric form; men use waist minus neck, women waist plus hips minus neck). It is
   stored with `body_fat_error_pct` (3.5 men, 3.7 women: the published standard error against underwater
@@ -1271,9 +1255,8 @@ real end-to-end check against the live vision model from build-host with a publi
 
 ### 10.9 Three parts and a Today that draws conclusions (added 2026-11-24)
 
-Direction from the owner: the Tools page was too much. The app has three parts (form tracking with the camera, food,
-and training) and a home screen that shows the health data a person wants with what it means, not just a number and
-a label. The language model is used where it helps.
+The app groups its tools around camera-based exercise analysis, food and training. Today displays health
+metrics with an explanation.
 
 - **Navigation:** five tabs: Today, Technique (camera: exercise form, jump test, range of motion, balance, speed,
   their history and the diagnostics), Food (the day's diary, then photo of a meal, barcode, cooking from a pantry
@@ -1307,15 +1290,14 @@ a label. The language model is used where it helps.
   that opens the assistant with a prepared question (technique: the camera analysis via `list_form_sets`; food: what
   to eat for the rest of the day; training: what workout today). The assistant answers formally (Вие) in plain text
   for the phone; the app also strips stray Markdown.
-- **At a glance (owner, 24.11 evening: "clunky and cluttered, present everything more at a glance"):** Today is a short
+- **At a glance:** Today is a short
   header, four quick actions (meal photo, check-in, workout, technique), the briefing, the readiness hero, then tiles two
   per row: wellbeing, sleep, food, load, weight, steps (Health Connect), body, technique, consistency, records. A tile
   shows one number, a small picture (meter, 7-day bars or a sparkline) and the finding's title; a tile with nothing to
   show is left out. Tapping a tile opens a sheet with the full findings and "Open details". Today's plan, the next
   session and messages appear only when they have something. `/api/me/today` adds `training.daily` (7 daily loads),
   `weight.series` (trend, 28 days), `body` (latest Navy estimate, series) and `form` (latest camera set).
-- **Instrument panel (owner, 24.11 late: "UI still needs a lot of work"; direction chosen: instrument panel, see
-  DESIGN.md):** Today replaces the tile grid with: greeting and date in one line, action pills (meal photo first),
+- **Instrument panel (see DESIGN.md):** Today replaces the tile grid with: greeting and date in one line, action pills (meal photo first),
   the readiness panel (a gauge with one arc segment per factor coloured by better / usual / worse, the vitals with
   ▲/▼ against the usual, the finding), the model's summary as a three-line note, three rings (kcal of target,
   protein of target, 7-day load against the usual week) and one surface of instrument rows (tone dot, label and

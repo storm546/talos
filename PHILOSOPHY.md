@@ -1,24 +1,20 @@
 # Talos: design and development philosophy
 
-This document says how Talos is designed and built, and why. `SPEC.md` holds the contracts (what each
-part must do); this file holds the principles that decide everything the contracts do not. Every person and
-every AI worker that touches the repo reads it first. When a rule here and a habit disagree, the rule wins.
-When a rule here and `SPEC.md` disagree, `SPEC.md` wins for that feature and this file gets fixed.
+This document describes the design and engineering principles behind Talos. The feature contracts are
+in [SPEC.md](SPEC.md).
 
 ## 1. What Talos is
 
-The one app an athlete and their coach run their whole training life from, the way the owner's Hermes
-Companion became the one app he manages his homelab and day with. One phone, one club server, one coach
-dashboard. Jump scanning is the flagship tool; around it sit form tracking, workouts, timers, calculators,
+Talos brings an athlete's training tools together in one app, with an optional club server and coach
+dashboard. Jump analysis is the primary measurement tool; around it sit form tracking, workouts, timers, calculators,
 nutrition, readiness and load, records, field tests (range of motion, balance, sprint and reaction, GPS
 cardio) and an assistant, with more to come. The goal is that nothing fitness-related makes the user open a
 second app. The product is called Talos, after the bronze automaton that ran three laps around Crete every day; internal
 identifiers keep the old name JumpScan.
 
 Borrowing is encouraged: study the best trackers and health apps, take their ideas, behaviours, formulas
-and UX patterns, and reuse open-source code whose licence is compatible with GPL-3.0-or-later, with
-attribution in `LICENSES-AUDIT.md`. Proprietary apps are studied, not copied: their code, assets and text
-never enter the repo, because the entry is released under the GPL as the owner's own work.
+and UX patterns. Reused open-source code must have a GPL-compatible licence and attribution in
+[LICENSES-AUDIT.md](LICENSES-AUDIT.md). That audit also records the provenance of the nutrition method.
 
 Three promises hold for every tool:
 
@@ -50,8 +46,7 @@ mechanics", "change against your own baseline" and "numbers to discuss with a co
 - **Offline first, server second.** The phone queues; the server deduplicates. Losing a network must never
   lose a result or double it.
 - **Depth over breadth near the deadline.** A finished, verified tool beats two half tools. A feature that
-  cannot be shown working on a real phone before the defence is cut, parked behind a clear label, or
-  described as future work.
+  still needs testing on a real phone is marked experimental or described as future work.
 
 ## 3. Design philosophy
 
@@ -117,7 +112,7 @@ any one of them off still gets the signal.
 
 ### 3.6 The quality bar
 
-The bar is the owner's the reference interface app: hand-made, alive, consistent. A UI change is accepted only with
+Review UI changes using
 screenshots of the real rendered screen, in light and dark, in Bulgarian and English, on the emulator or the
 phone, and for motion a screen recording. A design critique score is recorded for larger passes. "The code
 compiles" is not a UI review.
@@ -176,7 +171,8 @@ server/  Python FastAPI + SQLite, coach dashboard             -> stores numbers,
 
 ### 4.4 AI inside the product
 
-- The model runs locally (the club's own server or the build kit), never a paid cloud API.
+- Deployments can configure a local or hosted model. Requests containing data from athletes under 18
+  are restricted to local models.
 - The model phrases; the server decides. Facts, scores and digests are computed by tested code; the model
   only turns them into sentences. With no model, a plain list is shown and nothing else breaks.
 - The assistant acts as the calling user with the same scoped operations as REST. It proposes writes; the
@@ -191,7 +187,7 @@ server/  Python FastAPI + SQLite, coach dashboard             -> stores numbers,
   called validated (today: jump flight time from the front, squat counts, plank hold). Everything else is
   labelled experimental in the app, the dashboard and the documents, with its measured error where known.
 - Design thresholds that have not been checked on real recordings are written down as such (in the SPEC
-  section and the worker report), not presented as findings.
+  section), with the validation still needed.
 - Uncertain measurements are excluded and counted, never silently averaged in.
 - Accuracy numbers in documents come from a reproducible run (`docs/validacia.md`, `core/VALIDATION.md`)
   with the date and the data set.
@@ -205,42 +201,22 @@ server/  Python FastAPI + SQLite, coach dashboard             -> stores numbers,
   works. A feature is done when it was seen working: the emulator run with screenshots, the dashboard
   rendered, and for sensors, timers, sound, camera and GPS, a real phone.
 - Never claim a test passed without running it. Report counts exactly ("627 passed, 1 skipped").
-- Python tests on the shared server run under `systemd-run --scope -p MemoryMax=800M`. Android builds and
-  the emulator run on the build kit only, serialised by its lock files.
+- CI runs the server and core test suites and builds the debug APK. App checks use the Android Emulator.
 
 ### 4.7 Version control and workflow
 
-- `stage` is the integration branch; `main` follows releases on the owner's word. Features are built on
-  their own branch in a worktree under `./` and merged only after verification.
-- One commit, one idea, written in plain English prose that says what changed and why. No AI attribution
-  lines in commits, PRs or releases.
-- Never `reset --hard`, never force-push, never `git clean`. Rollback by checking out the previous commit.
+- `stage` is the integration branch. `main` follows reviewed releases.
+- Each commit describes what changed and why.
 - Generated output, virtual environments, keys and large data stay out of git.
 - Licences are checked before a dependency or data set enters (`LICENSES-AUDIT.md`); the project is
-  GPL-3.0-or-later and everything it ships must be compatible or flagged for the owner.
+  GPL-3.0-or-later and everything it ships must be compatible or flagged for the author.
 
-### 4.8 Working with AI workers
+### 4.8 Release and operations
 
-Talos is built by an maintainer and bounded workers. The rules that keep that safe:
-
-- A worker task names the objective, the allowed files or directory, the validation command, the commit
-  instruction and the stop condition. Workers stay in their worktree and their files.
-- Briefs carry this philosophy, the relevant `SPEC.md` section and the design bar. Briefs are honest about
-  what the code is and where it came from.
-- Workers report exactly what they verified and what they did not; the maintainer reruns the tests,
-  reads the diff and looks at the screenshots before merging.
-- Heavy work respects host pressure: bounded concurrency, memory caps, the kit for builds.
-- Only the owner adds authors. Commits by anyone else are flagged before the defence (the tournament allows
-  at most two authors and one project per student).
-
-### 4.9 Release and operations
-
-- Every release is a signed APK with the known certificate (SHA-256 `a1e6b968…2cfc`), a version bump, the
-  core and server tests green, the emulator app checks passed, then sent to the owner's phone.
+- Each APK release is signed and versioned after the server, core and emulator checks pass.
 - Deploy: back up the database, fast-forward the live checkout from `stage`, restart, check the site, log in
   as every demo role, read the journal. Undo is the previous commit and a restart.
-- The live site stays up from registration to the end of the national round, with a working test account
-  for each role. Anything that can break that (restarts, migrations) is done with a backup and a check.
+- Back up the database before restarts or migrations and verify all demo roles after deployment.
 
 ## 5. Decision rules
 
@@ -256,7 +232,7 @@ When two good options compete, pick in this order:
 And three quick tests for any change:
 
 - **Would the jury understand it in one sentence?** If not, simplify or cut.
-- **Could we show it working tomorrow on the owner's phone?** If not, it is not done.
+- **Has it been tested on a supported phone?** If not, it is not done.
 - **Does it need its own exception to a rule above?** Then the design is probably wrong.
 
 ## 6. Definition of done

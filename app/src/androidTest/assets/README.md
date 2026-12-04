@@ -8,11 +8,4 @@ ffmpeg -f lavfi -i 'testsrc2=size=128x96:rate=12:duration=10.5' -c:v libx264 -pr
 
 `slowmotion.mp4` is a synthetic 2 s, 30 fps H.264 clip whose container says it was captured at 120 fps, as a phone's
 slow-motion video stored at the playback rate would. FFmpeg writes `com.android.capture.fps` as a string under
-`moov/udta/meta`; Android's MP4 extractor reads it only as a float under `moov/meta`, so a short script moves the box
-and stores the float (the script is kept with the Wave 6 logs as `local validation notes`).
-
-```sh
-ffmpeg -f lavfi -i 'testsrc2=size=128x96:rate=30:duration=2' -c:v libx264 -preset fast -crf 34 -threads 1 \
-  -movflags use_metadata_tags -metadata com.android.capture.fps=ABCD slomo-raw.mp4
-python3 patch_capture_fps.py slomo-raw.mp4 slowmotion.mp4 120
-```
+`moov/udta/meta`; Android's MP4 extractor reads it only as a float under `moov/meta`, so the fixture stores the capture rate as a float in that box.

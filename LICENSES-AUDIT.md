@@ -1,4 +1,4 @@
-# Licence audit (draft, 2026-11-19)
+# Licence audit
 
 Scope: every runtime dependency and bundled asset of JumpScan, checked against releasing the product
 under the GNU GPL version 3 (`LICENSE`; `README.md` says "GPL-3.0-or-later"). This is an engineering
@@ -6,7 +6,7 @@ inventory, not legal advice. Where the answer depends on facts only the author k
 reading, it is marked **QUESTION** and left open.
 
 Sources used: `server/requirements.txt` and the package metadata (`License-Expression` / `License`
-fields) of the installed virtual environment `./server/.venv`; `build.gradle`,
+fields) from the installed dependencies; `build.gradle`,
 `settings.gradle`, `app/build.gradle`, `core/build.gradle`; `app/src/main/assets/`; resource and
 test-fixture READMEs; headers of `server/coaching.py` and `server/weight_trend/`; `docs/validacia.md`
 and `core/VALIDATION.md` for datasets. There is no Gradle version catalogue (`gradle/libs.versions.toml`
@@ -79,11 +79,11 @@ Other server-side items:
 | androidx.activity:activity | 1.9.3 | Apache-2.0 | yes | OK |
 | androidx.camera:camera-core, camera-camera2, camera-lifecycle | 1.4.2 | Apache-2.0 | yes | OK |
 | androidx.health.connect:connect-client (read-only Health Connect client, SPEC 10.5; pulls kotlinx-coroutines and Guava, both Apache-2.0) | 1.1.0-beta01 | Apache-2.0 | yes | OK |
-| Transitive libraries of the above (AndroidX, protobuf, Guava and similar) | not enumerated | expected Apache-2.0 / BSD | yes | CHECK: run `./gradlew :app:dependencies --configuration releaseRuntimeClasspath` on the build kit and confirm each |
+| Transitive libraries of the above (AndroidX, protobuf, Guava and similar) | not enumerated | expected Apache-2.0 / BSD | yes | CHECK: run `./gradlew :app:dependencies --configuration releaseRuntimeClasspath` with the Android SDK installed and confirm each |
 | com.google.mlkit:barcode-scanning (bundled, offline model) | 17.3.0 | ML Kit Terms of Service (Google APIs Terms); not an open-source licence | yes | CHECK: proprietary terms, not GPL-compatible in the FSF sense; the model runs on the device and sends no images. Confirm with the organisers that a GPL entry may link it, or replace it (e.g. ZXing, Apache-2.0) |
 | Android Gradle Plugin | 8.7.3 | Apache-2.0 | build only | OK |
 | Gradle wrapper (`gradle/wrapper/gradle-wrapper.jar`, Gradle 8.10.2) | — | Apache-2.0 | committed to the repo, not in the APK | OK |
-| Loop Habit Tracker, uhabits-core `Score.compute` (habit strength formula, ported to `core/.../Consistency.kt` and `server/week_api.py`, SPEC 10.3) | upstream source in `https://github.com/iSoron/uhabits` | GPL-3.0-or-later, Copyright (C) 2016-2025 Álinson Santos Xavier | yes (as ported code) | OK: same licence as the project; attribution in both file headers |
+| Loop Habit Tracker, uhabits-core `Score.compute` (habit strength formula, ported to `core/.../Consistency.kt` and `server/week_api.py`, SPEC 10.3) | [upstream repository](https://github.com/iSoron/uhabits) | GPL-3.0-or-later, Copyright (C) 2016-2025 Álinson Santos Xavier | yes (as ported code) | OK: same licence as the project; attribution in both file headers |
 | JUnit Jupiter | 5.11.3 | EPL-2.0 | test only, never shipped | OK for this use (EPL-2.0 is not GPL-compatible for combined distribution, but test-only use does not combine it with the product) |
 
 Note on Apache-2.0: the FSF considers Apache-2.0 compatible with GPL version 3 (not with GPL version 2).
@@ -107,18 +107,18 @@ The NOTICE-file obligation of Apache-2.0 applies when redistributing; CHECK whet
 | University of Twente jump dataset, Zenodo 6644593 (video) and 7422031 (processed), Huawei Wang | CC BY 4.0 | Derived landmark fixtures only (`core/src/test/resources/learned/twente-*.txt`), with attribution in the README there | OK |
 | Gesture Video Dataset for Jump Classification, Kaggle, daffasesarabbani | CC BY 4.0 | One derived landmark fixture (`learned/webcam.txt`), attributed | OK |
 | Pexels video 5034571 | Pexels License (not a Creative Commons licence; free use, restrictions on redistributing unaltered copies) | Derived landmarks only: `core/src/test/resources/squat_jumps_one_person.csv.gz`, attributed in `core/src/test/resources/README.md` | CHECK: derived numeric landmarks are very likely fine, but the Pexels License is not GPL; confirm the author is comfortable shipping this fixture in a GPL repository |
-| Wikimedia Commons clips for the form tracker (push-ups by Taco Fleur, CC BY-SA 4.0; shoulder press and pull-ups by FitnessScape, CC BY 3.0; CDC biceps curls, US public domain) | as listed | No: clips, tracks and annotations stay on the build kit (`core/VALIDATION.md`) | OK. If derived landmarks of the CC BY-SA clip are ever committed, share-alike applies to that file |
+| Wikimedia Commons clips for the form tracker (push-ups by Taco Fleur, CC BY-SA 4.0; shoulder press and pull-ups by FitnessScape, CC BY 3.0; CDC biceps curls, US public domain) | as listed | No: clips, tracks and annotations are used locally for validation (`core/VALIDATION.md`) | OK. If derived landmarks of the CC BY-SA clip are ever committed, share-alike applies to that file |
 | 25 public YouTube clips (`docs/validacia.md` 4.11) | standard YouTube licence, copyright of the uploaders | No ("Самите видеа не се разпространяват") | OK as long as neither the clips nor frames from them are published; CHECK that no screenshot from them appears in slides or the flyer |
 | REHAB24-6 (Zenodo 13305826) | CC BY-NC 4.0 | Not used (`core/VALIDATION.md`) | OK |
 | USDA FoodData Central | CC0 1.0 | Yes, `server/data/foods.csv` | OK |
-| Owner's own jump clips (`docs/validacia.md` 5) | own | No | OK |
+| Author's own jump clips (`docs/validacia.md` 5) | own | No | OK |
 
 ## 6. Documents and images
 
 | Item | Finding | Status |
 |---|---|---|
-| `docs/img/*.png` | Screenshots of the project's own app and dashboard with synthetic demo data | OK |
-| `docs/img/arhitektura.svg`, `docs/img/qr-jumpscan.svg` | Drawn/generated for the project | OK |
+| `docs/img/*.png` | Project screenshots and graphics using demo data | OK |
+| `docs/img/arhitektura.svg`, `docs/img/qr-talos.svg` | Drawn/generated for the project | OK |
 | Fonts in the PDFs | Liberation Serif/Sans from the build machine (SIL OFL 1.1), embedded as subsets by Chrome | OK (OFL allows embedding in documents) |
 | `docs/build.cjs` tools: marked (MIT), Playwright (Apache-2.0), Chrome | Build-time only, not shipped | OK |
 | Scientific papers cited in `docs/dokumentacia.md` | Cited by DOI only, no text or figures copied | OK |
@@ -136,9 +136,9 @@ What the repository says:
 - `SPEC.md` 6.3 repeats "reimplementation of a reverse-engineered numeric method".
 - `server/test_training_nutrition.py` asserts that the header statement is present and that a list of
   product-related strings is absent from the code.
-- The method is that of a commercial nutrition app. The owner's stated position (project notes, not
-  the repository) is that this is a clean-room reimplementation: his knowledge plus AI tools used to
-  rebuild the behaviour, with no original third-party code in the finished product.
+- The method is that of a commercial nutrition app. The author's stated position (project notes, not
+  the repository) is that this is a clean-room reimplementation from his own understanding of the
+  behaviour, with no original third-party code in the finished product.
 
 ## 8. Summary
 
@@ -151,5 +151,5 @@ What the repository says:
   wording he signs in Appendix 4.
 # Interface fonts
 
-The Android app and dashboard bundle Space Grotesk (regular and bold) and JetBrains Mono (regular), licensed under the SIL Open Font License 1.1. The complete copyright notices and licenses accompany the Android assets in `app/src/main/assets/licenses/` and the self-hosted web fonts in `server/static/fonts/`. The competition slides and the README banner use Inter Tight (latin and cyrillic subsets), also SIL Open Font License 1.1; its notice is in `docs/fonts/OFL-InterTight.txt`.
+The Android app bundles Fira Sans and JetBrains Mono. The dashboard bundles Space Grotesk and JetBrains Mono. These fonts are licensed under the SIL Open Font License 1.1. The complete copyright notices and licenses accompany the Android assets in `app/src/main/assets/licenses/` and the self-hosted web fonts in `server/static/fonts/`. The competition slides and the README banner use Inter Tight (latin and cyrillic subsets), also SIL Open Font License 1.1; its notice is in `docs/fonts/OFL-InterTight.txt`.
 

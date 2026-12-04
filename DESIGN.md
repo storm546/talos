@@ -1,8 +1,7 @@
 # Talos design system (2026-11-24)
 
-Direction chosen by the owner: **instrument panel**. The phone is a calm measuring instrument for one person's
-training, food and recovery. The bar is the owner's the reference interface app: graphite ground, surface tiers instead of
-strokes, Space Grotesk for words, JetBrains Mono with tabular numerals for every number, one accent, signal colours
+The interface uses an **instrument panel** for training, nutrition and recovery. Its visual system uses a
+graphite background, tiers to distinguish surfaces, Space Grotesk for words, JetBrains Mono with tabular numerals for every number, one accent, signal colours
 that carry meaning only, and motion only when data changes.
 
 ## Principles

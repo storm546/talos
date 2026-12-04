@@ -1,9 +1,9 @@
 These compact public-data fixtures retain timestamp and the twelve selected image
 landmarks (x, y, visibility), followed by grid times and airborne probabilities.
 Coordinates and aspect are rounded to Kotlin Float before the independent
-`logs/ml/reference_forward.py` preprocessing and Double forward pass. The final
+independent preprocessing and double-precision reference forward pass. The final
 all-subject seed-0 model is used, at a fixed 33 fps for all three clips. These are
-port checks, not accuracy measurements. No private owner data is included.
+port checks, not accuracy measurements. No private regression recordings is included.
 
 Twente: Huawei Wang, CC BY 4.0, https://zenodo.org/records/6644593.
 Kaggle gesture dataset: publisher daffasesarabbani, CC BY 4.0,

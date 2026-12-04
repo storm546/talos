@@ -1,12 +1,8 @@
-# Deploying the JumpScan server (notes only)
+# Deploying the Talos club server
 
-Status: deployed at <https://jumpscan.stormlabs.cloud> with the "Without Docker (systemd)" path below, behind
-Nginx Proxy Manager with a Let's Encrypt certificate, seeded with the synthetic demo accounts only.
-Nothing in this repository publishes, pushes or restarts anything by itself.
-
-The shape being deployed: one container running the API, a SQLite file in a named volume, and a reverse
-proxy on the host that terminates TLS. The container port is published on `127.0.0.1:8171` only, so the
-API is never reachable directly from the internet.
+The Docker setup runs the API in one container with a SQLite file in a named volume. A reverse proxy
+terminates TLS. Docker publishes the API port on `127.0.0.1:8171`. The systemd setup below runs the
+same API without Docker.
 
 ```
 internet --443--> nginx / Nginx Proxy Manager --http--> 127.0.0.1:8171 -> container :8000
@@ -149,7 +145,7 @@ Role model for the rest: an admin creates coaches and athletes (`POST /api/users
 athletes in their own club. An admin, or a coach for athletes of their own club, sets a new password with
 `POST /api/users/{id}/password` (also on the dashboard's Users page); this signs that user out everywhere.
 
-## 4. Seed the demo accounts for the jury
+## 4. Seed demo accounts
 
 Synthetic data only — no real athlete is involved:
 
@@ -165,15 +161,14 @@ The reset replaces records for the exact demo accounts above, not all accounts i
 sessions. It preserves non-demo accounts and their data, shared sessions or plans used by non-demo
 accounts, and the audit log. Plain `python -m server.seed` is the non-destructive initial seed.
 
-For a jury sandbox, schedule the reset nightly outside judging hours (for example at 03:00 in
-`Europe/Sofia`). Run the Compose command from the checkout directory; for a systemd deployment,
-run `python -m server.seed --reset-demo` from the checkout with the service's virtual environment,
+For a shared demo, schedule the nightly reset outside active testing hours. Run the Compose command from
+the checkout directory. For a systemd deployment, run `python -m server.seed --reset-demo` from the
+checkout with the service's virtual environment,
 user and `JUMPSCAN_DB` setting. Do not install it on a real club's database. The reset regenerates
 recent jumps, technique sets and food logs, today's wellbeing check-ins, a test from one week ago
 with a report, and an upcoming test. Warn testers that their demo changes are removed each night.
 
-The rules ask for a test account for every role. Keep these, and give the credentials to the jury in the
-documentation pack. Treat them as public credentials.
+Treat these as public demo credentials. Create accounts with unique passwords for real clubs.
 
 ## 5. Reverse proxy with HTTPS
 
@@ -197,7 +192,7 @@ server {
     ssl_certificate     /etc/letsencrypt/live/jumpscan.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/jumpscan.example.com/privkey.pem;
 
-    client_max_body_size 64k;          # the API caps requests at 16 KB
+    client_max_body_size 3m;           # accommodates base64-encoded meal and pantry photos
     add_header Strict-Transport-Security "max-age=31536000" always;   # browsers stay on HTTPS
 
     location = /api/events {
@@ -234,6 +229,7 @@ Point the app at `https://jumpscan.example.com`. Release builds of the app only 
    publishes). The container itself always listens on `8000`.
 4. Enable "Block Common Exploits".
 5. SSL tab: request a new Let's Encrypt certificate, enable Force SSL, HTTP/2 and HSTS.
+6. If serving meal and pantry photos, set `client_max_body_size 3m;` in the proxy host's Advanced settings.
 
 NPM running in a normal container cannot reach the host's `127.0.0.1:8171`; use a shared Docker network
 (`docker network connect`) and proxy to `jumpscan:8000`, or run NPM with host networking.
@@ -278,7 +274,8 @@ directory finishes the job — nothing else on the host was touched.
 - The API is HTTP inside the host. Do not expose `8171` on a public interface; the compose file binds it
   to `127.0.0.1` on purpose.
 - Login is rate limited to 5 failures per email and address pair and 30 failures per address per 15 minutes;
-  request bodies are capped at 16 KiB (64 KiB for form uploads). The address limit needs `--proxy-headers --forwarded-allow-ips`
+  default request bodies are capped at 16 KiB. Form uploads allow 64 KiB. Meal and pantry photo routes accept
+  base64-encoded JPEGs up to 2 MiB before encoding. The address limit needs `--proxy-headers --forwarded-allow-ips`
   (set in both startup paths using `FORWARDED_ALLOW_IPS`) to see through the reverse proxy.
 - Each process admits up to four simultaneous login hashes. Complete downloads, check-in lists and team
   check-ins, session reports, training and nutrition calculations, nutrition target/program writes,
@@ -287,7 +284,9 @@ directory finishes the job — nothing else on the host was touched.
   are independent of the existing login and assistant rate limits. Reserve disk space for complete
   downloads in the service's temporary directory as well as for the database.
 - Audit entries have no automatic expiry. Keep them in the database and include the database in the
-  usual backups. Monitor database and backup storage during the event. Do not delete audit rows to
-  reclaim space. Changing retention or moving history offline requires an explicit owner-approved
-  policy, a verified archive, and a decision about administrator access to archived entries.
-- No video or image ever reaches the server, so there is nothing large to store and nothing to redact.
+  usual backups. Monitor database and backup storage. If you change audit retention, verify the archive
+  and decide how administrators will access archived entries.
+- For jump and technique analysis, the app sends measurements. For meal and pantry photo analysis,
+  the app sends a JPEG to the API,
+  which forwards it to the configured vision model. The API does not store photos in its database,
+  application files, logs or audit records.
