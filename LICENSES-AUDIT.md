@@ -23,7 +23,6 @@ able to answer.
 | `LICENSE` | Full text of GNU GPL version 3 (29 June 2007) | OK |
 | `README.md` "Licence" section | States GPL-3.0-or-later and lists third-party licences | OK |
 | Source file headers | No per-file licence headers | CHECK: optional; GPL recommends a short notice per file, not required |
-| Appendix 4 of the tournament rules | Releases the work under GPL | QUESTION: "or later" vs "version 3 only" should match what the author signs |
 
 ## 2. Server runtime (Python, shipped in the Docker image and on the live server)
 
@@ -80,7 +79,7 @@ Other server-side items:
 | androidx.camera:camera-core, camera-camera2, camera-lifecycle | 1.4.2 | Apache-2.0 | yes | OK |
 | androidx.health.connect:connect-client (read-only Health Connect client, SPEC 10.5; pulls kotlinx-coroutines and Guava, both Apache-2.0) | 1.1.0-beta01 | Apache-2.0 | yes | OK |
 | Transitive libraries of the above (AndroidX, protobuf, Guava and similar) | not enumerated | expected Apache-2.0 / BSD | yes | CHECK: run `./gradlew :app:dependencies --configuration releaseRuntimeClasspath` with the Android SDK installed and confirm each |
-| com.google.mlkit:barcode-scanning (bundled, offline model) | 17.3.0 | ML Kit Terms of Service (Google APIs Terms); not an open-source licence | yes | CHECK: proprietary terms, not GPL-compatible in the FSF sense; the model runs on the device and sends no images. Confirm with the organisers that a GPL entry may link it, or replace it (e.g. ZXing, Apache-2.0) |
+| com.google.mlkit:barcode-scanning (bundled, offline model) | 17.3.0 | ML Kit Terms of Service (Google APIs Terms); not an open-source licence | yes | CHECK: proprietary terms, not GPL-compatible in the FSF sense; the model runs on the device and sends no images. Compatibility with the project's distribution terms remains open |
 | Android Gradle Plugin | 8.7.3 | Apache-2.0 | build only | OK |
 | Gradle wrapper (`gradle/wrapper/gradle-wrapper.jar`, Gradle 8.10.2) | — | Apache-2.0 | committed to the repo, not in the APK | OK |
 | Loop Habit Tracker, uhabits-core `Score.compute` (habit strength formula, ported to `core/.../Consistency.kt` and `server/week_api.py`, SPEC 10.3) | [upstream repository](https://github.com/iSoron/uhabits) | GPL-3.0-or-later, Copyright (C) 2016-2025 Álinson Santos Xavier | yes (as ported code) | OK: same licence as the project; attribution in both file headers |
@@ -125,30 +124,18 @@ The NOTICE-file obligation of Apache-2.0 applies when redistributing; CHECK whet
 
 ## 7. Nutrition method: `server/coaching.py` and `server/weight_trend/`
 
-**QUESTION — the author must be able to answer this himself. No legal conclusion is made here.**
-
-What the repository says:
-
-- `server/coaching.py` header: "Original Python reimplementation of a reverse-engineered numeric method;
-  exponential weight trend + 14-day energy balance."
-- `server/weight_trend/__init__.py` header: "Numeric weight-trend model reconstructed from measured
-  behaviour and reimplemented in original Python."
-- `SPEC.md` 6.3 repeats "reimplementation of a reverse-engineered numeric method".
-- `server/test_training_nutrition.py` asserts that the header statement is present and that a list of
-  product-related strings is absent from the code.
-- The method is that of a commercial nutrition app. The author's stated position (project notes, not
-  the repository) is that this is a clean-room reimplementation from his own understanding of the
-  behaviour, with no original third-party code in the finished product.
+The weight-trend and adaptive energy-balance calculations are Python reimplementations of numerical
+methods reconstructed from a commercial nutrition app. Optional tests compare their outputs with an
+external reference implementation on synthetic inputs. The earlier project notes describe the work as
+AI-assisted and report that the shipped implementation contains no third-party source code. This audit
+did not independently verify which reference materials were used or determine their reuse terms.
 
 ## 8. Summary
 
-- No dependency found with a licence that blocks GPL-3.0 release. All shipped libraries are MIT, BSD,
-  PSF, Apache-2.0 or MPL-2.0; EPL-2.0 (JUnit) is test-only.
-- To verify: the MediaPipe model card licence, the Android transitive dependency list, Apache-2.0
-  NOTICE handling in the APK, the Pexels-derived test fixture, and which package pulls in
-  opentelemetry-api.
-- Open for the author: the nutrition method's origin (section 7), and "GPL-3.0-or-later" versus the
-  wording he signs in Appendix 4.
+- Reviewed server dependencies use permissive licences or MPL-2.0. JUnit (EPL-2.0) is test-only.
+- Open redistribution questions include ML Kit's proprietary terms, the MediaPipe model licence,
+  Android transitive dependencies and Apache-2.0 notices, and the Pexels-derived test fixture.
+- The provenance and reference-material limits for the nutrition method are documented in section 7.
 # Interface fonts
 
 The Android app bundles Fira Sans and JetBrains Mono. The dashboard bundles Space Grotesk and JetBrains Mono. These fonts are licensed under the SIL Open Font License 1.1. The complete copyright notices and licenses accompany the Android assets in `app/src/main/assets/licenses/` and the self-hosted web fonts in `server/static/fonts/`. The competition slides and the README banner use Inter Tight (latin and cyrillic subsets), also SIL Open Font License 1.1; its notice is in `docs/fonts/OFL-InterTight.txt`.

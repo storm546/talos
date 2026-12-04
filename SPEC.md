@@ -249,9 +249,9 @@ Run: `uvicorn server.main:app --no-server-header`. Database path from `JUMPSCAN_
 
 ## 4. app (Android, Kotlin, package `jumpscan.app`)
 
-minSdk 26, compileSdk and targetSdk 35. Plain Views, no Compose. Dependencies limited to AndroidX
-core/appcompat and `com.google.mediapipe:tasks-vision`. Networking with `HttpURLConnection` and
-`org.json`. Uses `:core` for all maths.
+minSdk 26, compileSdk and targetSdk 35. The UI uses Android Views. See [app/build.gradle](app/build.gradle)
+for dependencies, including CameraX, MediaPipe, ML Kit barcode scanning and Health Connect. Networking
+uses `HttpURLConnection` and `org.json`. Shared measurement calculations use `:core`.
 
 Screens:
 1. Login: server URL, email, password. Token kept in app-private storage.
@@ -287,8 +287,7 @@ delivery near the two boundaries can affect the count. Debug live replay uses 50
 of camera captures and is labelled separately. Battery percentage and temperature (°C) are snapshots;
 unavailable readings or empty timing samples are blank, not zero.
 
-Errors (no person found, too few frames, network failure, expired token) show a clear message and
-never crash.
+The app shows an error message for no person found, too few frames, network failure or an expired token.
 
 Build with JDK 17 and Android SDK 35 using `./gradlew :app:assembleDebug`.
 
@@ -387,7 +386,7 @@ a new one returns 201. The same applies to check-ins through their natural key `
 Same rules as sections 3 and 5: roles and club scope on every read and write, consent before athlete data
 is stored, strict validation, audit of every change, Bulgarian and English, no medical or diet-prescription
 wording (no diagnosis, treatment, "cure", "fat-loss plan"; numbers are for discussion with the coach).
-Methods are the published, general ones named below, apart from the author's own weight-trend model in 6.3.
+Methods are the published, general ones named below, apart from the weight-trend reimplementation described in section 6.3.
 Borrowing follows `PHILOSOPHY.md`: ideas and behaviour from other apps are welcome; code only from open-source
 projects with a GPL-3.0-or-later compatible licence, with attribution in `LICENSES-AUDIT.md`; no code, assets,
 names or text from proprietary products.
@@ -437,8 +436,7 @@ Validated status (benchmark of 21 November 2026, round 4; hand counts, Countix a
   unclear repetitions.
 - **Plank** is validated for hold time: 9 of 9 held-out sets within max(1 s, 10%), 3 people. In-band time is
   not validated (8 of 9 held-out sets live, below the bar).
-- **Experimental**, with their held-out live exact rates (adaptive counting of 24 November 2026 included; no
-  exercise met that round's promotion bar, see `core/VALIDATION.md`):
+- **Experimental**, with exact counts from held-out replay simulating live tracking (see `core/VALIDATION.md`):
   - lateral raise 83% of 12;
   - overhead press 83% of 12;
   - bent-over row 73% of 15;
@@ -446,8 +444,8 @@ Validated status (benchmark of 21 November 2026, round 4; hand counts, Countix a
   - jumping jack 68% of 28;
   - biceps curl 62% of 13;
   - pull-up 59% of 17;
-  - lunge 53% of 36;
-  - glute bridge, which has 2 counted sets;
+  - lunge 67% of 36 after the 27 November update (64% from recorded video);
+  - glute bridge, with 1 held-out set out of 2 counted sets;
   - the other 9 entries of that round, which have no counted or timed test videos;
   - 19 entries added on 3 December 2026 (deadlift, kettlebell swing, hip thrust, leg press, incline press,
     machine chest press, lying and overhead triceps extensions, lat pulldown, seated row, face pull,
@@ -555,10 +553,9 @@ measurements remain null for other exercises. Holds have empty `repetitions`, ze
 - `food_logs(id, athlete_id, day, meal, food_id, grams, client_id, created_at)` (meal `breakfast`, `lunch`,
   `dinner`, `snack`; idempotent by `client_id`, same day window as sets) and `weights(id, athlete_id, day, kg)`
   (unique per day, like check-ins: `PUT /api/me/weights/{day}` 201 on create, 200 on replace; 20–400 kg).
-- Weight trend: the author's own numeric trend model, reconstructed from measured behaviour and reimplemented
-  in original Python (`server/weight_trend/`, exponential trend smoothing over daily bodyweight). It replaces
-  the plain moving average first considered here and is the only code in this section not written from a
-  published general method. Dated kilograms (the last 180 days up to the latest weigh-in, UTC midnight) go in;
+- Weight trend: `server/weight_trend/` smooths daily bodyweight using a Python reimplementation of a model
+  reconstructed from measured behaviour. See the [licence audit](LICENSES-AUDIT.md) for provenance.
+  The input is dated weights in kilograms from the 180 days ending at the latest weigh-in (UTC midnight).
   `trend_kg`, `transient_kg` and `sigma_kg` come out for every calendar day between the first and the last
   weigh-in, shown beside the daily values. Fewer than two weigh-ins: no trend. The numbers are those of the
   original model; a test compares both implementations on a fixed series.
@@ -575,10 +572,9 @@ measurements remain null for other exercises. Holds have empty `repetitions`, ze
   below the current estimate, or any target while there is no estimate (a coach or admin can, above 1500);
   protein suggestion 1.4–2.0 g per kg of trend weight as a range, not a prescription. The app says these are
   numbers to discuss with the coach.
-- Adaptive expenditure and the weekly program: the author's own adaptive method, an original Python
-  reimplementation of a reverse-engineered numeric method (`server/coaching.py`, exponential weight trend +
-  14-day energy balance), test-only compared to the author's reference implementation on a fixed synthetic
-  history to 1e-9 (integers exactly). A day counts only when the athlete has explicitly confirmed it complete
+- Adaptive expenditure and the weekly program: `server/coaching.py` reimplements a reverse-engineered
+  method using an exponential weight trend and 14-day energy balance. Optional tests compare results with
+  the reference implementation on fixed synthetic data to 1e-9 (integers exactly). A day counts only when the athlete has explicitly confirmed it complete
   (`PUT /api/me/nutrition/days/{day}/complete`, consent needed; stored in `nutrition_day_complete` with a
   fingerprint of that day's diary, so a later edit stops the day counting); missing intake is never treated as
   zero, and a confirmed day with no food is a true zero. From a saved seed the expenditure steps forward one
@@ -620,9 +616,9 @@ measurements remain null for other exercises. Holds have empty `repetitions`, ze
 ### 6.4 Assistant ("AI помощник")
 
 - `POST /api/assistant` accepts `{message, conversation_id?, language?}` and returns `{conversation_id, reply, proposal}`.
-  Any logged-in user can chat without recording consent. `GET /api/assistant/conversations` lists the
-  caller's conversations; `GET /api/assistant/conversations/{conversation_id}` returns its turns, newest
-  first. Both reads accept `limit` and `offset`; conversations cannot be opened by other users.
+  Chat requires sign-in and is available before club consent is recorded. Accounts marked under 18 can
+  use chat when a local model is configured. `GET /api/assistant/conversations` lists the caller's
+  conversations. `GET /api/assistant/conversations/{conversation_id}` returns its turns, newest first. Both reads accept `limit` and `offset`; conversations cannot be opened by other users.
 - The server calls an OpenAI-compatible chat-completions endpoint using `JUMPSCAN_LLM_URL` (the API base,
   for example a local `/v1` endpoint), `JUMPSCAN_LLM_MODEL`, and optional bearer-key file
   `JUMPSCAN_LLM_KEY_FILE`. The optional `JUMPSCAN_NANOGPT_KEY_FILE` preset selects NanoGPT DeepSeek V4.1 Flash
@@ -720,8 +716,9 @@ method provenance.
 - **Analytics.** `GET /api/athletes/{id}/nutrition/analytics?days=7|30|90`: daily kcal and macros, averages over
   logged days, adherence to target (days within ±10 % of kcal), trend weight series and expenditure series.
 - **AI meal entry.** `POST /api/me/nutrition/ai-parse` sends a free-text meal ("2 eggs and toast") to the
-  configured local LLM (JUMPSCAN_LLM_*; 503 when not configured), matches the items against foods and the
-  catalogue, and returns a proposal; nothing is logged until the client posts it through `batch`.
+  configured model (JUMPSCAN_LLM_*; 503 when not configured), matches the items to the catalogue and
+  returns a proposal. Accounts marked under 18 can use this feature when a local model is configured.
+  The client confirms the proposal by posting the food entries through `batch`.
 - Audit: `food_updated`, `food_scanned`, `food_logs_copied`, `food_logs_batch`, `recipe_created`,
   `recipe_updated`, `recipe_deleted`, `goal_set`; events as in 6.3, no values. The athlete export includes recipes.
 
@@ -885,7 +882,7 @@ created by the idempotent startup migration.
   - `rom`: `joint` (above), `view` (`front`|`side`), `left_deg`, `right_deg` (0–180 or null, not both null),
     `error_deg` (0–45), `quality` (0–1), `warnings` (subset of `low_visibility`, `not_validated`).
   - `balance`: `leg` (`L`|`R`), `stance_ms` (0–60000), `sway_pct` (0–100 or null), `ended_by` (above), `fps` (1–480),
-    `quality` (0–1).
+    `quality` (0–1), optional `sway_velocity_pct` and `noise_floor_pct` (0–1000% of leg length per second, or null).
   - `sprint`: `distance_m` (1–400), `time_ms` (100–120000), `start` (`cue`|`crossing`), `precision_ms` (0–1000), `fps`.
   - `reaction`: `time_ms` (50–1500), `precision_ms`, `fps`.
   - `agility`: `test` (`505`|`t_test`), `time_ms` (500–60000), `precision_ms`, `fps`.
