@@ -12,7 +12,7 @@ import jumpscan.core.RangeOfMotion
 import org.json.JSONObject
 import java.util.UUID
 
-// Setup and result screens of the wave-3 field tools (SPEC 9.3). The camera work is in CameraToolActivity,
+// Setup and result screens of the field tools (SPEC 9.3). The camera work is in CameraToolActivity,
 // GPS recording in CardioService; these screens explain, launch and save.
 
 internal const val FIELD_TOOL_REQUEST = 50

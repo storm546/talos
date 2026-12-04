@@ -1,4 +1,4 @@
-"""Readiness, sleep, training sessions, load, the coach team board, nudges and the morning digest (SPEC 9 wave 2).
+"""Readiness, sleep, training sessions, load, the coach team board, nudges and the morning digest (SPEC 9).
 
 `init_schema(db)` is called from `main.init_db`; `install(app, h)` from `main.create_app`, where `h` is the main
 module (auth, scope, consent, audit and event helpers are reused). The numbers come from `readiness.py`.
@@ -77,7 +77,7 @@ def init_schema(db):
 
 
 def copy_checkin_load(db):
-    """Check-ins from before wave 2 carried one minutes/RPE pair; copy it once so that old load still counts."""
+    """Check-ins from the original schema carried one minutes/RPE pair; copy it once so that old load still counts."""
     db.execute(
         "INSERT INTO training_sessions(athlete_id, day, kind, minutes, rpe, source, created_at) "
         "SELECT athlete_id, day, 'other', training_minutes, rpe, 'checkin', updated_at FROM checkins "

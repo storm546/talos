@@ -11,9 +11,14 @@ import org.junit.jupiter.api.Test
 class LearnedPolicyValidationTest {
     @Test
     fun measureFinalModelPolicyAndRulesOnIdenticalClips() {
-        val webcam = File(System.getenv("JUMPSCAN_KAGGLE_DIR") ?: "test-data/kaggle-landmarks")
-        val twente = File("test-data/twente-jumps9")
-        assumeTrue(webcam.isDirectory && twente.isDirectory, "Public validation datasets are not installed")
+        val webcam = System.getenv("JUMPSCAN_KAGGLE_DIR")?.takeIf(String::isNotBlank)?.let(::File)
+        val twente = System.getenv("JUMPSCAN_TWENTE_LEARNED_DIR")?.takeIf(String::isNotBlank)?.let(::File)
+        assumeTrue(
+            webcam?.isDirectory == true && twente?.isDirectory == true,
+            "Set JUMPSCAN_KAGGLE_DIR and JUMPSCAN_TWENTE_LEARNED_DIR to run public validation",
+        )
+        val webcamDirectory = requireNotNull(webcam)
+        val twenteDirectory = requireNotNull(twente)
         val output = File("build/learnedv2").apply { mkdirs() }
         File(output, "clips.csv").bufferedWriter().use { writer ->
             writer.appendLine("dataset,file,group,rules_flight_ms,rules_takeoff_ms,rules_contact_ms,rules_warnings,flight_ms,takeoff_ms,contact_ms,warnings,suggestion_takeoff_ms,suggestion_landing_ms,error")
@@ -44,7 +49,7 @@ class LearnedPolicyValidationTest {
                 return rules to result
             }
             for (cls in listOf("looking_down", "still_pose", "jump_in_place", "jump_left", "jump_right")) {
-                val files = File(webcam, cls).listFiles()!!.filter { it.name.endsWith(".csv.gz") }
+                val files = File(webcamDirectory, cls).listFiles()!!.filter { it.name.endsWith(".csv.gz") }
                     .sortedBy { file -> MessageDigest.getInstance("SHA-256").digest(file.name.toByteArray())
                         .joinToString("") { "%02x".format(it) } }.drop(100)
                 assertEquals(100, files.size, cls)
@@ -57,14 +62,15 @@ class LearnedPolicyValidationTest {
                 if (cls == "looking_down") assertEquals(7, rules)
                 if (cls == "still_pose") assertEquals(1, rules)
             }
-            val lines = File(twente, "labels.csv").readLines()
+            val lines = File(twenteDirectory, "labels.csv").readLines()
             val header = lines.first().split(',')
             val labels = lines.drop(1).filter(String::isNotBlank).map { header.zip(it.split(',')).toMap() }
             assertEquals(182, labels.size)
             labels.forEach { measure("twente_final_in_sample", it.getValue("file"), it.getValue("view"),
-                File(twente, it.getValue("file"))) }
-            val negatives = File("test-data/learnedv2-negatives")
-            if (negatives.isDirectory) negatives.walkTopDown().filter { it.extension == "csv" }.forEach {
+                File(twenteDirectory, it.getValue("file"))) }
+            val negatives = System.getenv("JUMPSCAN_TWENTE_NEGATIVES_DIR")
+                ?.takeIf(String::isNotBlank)?.let(::File)
+            if (negatives?.isDirectory == true) negatives.walkTopDown().filter { it.extension == "csv" }.forEach {
                 val id = it.relativeTo(negatives).path.removeSuffix(".csv")
                 measure("twente_negative", id, if ("_front/" in id) "front" else "side", it)
             }

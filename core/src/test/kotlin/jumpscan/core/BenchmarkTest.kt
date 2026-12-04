@@ -10,10 +10,10 @@ import org.junit.jupiter.api.Test
 
 /** Optional measured-data regressions; no external data is downloaded or committed by the tests. */
 class BenchmarkTest {
-    private fun dataset(variable: String, fallback: String): File {
-        val directory = File(System.getenv(variable) ?: fallback)
-        assumeTrue(directory.isDirectory, "$variable dataset is not installed: $directory")
-        return directory
+    private fun dataset(variable: String): File {
+        val directory = System.getenv(variable)?.takeIf(String::isNotBlank)?.let(::File)
+        assumeTrue(directory?.isDirectory == true, "Set $variable to a dataset directory")
+        return requireNotNull(directory)
     }
 
     private fun analyze(file: File): JumpAnalyzer.Analysis? = try {
@@ -27,7 +27,7 @@ class BenchmarkTest {
 
     @Test
     fun measuredTwenteFlightsKeepTheirDetectionAndTimingRates() {
-        val directory = dataset("JUMPSCAN_TWENTE_DIR", "test-data/twente-jumps")
+        val directory = dataset("JUMPSCAN_TWENTE_DIR")
         val lines = File(directory, "labels.csv").readLines()
         val header = lines.first().split(',')
         val labels = lines.drop(1).filter(String::isNotBlank).map { header.zip(it.split(',')).toMap() }
@@ -69,7 +69,7 @@ class BenchmarkTest {
 
     @Test
     fun webcamNegativesAndPositiveRecallKeepTheirMeasuredRates() {
-        val directory = dataset("JUMPSCAN_KAGGLE_DIR", "test-data/kaggle-landmarks")
+        val directory = dataset("JUMPSCAN_KAGGLE_DIR")
         // Measured detections with a margin of three positive clips and one/two negative clips.
         val minimumFlights = mapOf("jump_in_place" to 118, "jump_left" to 86, "jump_right" to 104)
         val maximumAlarms = mapOf("still_pose" to 7, "looking_down" to 15)

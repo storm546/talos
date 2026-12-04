@@ -17,7 +17,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 
-// Daily check-in reminder and the coach's nudge (SPEC 9 wave 2). Both are local notifications: the reminder from
+// Daily check-in reminder and the coach's nudge (SPEC 9). Both are local notifications: the reminder from
 // an inexact daily alarm, the nudge from the server's events stream while the app is open. No push service is used.
 
 private const val CHANNEL = "reminders"

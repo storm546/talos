@@ -267,7 +267,7 @@ def install(app, h, operations):
 
     @app.post("/api/me/nutrition/photo")
     def meal_photo(body: Photo, user=Depends(h.current_user), db=Depends(h.get_db)):
-        """Foods on a meal photo with catalogue nutrition; nothing is saved (the app logs via /api/food-logs/batch)."""
+        """Identify foods and nutrition from a meal photo without storing the image. Food entries require confirmation."""
         reply = analysed(db, user, "photo", PHOTO_PROMPT, body.image_jpeg_base64)
         foods = reply.get("foods") if isinstance(reply.get("foods"), list) else []
         items, totals = [], dict.fromkeys(("kcal", "protein_g", "carbs_g", "fat_g"), 0.0)
@@ -404,7 +404,7 @@ def overpass(lat, lon):
 
 def nominatim(lat, lon):
     """Fallback: OpenStreetMap's Nominatim search for supermarkets in a box of about 2 km around the point
-    (one request per rounded cell per day thanks to the cache, within Nominatim's usage policy)."""
+    The caller caches results by rounded cell and day."""
     box = f"{lon - 0.025},{lat + 0.018},{lon + 0.025},{lat - 0.018}"
     try:
         with httpx.Client(timeout=httpx.Timeout(10.0), trust_env=False, headers={"User-Agent": fs.USER_AGENT}) as client:

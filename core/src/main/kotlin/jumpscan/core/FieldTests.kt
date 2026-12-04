@@ -9,7 +9,7 @@ import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** Pure calculations of the wave-3 field tools (SPEC 9.3): range of motion, balance, line timing and GPS. */
+/** Pure calculations of the field tools (SPEC 9.3): range of motion, balance, line timing and GPS. */
 
 private fun Landmark.seen() = visibility.isFinite() && visibility >= JumpAnalyzer.MIN_VISIBILITY && x.isFinite() && y.isFinite()
 
@@ -130,7 +130,7 @@ object Balance {
     /**
      * [swayVelocityPct] is the hip midpoint's path length per second over the stance, in % of leg length per second;
      * [noiseFloorPct] is the same speed over the first still two-footed second before the lift (pose jitter alone).
-     * Both stay on the phone: the server's balance fields are only those of [toJson].
+     * The app appends these derived metrics to the balance upload. Raw camera frames stay on the phone.
      */
     data class Result(val leg: String, val stanceMs: Long, val swayPct: Double?, val endedBy: String, val fps: Double, val quality: Double,
                       val swayVelocityPct: Double? = null, val noiseFloorPct: Double? = null) {

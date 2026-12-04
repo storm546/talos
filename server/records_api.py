@@ -21,7 +21,7 @@ TRAINING_MEASURES = {"active_days": ("days", 0), "volume": ("kg", 0)}
 EPLEY_MAX_REPS = 10
 NEW_RECORD_DAYS = 7
 # Smallest detectable change (MDC95 = 1.96 x sqrt 2 x typical error) per view and measure: the one table that decides
-# when a jump beats a record. From the Wave 6B repeatability analysis of the app's automatic results on nine Twente
+# when a jump beats a record. From the repeatability analysis of the app's automatic results on nine Twente
 # subjects at 33 fps (core/VALIDATION.md, experiment 5). No faster capture has been measured, so every frame-rate class
 # uses these numbers. The front height value is large partly because a few matched jumps had big timing errors.
 SMALLEST_CHANGE = {"front": {"jump_height": 11.3, "flight_time": 96.6}, "side": {"jump_height": 5.1, "flight_time": 58.2}}

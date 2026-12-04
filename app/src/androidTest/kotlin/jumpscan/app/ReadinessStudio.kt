@@ -10,7 +10,7 @@ import jumpscan.core.JumpMetrics
 import org.json.JSONObject
 import java.io.File
 
-/** Wave 2 checks without a server: check-in fields, legacy queued check-ins, sessions and readiness jumps. */
+/** Checks without a server: check-in fields, legacy queued check-ins, sessions and readiness jumps. */
 internal fun Instrumentation.readinessChecks() {
     check(clockTime("7:05") == "07:05" && clockTime("23:59") == "23:59" && clockTime("24:00") == null)
     val full = checkinBody(List(5) { 3 }, "", "", "52", "85,5", "23:10", "7:05")

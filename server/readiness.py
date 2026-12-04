@@ -1,4 +1,4 @@
-"""Personal baselines, readiness, sleep and training load (SPEC 9, wave 2). Pure functions, no database.
+"""Personal baselines, readiness, sleep and training load (SPEC 9). Pure functions, no database.
 
 JumpScan's own combination of published methods. It is information for athlete and coach, not a validated
 model and not medical advice. The constants below are design choices and are listed in the help text.
@@ -10,7 +10,7 @@ model and not medical advice. The constants below are design choices and are lis
   typical error, the SD of trial-to-trial differences divided by sqrt 2 (Hopkins 2000).
 - HRV (ln RMSSD) and resting heart rate compare the mean of the last 7 days (today's value and at least three in
   all) with the baseline, as HRV practice recommends (Plews 2013; AIS HRV best-practice guide); the typical error of
-  a mean of n days is TE / sqrt n. A synthetic check before shipping is kept in local validation notes
+  a mean of n days is TE / sqrt n.
 - Sleep: duration against an age-based need, 8-10 h under 18 and 7-9 h for adults (Hirshkowitz 2015), and
   night-to-night regularity as the SD of the sleep midpoint over the last 7 nights (after Phillips 2017).
 - Load: session RPE x minutes per session, summed per day (Foster 2001); weekly monotony = mean / SD of the

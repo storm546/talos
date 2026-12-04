@@ -1,4 +1,4 @@
-"""Workouts, workout templates and set logs linked to a workout (SPEC 9, wave 1)."""
+"""Workouts, workout templates and set logs linked to a workout (SPEC 9)."""
 
 from datetime import datetime, timedelta, timezone
 import re

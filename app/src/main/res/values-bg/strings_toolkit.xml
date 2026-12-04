@@ -156,7 +156,7 @@
     <string name="today_briefing">Съвет за деня</string>
     <string name="today_briefing_loading">Talos подготвя съвета…</string>
     <string name="today_briefing_unavailable">Съветът не е наличен в момента.</string>
-    <string name="today_briefing_note">Написано от езиковия модел по изводите по-долу; всяко число е от Вашите данни.</string>
+    <string name="today_briefing_note">Обобщение на Вашите изводи, създадено от езиковия модел.</string>
     <string name="today_ask">Попитайте за това</string>
     <string name="today_sleep">Сън</string>
     <string name="today_ask_draft">На какво да наблегна според съвета за деня?</string>

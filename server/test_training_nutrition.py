@@ -2,6 +2,7 @@
 
 from datetime import date, timedelta
 import math
+import os
 from pathlib import Path
 import sqlite3
 import sys
@@ -13,8 +14,14 @@ from server.training_nutrition_api import FOODS_CSV, load_foods, read_foods_csv
 from server.weight_trend import daily_trend, weight_trend_pipeline
 
 DAY = 86_400_000_000
-ORIGINAL = Path("reference-checkout/trend_model")
-REFERENCE = Path("reference-checkout")
+
+
+@pytest.fixture
+def reference_checkout():
+    path = os.environ.get("JUMPSCAN_NUTRITION_REFERENCE_DIR")
+    if not path or not Path(path).is_dir():
+        pytest.skip("set JUMPSCAN_NUTRITION_REFERENCE_DIR to the reference checkout")
+    return Path(path).resolve()
 
 
 # --- progression ---
@@ -186,15 +193,16 @@ def series(count, drift, flags=()):
 
 
 @pytest.fixture
-def original():
-    if not ORIGINAL.is_dir():
-        pytest.skip("the owner's original model is not on this machine")
-    sys.path.insert(0, str(ORIGINAL))
+def original(reference_checkout):
+    directory = reference_checkout / "trend_model"
+    if not directory.is_dir():
+        pytest.skip("reference checkout has no trend_model directory")
+    sys.path.insert(0, str(directory))
     try:
         from weight_trend_pipeline import weight_trend_pipeline as pipeline
         yield pipeline
     finally:
-        sys.path.remove(str(ORIGINAL))
+        sys.path.remove(str(directory))
         for name in [n for n in sys.modules if n.startswith("weight_") and not n.startswith("weight_trend")]:
             del sys.modules[name]
 
@@ -256,16 +264,14 @@ def test_no_third_party_product_names_in_shipped_coaching_code():
 
 
 @pytest.fixture
-def original_coaching():
-    """Import the owner's reference coaching backend, test only; never shipped or imported at runtime."""
-    if not REFERENCE.is_dir():
-        pytest.skip("the owner's reference implementation is not on this machine")
-    sys.path.insert(0, str(REFERENCE))
+def original_coaching(reference_checkout):
+    """Import the reference coaching backend for numeric regression tests."""
+    sys.path.insert(0, str(reference_checkout))
     try:
         import coaching as reference
         yield reference
     finally:
-        sys.path.remove(str(REFERENCE))
+        sys.path.remove(str(reference_checkout))
         for name in [n for n in sys.modules if n in (
                 "coaching", "core", "trend", "goals", "nutrition_days", "weights", "common_catalog", "nutrients")
                 or (n.startswith("weight_") and not n.startswith("weight_trend"))]:

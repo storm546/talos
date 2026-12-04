@@ -8,7 +8,7 @@ import org.json.JSONObject
 import java.util.concurrent.Executors
 import kotlin.math.exp
 
-// Readiness, sessions per day and load (SPEC 9 wave 2). The server computes every number; these views show them.
+// Readiness, sessions per day and load (SPEC 9). The server computes every number; these views show them.
 
 private val readinessWork = Executors.newSingleThreadExecutor()
 internal val sessionKinds = listOf("practice" to R.string.rd_kind_practice, "gym" to R.string.rd_kind_gym,

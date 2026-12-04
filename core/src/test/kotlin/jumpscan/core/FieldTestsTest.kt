@@ -159,7 +159,7 @@ class FieldTestsTest {
         assertEquals(25.0, result.noiseFloorPct!!, 0.01)
         assertEquals(50.0, result.swayVelocityPct!!, 0.01)
         assertEquals(25.0, result.swayAboveNoisePct!!, 0.01)
-        assertFalse(result.toJson().contains("velocity") || result.toJson().contains("noise")) // phone only: the server contract is unchanged
+        assertFalse(result.toJson().contains("velocity") || result.toJson().contains("noise")) // Added separately by the app.
         // Hips drifting more than 3% of leg length (0.012) never give a still window: no floor, no velocity above it.
         val drifting = run((0..150).map { i -> val t = i * 40L
             stance(t, if (t in 1440..4440) 0.1 else 0.0, if (t < 1440) 0.0005 * i else 0.0) })!!

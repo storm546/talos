@@ -1,4 +1,4 @@
-"""Field-test measurements of the wave-3 tools (SPEC 9.3): range of motion, balance, sprint, reaction, agility
+"""Field-test measurements of the tools (SPEC 9.3): range of motion, balance, sprint, reaction, agility
 and GPS cardio. The phone keeps images, landmarks and routes; only these numbers are stored.
 
 `init_schema(db)` is called from `main.init_db`; `install(app, h)` from `main.create_app`, where `h` is the main
@@ -89,7 +89,7 @@ class Balance(Base):
     leg: Literal["L", "R"]
     stance_ms: int = Field(ge=0, le=60_000)
     sway_pct: float | None = Field(ge=0, le=100)
-    # Wave 6B (SPEC 10.4): hip path per second over the stance and over a still two-footed window, in % of leg
+    # SPEC 10.4: hip path per second over the stance and over a still two-footed window, in % of leg
     # length per second; optional so older apps keep working.
     sway_velocity_pct: float | None = Field(default=None, ge=0, le=1000)
     noise_floor_pct: float | None = Field(default=None, ge=0, le=1000)

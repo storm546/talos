@@ -1,4 +1,4 @@
-"""Field-test measurements of the wave-3 tools (SPEC 9.3): validation, scope, idempotency, records, export, migration."""
+"""Field-test measurements of the tools (SPEC 9.3): validation, scope, idempotency, records, export, migration."""
 
 import pytest
 

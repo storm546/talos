@@ -40,7 +40,7 @@ def temporary_directory():
 def template():
     with temporary_directory() as directory:
         path = directory / "template.db"
-        seed(path, readiness=False)  # wave 2 readiness data is covered in test_readiness
+        seed(path, readiness=False)  # readiness data is covered in test_readiness
         yield path
 
 

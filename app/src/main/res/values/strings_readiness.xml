@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Readiness and load (SPEC 9 wave 2). Information for athlete and coach, not medical advice. -->
+    <!-- Readiness and load (SPEC 9). Information for athlete and coach, not medical advice. -->
     <string name="rd_title">Readiness</string>
     <string name="rd_loading">Comparing today with your usual…</string>
     <string name="rd_offline">Readiness needs a connection to the club server.</string>

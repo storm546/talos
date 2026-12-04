@@ -978,7 +978,7 @@ def install(app, h):
         audit(db, user["id"], "set_deleted", log_id)
         db.commit()
 
-    # --- workout templates and workouts (SPEC 9, wave 1) ---
+    # --- workout templates and workouts (SPEC 9) ---
 
     def template_sql(user):
         """Athletes see their own and their club's shared templates; staff see shared ones only."""

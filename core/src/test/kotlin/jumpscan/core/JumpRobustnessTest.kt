@@ -8,9 +8,9 @@ import org.junit.jupiter.api.assertThrows
 import java.util.Random
 
 /**
- * Hard clips (package jump, 2026-12-03). Every case ends either in a flight whose timing bracket holds the true
+ * Synthetic rules-detector regression tests. Each case must return a flight whose timing bracket holds the true
  * flight (up to the floor-clearance offset below), with height exactly g t^2 / 8 of the reported time, or in a plain refusal: `no_flight_detected`, or an
- * IllegalArgumentException that the app shows as "too few clear frames, please retake". Never a wrong number.
+ * IllegalArgumentException that the app shows as "too few clear frames, please retake".
  */
 private const val CLEARANCE_MS = 20.0
 

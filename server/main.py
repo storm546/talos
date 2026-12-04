@@ -193,7 +193,7 @@ def init_db(path):
         training_nutrition_api.init_schema(db)  # training and nutrition tables (SPEC 6.2, 6.3)
         assistant_api.init_schema(db)
         records_api.init_schema(db)  # leaderboard opt-in columns (SPEC 8)
-        readiness_api.init_schema(db)  # check-in readiness fields and training sessions (SPEC 9 wave 2)
+        readiness_api.init_schema(db)  # check-in readiness fields and training sessions (SPEC 9)
         measurements_api.init_schema(db)  # field-test measurements (SPEC 9.3)
         programs_api.init_schema(db)  # exercise library in every club (SPEC 10.8)
         week_api.init_schema(db)  # "not feeling 100%" day adjustments (SPEC 10.3)

@@ -84,7 +84,7 @@ internal class ToolkitStudio(private val test: Instrumentation, private val serv
         fun click(predicate: (View) -> Boolean) = test.runOnMainSync { views(host.window.decorView).first(predicate).performClick() }
         fun button(label: Int) = click { it is Button && it.text == host.getString(label) }
         try {
-            // a typed password shows as dots.
+            // The password field masks typed characters.
             test.runOnMainSync {
                 host.login()
                 val password = views(host.page).filterIsInstance<EditText>().first {

@@ -243,7 +243,7 @@ def seed(path=None, *, reset=False, readiness=True):
         db.commit()
 
 
-# Readiness profiles for the team board (SPEC 9 wave 2): today's state and personal baselines.
+# Readiness profiles for the team board (SPEC 9): today's state and personal baselines.
 # account: (state today, resting HR, RMSSD ms, readiness jump cm, bedtime offset min, under-slept today)
 READINESS_PROFILES = {
     "athlete1": ("good", 50, 92, 36.0, 0),

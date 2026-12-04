@@ -237,7 +237,7 @@ internal fun MainActivity.healthCheckinButton(slot: LinearLayout, restingHr: Edi
     notes = text("", 13, parent = slot).apply { visibility = android.view.View.GONE }
 }
 
-/** The weigh-in's fill button: the latest weight of the last 7 days. */
+/** The weigh-in's fill button: the latest weight recorded today. */
 internal fun MainActivity.healthWeightButton(kg: EditText) {
     if (healthStatus() != HealthConnectClient.SDK_AVAILABLE) return
     val slot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }

@@ -17,7 +17,7 @@ import kotlin.math.sin
 
 /**
  * Screens of the version 2 food tracker against a small in-process fake of the SPEC 7.1 endpoints,
- * so the captures do not depend on a running server. Field names follow the nutri-srv work in progress.
+ * so the captures do not depend on a running server.
  */
 internal class NutritionStudio(private val test: Instrumentation) {
     private val context get() = test.targetContext

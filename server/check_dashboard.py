@@ -9,7 +9,7 @@ from playwright.sync_api import expect, sync_playwright
 
 def check():
     url = os.environ['JUMPSCAN_DASH_URL']
-    output = Path(os.getenv('JUMPSCAN_DASH_SCREENSHOTS', 'logs/uiv2/dashboard'))
+    output = Path(os.getenv('JUMPSCAN_DASH_SCREENSHOTS', 'logs/dashboard'))
     output.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.getenv('CHROME', '/usr/bin/google-chrome'), headless=True,
@@ -196,7 +196,7 @@ def check():
         page.locator('svg').nth(3).wait_for()
         assert page.evaluate('document.activeElement.tagName') == 'H1'
         assert page.locator('svg').count() == 6
-        # 28 days of check-ins and 56 morning readiness jumps from the wave 2 seed (SPEC 9).
+        # 28 days of check-ins and 56 morning readiness jumps from the readiness seed (SPEC 9).
         assert page.locator('svg rect').count() == 27
         assert page.locator('table').last.locator('tbody tr').count() == 66
         page.screenshot(path=str(output / 'athlete-desktop.png'), full_page=True)
@@ -467,7 +467,7 @@ def check():
         page.get_by_role('button', name='Изход', exact=True).click()
         page.locator('#login-form').wait_for()
 
-        # SPEC 9 wave 2: coach readiness board, morning digest and nudges (the seed has every state).
+        # SPEC 9: coach readiness board, morning digest and nudges (the seed has every state).
         login('coach')
         page.locator('.main-nav').get_by_role('button', name='Готовност', exact=True).click()
         page.locator('.rd-table').wait_for()
@@ -578,15 +578,15 @@ def check():
         with page.expect_download() as result:
             page.get_by_role('button', name='Изтеглете данните си', exact=True).click()
         assert result.value.suggested_filename.endswith('.json')
-        page.get_by_role('button', name='Изтрийте моите скокове', exact=True).click()
+        page.get_by_role('button', name='Изтрийте моите записи', exact=True).click()
         assert page.evaluate('document.activeElement.dataset.action') == 'confirmDelete'
-        page.get_by_text('Всички Ваши скокове ще бъдат изтрити окончателно. Профилът Ви остава.', exact=True).wait_for()
+        page.get_by_text('Скоковете, тестовете за техника, отчетите, тренировките, хранителният дневник и разговорите с помощника ще бъдат изтрити окончателно. Профилът Ви остава.', exact=True).wait_for()
         page.get_by_role('button', name='Отказ', exact=True).click()
         assert page.evaluate('document.activeElement.dataset.action') == 'delete'
         assert page.locator('svg').count() == 6
-        page.get_by_role('button', name='Изтрийте моите скокове', exact=True).click()
+        page.get_by_role('button', name='Изтрийте моите записи', exact=True).click()
         page.get_by_role('button', name='Потвърдете изтриването', exact=True).click()
-        page.get_by_text('Скоковете са изтрити.', exact=True).wait_for()
+        page.get_by_text('Записите Ви са изтрити.', exact=True).wait_for()
         assert page.locator('svg').count() == 0
         assert not errors, errors
         assert not external, external

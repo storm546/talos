@@ -1,4 +1,4 @@
-"""Readiness, sleep, sessions, load, the team board, nudges and the digest (SPEC 9 wave 2).
+"""Readiness, sleep, sessions, load, the team board, nudges and the digest (SPEC 9).
 
 The pure-function tests use numbers worked out by hand; the derivation is in the comments.
 """

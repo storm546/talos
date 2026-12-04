@@ -60,7 +60,7 @@ def test_jump_records_exclude_uncertain_results_and_keep_the_previous_best(api, 
 
 
 def test_measurement_error_table_and_frame_rate_classes():
-    # MDC95 from core/VALIDATION.md, Wave 6B experiment 5 (app automatic results, nine Twente subjects)
+    # MDC95 from core/VALIDATION.md, repeatability experiment 5 (app automatic results, nine Twente subjects)
     assert records_api.SMALLEST_CHANGE == {"front": {"jump_height": 11.3, "flight_time": 96.6},
                                           "side": {"jump_height": 5.1, "flight_time": 58.2}}
     assert records_api.jump_margin("flight_time", "side") == 58.2

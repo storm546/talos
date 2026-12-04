@@ -1,5 +1,5 @@
 'use strict';
-// Field tests of the wave-3 phone tools (SPEC 9.3). Loaded after dashboard.js and records.js and built from their helpers.
+// Field tests of the phone tools (SPEC 9.3). Loaded after dashboard.js and records.js and built from their helpers.
 Object.assign(dictionary.bg, {
   ftTitle:'Полеви тестове', ftIntro:'Числа от инструментите на телефона: обхват на движение, баланс, спринт и реакция, кардио с GPS. Видео, поза и маршрут остават на телефона.',
   ftRom:'Обхват на движение', ftBalance:'Баланс на един крак', ftSpeed:'Спринт, ловкост и реакция', ftCardio:'Кардио с GPS',

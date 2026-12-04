@@ -5,7 +5,7 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
-/** Gym-floor calculators (SPEC 9, wave 1). Loads in kilograms; plate sizes are per plate, loaded in pairs. */
+/** Gym-floor calculators (SPEC 9). Loads in kilograms; plate sizes are per plate, loaded in pairs. */
 object GymMath {
     /** Plates per side for a bar total. [exact] is false when the target cannot be built; [plates] then
      *  loads the nearest total below it and [above] is the nearest total above it (null when none). */
@@ -83,7 +83,7 @@ object GymMath {
     private fun roundNearest(value: Double, step: Double) = round2((value / step).roundToLong() * step)
 }
 
-/** Interval timer phases (SPEC 9, wave 1). A stopwatch has no phases and counts up. */
+/** Interval timer phases (SPEC 9). A stopwatch has no phases and counts up. */
 object IntervalPlan {
     enum class Kind { READY, WORK, REST }
     data class Phase(val kind: Kind, val seconds: Int, val round: Int, val rounds: Int)

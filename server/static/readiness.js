@@ -1,5 +1,5 @@
 'use strict';
-// Coach team board, nudges and the morning digest (SPEC 9 wave 2). Loaded after dashboard.js and built from its helpers.
+// Coach team board, nudges and the morning digest (SPEC 9). Loaded after dashboard.js and built from its helpers.
 Object.assign(dictionary.bg, {
   readiness:'Сутрешна проверка (скок от място)',
   rdBoard:'Готовност', rdEyebrow:'Табло на отбора', rdCheckedIn:'Направили отчет днес: ',
