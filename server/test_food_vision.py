@@ -30,6 +30,8 @@ def model(monkeypatch):
     monkeypatch.setenv("JUMPSCAN_LLM_URL", "http://127.0.0.1:1/v1")
     monkeypatch.delenv("JUMPSCAN_LLM_KEY_FILE", raising=False)
     monkeypatch.delenv("JUMPSCAN_LLM_FALLBACK", raising=False)
+    for name in ("JUMPSCAN_VISION_URL", "JUMPSCAN_VISION_KEY_FILE", "JUMPSCAN_VISION_MODEL", "JUMPSCAN_VISION_FALLBACK"):
+        monkeypatch.delenv(name, raising=False)
     state = SimpleNamespace(replies=[], seen=[])
 
     def handler(request):
@@ -96,6 +98,38 @@ def test_no_image_is_persisted_logged_or_audited(api, auth, model, caplog):
         assert MARKER.encode() not in file.read_bytes() and b"PRIVATE-PIXELS" not in file.read_bytes()
     assert MARKER not in caplog.text and "PRIVATE" not in caplog.text
     assert [(row["action"], row["detail"]) for row in audit] == [("food_photo_analysed", "{}")] * 2
+
+
+def test_meal_photo_reads_the_label_then_the_catalogue_then_estimates(api, auth, model):
+    client, _ = api
+    model.replies = [json.dumps({"foods": [
+        {"name": "yogurt with cereals", "name_bg": "Activia зърнен микс", "grams": 163, "confidence": 0.9,
+         "source": "label", "per_100g": {"kcal": 105, "protein_g": 5.8, "fat_g": 1.6}},
+        {"name": "rice white cooked", "name_bg": "ориз", "grams": 100, "confidence": 0.8, "source": "estimate",
+         "per_100g": {"kcal": 999, "protein_g": 0, "carbs_g": 0, "fat_g": 0}},
+        {"name": "zzz house sauce", "name_bg": "сос на заведението", "grams": 50, "confidence": 0.4, "source": "estimate",
+         "per_100g": {"kcal": 200, "protein_g": 1, "carbs_g": 10, "fat_g": 17}}]})]
+    items = {item["label"]: item for item in photo(client, auth("athlete1")).json()["items"]}
+    yogurt = items["yogurt with cereals"]
+    assert yogurt["source"] == "label" and yogurt["food_id"] is None and yogurt["catalog_id"] is None
+    assert (yogurt["kcal"], yogurt["protein_g"], yogurt["carbs_g"]) == (171.2, 9.5, 27.5)  # carbs from energy
+    rice = items["rice white cooked"]
+    assert rice["source"] == "catalogue" and rice["kcal"] < 200  # the catalogue wins over an estimate
+    sauce = items["zzz house sauce"]
+    assert sauce["source"] == "estimate" and sauce["kcal"] == 100 and sauce["fat_g"] == 8.5
+
+
+def test_photos_can_use_their_own_provider(monkeypatch, tmp_path):
+    key = tmp_path / "nano.key"
+    key.write_text("secret\n")
+    monkeypatch.setenv("JUMPSCAN_LLM_URL", "https://integrate.api.nvidia.com/v1")
+    monkeypatch.setenv("JUMPSCAN_VISION_URL", "https://nano-gpt.com/api/v1")
+    monkeypatch.setenv("JUMPSCAN_VISION_KEY_FILE", str(key))
+    for name in ("JUMPSCAN_VISION_MODEL", "JUMPSCAN_VISION_FALLBACK"):
+        monkeypatch.delenv(name, raising=False)
+    url, model, headers = fv.vision_chain()[0]
+    assert (url, model, headers) == ("https://nano-gpt.com/api/v1/chat/completions", "z-ai/glm-5.3-flash",
+                                     {"Authorization": "Bearer secret"})
 
 
 def test_minors_cannot_send_photos_or_ingredients_to_an_external_model(api, auth, model, monkeypatch):

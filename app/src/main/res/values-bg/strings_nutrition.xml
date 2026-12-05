@@ -147,9 +147,11 @@
     <string name="food_photo_gallery">Галерия</string>
     <string name="food_photo_working">Разпознаване на снимката… може да отнеме до минута.</string>
     <string name="food_photo_review">Прегледайте храните</string>
-    <string name="food_photo_estimates">Оценки по снимката. Количествата са приблизителни; хранителните стойности са от базата с храни. Проверете всяка.</string>
+    <string name="food_photo_estimates">Оценки по снимката. Количествата са приблизителни; хранителните стойности са от етикета, базата с храни или оценка на AI. Проверете всяка.</string>
     <string name="food_photo_not_found">Не е намерена, добавете я ръчно</string>
     <string name="food_photo_uncertain">несигурно</string>
+    <string name="food_photo_from_label">от етикета</string>
+    <string name="food_photo_ai_estimate">оценка на AI</string>
     <string name="food_photo_nothing">Не е разпозната храна. Опитайте с друга снимка или добавете храната ръчно.</string>
     <string name="food_photo_total">Избрани: %1$s</string>
     <string name="food_photo_add_manually">Добавете ръчно</string>

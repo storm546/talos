@@ -196,6 +196,9 @@ internal fun MainActivity.analyseFoodPhoto(day: String, purpose: PhotoPurpose, r
 
 private fun matched(item: JSONObject) = !item.isNull("food_id") || !item.isNull("catalog_id")
 
+/** Nutrition from a catalogue food, a printed label or the model's estimate. */
+private fun hasValues(item: JSONObject) = !item.isNull("kcal")
+
 /** The model's own words in the app's language. */
 private fun MainActivity.modelWords(item: JSONObject): String =
     item.optString("label_bg").takeIf { locale.language == "bg" && it.isNotBlank() && !item.isNull("label_bg") } ?: item.optString("label")
@@ -203,7 +206,8 @@ private fun MainActivity.modelWords(item: JSONObject): String =
 /** The matched food's name, or the model's words when nothing matched. */
 private fun MainActivity.photoLabel(item: JSONObject): String = if (matched(item)) foodName(item) else modelWords(item)
 
-/** Review: each recognised food with editable grams; only the chosen matched foods go to the existing batch route. */
+/** Review: each recognised food with editable grams. Chosen catalogue foods go to the batch route by id; label
+ *  and estimated values go as quick adds scaled to the grams. */
 internal fun MainActivity.photoReview(day: String, items: List<JSONObject>, message: String? = null) {
     layout(getString(R.string.food_photo_review), "food_photo_review")
     featureError(message)
@@ -215,11 +219,12 @@ internal fun MainActivity.photoReview(day: String, items: List<JSONObject>, mess
         return
     }
     mealGrid(diaryMeal) { diaryMeal = it }
-    val chosen = items.map { matched(it) }.toMutableList()
+    val chosen = items.map { hasValues(it) }.toMutableList()
     val fields = arrayOfNulls<EditText>(items.size)
     lateinit var total: TextView
     fun grams(index: Int) = fields[index]?.let { decimal(it.value()) } ?: items[index].optDouble("grams", 0.0)
-    fun kcal(index: Int) = items[index].optDouble("kcal", 0.0) * grams(index) / items[index].optDouble("grams", 1.0).coerceAtLeast(1.0)
+    fun scaled(index: Int, key: String) = items[index].optDouble(key, 0.0) * grams(index) / items[index].optDouble("grams", 1.0).coerceAtLeast(1.0)
+    fun kcal(index: Int) = scaled(index, "kcal")
     fun refresh() { total.text = getString(R.string.food_photo_total, kcalText(items.indices.filter { chosen[it] }.sumOf { kcal(it) })) }
     eyebrow(getString(R.string.ai_entry_proposal))
     items.forEachIndexed { index, item ->
@@ -228,16 +233,20 @@ internal fun MainActivity.photoReview(day: String, items: List<JSONObject>, mess
         line.addView(column, LinearLayout.LayoutParams(0, -2, 1f))
         text(photoLabel(item), 15, getColor(R.color.ink), column).setPadding(0, 0, 0, 0)
         val detail = text("", 13, parent = column).apply { setPadding(0, dp(2), 0, 0) }
-        if (!matched(item)) {
+        if (!hasValues(item)) {
             detail.text = "${gramText(item.optDouble("grams", 0.0))} · ${getString(R.string.food_photo_not_found)}"
             detail.setTextColor(getColor(R.color.warning))
             divider(page, inset = false)
             return@forEachIndexed
         }
         val confidence = item.optDouble("confidence", 1.0)
-        fun describe() { detail.text = listOf(kcalText(kcal(index)), "${getString(R.string.macro_p)} ${gramText(
-            item.optDouble("protein_g", 0.0) * grams(index) / item.optDouble("grams", 1.0).coerceAtLeast(1.0))}")
-            .plus(if (confidence < 0.5) listOf(getString(R.string.food_photo_uncertain)) else emptyList()).joinToString(" · ") }
+        val origin = when (item.optString("source")) {
+            "label" -> getString(R.string.food_photo_from_label)
+            "estimate" -> getString(R.string.food_photo_ai_estimate)
+            else -> null
+        }
+        fun describe() { detail.text = listOfNotNull(kcalText(kcal(index)), "${getString(R.string.macro_p)} ${gramText(scaled(index, "protein_g"))}",
+            origin, if (confidence < 0.5) getString(R.string.food_photo_uncertain) else null).joinToString(" · ") }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         line.addView(box, LinearLayout.LayoutParams(dp(92), -2).apply { marginStart = dp(8) })
         fields[index] = decimalField(R.string.unit_grams, short(item.optDouble("grams", 0.0)).replace(',', '.'), box).apply {
@@ -263,8 +272,15 @@ internal fun MainActivity.photoReview(day: String, items: List<JSONObject>, mess
             val amount = grams(index)
             if (amount <= 0 || amount > 5000) { fields[index]?.error = getString(R.string.nutr_invalid_grams); return@button }
             val item = items[index]
-            val entry = JSONObject().put("day", day).put("meal", diaryMeal).put("grams", amount).put("client_id", UUID.randomUUID().toString())
-            if (!item.isNull("food_id")) entry.put("food_id", item.getLong("food_id")) else entry.put("catalog_id", item.getString("catalog_id"))
+            val entry = JSONObject().put("day", day).put("meal", diaryMeal).put("client_id", UUID.randomUUID().toString())
+            when {
+                !item.isNull("food_id") -> entry.put("food_id", item.getLong("food_id")).put("grams", amount)
+                !item.isNull("catalog_id") -> entry.put("catalog_id", item.getString("catalog_id")).put("grams", amount)
+                else -> {
+                    entry.put("label", "${photoLabel(item)} (${gramText(amount)})".take(100))
+                    for (key in listOf("kcal", "protein_g", "carbs_g", "fat_g")) entry.put(key, Math.round(scaled(index, key) * 10) / 10.0)
+                }
+            }
             entries.put(entry)
         }
         if (entries.length() == 0) return@button

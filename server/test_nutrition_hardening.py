@@ -109,6 +109,10 @@ def test_barcode_energy_in_kilojoules_and_impossible_labels():
     missing_fibre = fs.off_food(label(**{"energy-kcal_100g": 40, "proteins_100g": 1, "carbohydrates_100g": 9,
                                          "fat_100g": 0}), "1")
     assert missing_fibre["fibre_g"] == 0 and "fiber" not in missing_fibre["nutrients"]  # stored 0, shown unknown
+    # A label with no carbohydrate line (seen on a real yoghurt) derives it from energy: (105 - 4*5.8 - 9*1.6) / 4.
+    no_carbs = fs.off_food(label(**{"energy-kcal_100g": 105, "proteins_100g": 5.8, "fat_100g": 1.6}), "1")
+    assert no_carbs["carbs_g"] == 16.85
+    assert fs.off_food(label(**{"energy-kcal_100g": 105, "proteins_100g": 5.8}), "1") is None  # two missing
 
 
 def test_program_view_survives_protein_and_fat_that_no_longer_fit(api, auth):

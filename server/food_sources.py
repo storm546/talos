@@ -262,11 +262,30 @@ def _number(value):
     return value if math.isfinite(value) and value >= 0 else None
 
 
+def fill_macros(values):
+    """Complete per-100 g kcal, protein, carbs and fat when exactly one is missing, from the Atwater factors
+    (4 kcal/g protein and carbs, 9 kcal/g fat). Labels often omit one line, carbs most of all. Returns None when
+    more than one value is missing or the values are impossible."""
+    factors = {"protein_g": 4, "carbs_g": 4, "fat_g": 9}
+    missing = [key for key, value in values.items() if value is None]
+    if len(missing) > 1:
+        return None
+    if missing == ["kcal"]:
+        values["kcal"] = sum(values[key] * f for key, f in factors.items())
+    elif missing:
+        rest = values["kcal"] - sum(values[key] * f for key, f in factors.items() if key != missing[0])
+        values[missing[0]] = max(rest, 0) / factors[missing[0]]
+    if values["kcal"] > 1000 or values["protein_g"] + values["carbs_g"] + values["fat_g"] > 101:
+        return None
+    return values
+
+
 def off_food(product, code):
     """Normalise an Open Food Facts product to per-100 g values, or None when the label is incomplete.
 
     Per-100 g fields win. A label that only gives per-serving values is scaled to 100 g when the serving size
     is in grams. Energy falls back from kcal to kJ (1 kcal = 4.184 kJ; OFF's plain `energy` field is kJ).
+    One missing value among energy, protein, carbs and fat is derived from the others (fill_macros).
     A label whose protein, carbs and fat add up to more than 100 g per 100 g is rejected as impossible.
     """
     if not isinstance(product, dict) or not isinstance(product.get("nutriments"), dict):
@@ -290,8 +309,7 @@ def off_food(product, code):
     if kcal is None and (kj := next((v for v in (per100("energy-kj"), per100("energy")) if v is not None), None)) is not None:
         kcal = kj / 4.184
     values = {"kcal": kcal, "protein_g": per100("proteins"), "carbs_g": per100("carbohydrates"), "fat_g": per100("fat")}
-    if any(v is None for v in values.values()) or values["kcal"] > 1000 or \
-            values["protein_g"] + values["carbs_g"] + values["fat_g"] > 101:
+    if (values := fill_macros(values)) is None:
         return None
     detail = {}
     for key, field, scale in (("fiber", "fiber", 1), ("sugar", "sugars", 1),
