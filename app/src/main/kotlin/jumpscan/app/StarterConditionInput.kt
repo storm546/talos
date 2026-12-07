@@ -51,6 +51,14 @@ internal fun MainActivity.starterConditionInput(
     }
 
     text(getString(R.string.condition_topic_help), 14, parent = content)
+    val filter = field(getString(R.string.condition_filter), parent = content).apply {
+        tag = "starter-condition-filter"
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_FILTER or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        isSaveEnabled = false
+        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        if (Build.VERSION.SDK_INT >= 29) importantForContentCapture = View.IMPORTANT_FOR_CONTENT_CAPTURE_NO
+        imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+    }
     fun boxes(parent: LinearLayout, ids: Collection<String>, selected: Set<String>, prefix: String) =
         ids.associateWith { id ->
             CheckBox(this).also {
@@ -60,6 +68,23 @@ internal fun MainActivity.starterConditionInput(
             }
         }
     val manual = boxes(content, conditionTopics.keys, initialTopics, "starter-condition-topic-")
+    val noResults = text(getString(R.string.condition_no_results), 14, parent = content).apply {
+        tag = "starter-condition-no-results"
+        visibility = View.GONE
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+    }
+    val clearFilter = button(getString(R.string.condition_filter_clear), parent = content, look = ActionTone.TEXT) {
+        filter.text.clear()
+        filter.requestFocus()
+    }.apply { tag = "starter-condition-filter-clear"; visibility = View.GONE }
+    filter.onChange {
+        val query = filter.value()
+        for (box in manual.values) {
+            box.visibility = if (box.text.contains(query, ignoreCase = true)) View.VISIBLE else View.GONE
+        }
+        noResults.visibility = if (manual.values.none { it.visibility == View.VISIBLE }) View.VISIBLE else View.GONE
+        clearFilter.visibility = if (query.isEmpty()) View.GONE else View.VISIBLE
+    }
 
     if (owner != null && note != null) {
         val status = text("", 14, parent = content).apply {

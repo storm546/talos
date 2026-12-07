@@ -19,6 +19,15 @@ CONDITIONS = {
     "pregnancy": "The writer is currently pregnant (I am pregnant; бременна съм).",
     "eating_disorder": "A stated eating disorder, such as anorexia nervosa, bulimia or binge-eating disorder "
                        "(хранително разстройство, анорексия, булимия).",
+    "hypertension": "Hypertension or ongoing high blood pressure (артериална хипертония, хипертония, трайно "
+                    "високо кръвно налягане). A single high reading alone is insufficient.",
+    "chronic_kidney_disease": "Chronic kidney disease (CKD, chronic renal disease; хронично бъбречно заболяване, "
+                              "ХБЗ, хронична бъбречна недостатъчност). Exclude kidney stones, acute kidney injury "
+                              "and unspecified kidney trouble.",
+    "asthma": "Asthma (bronchial asthma; астма, бронхиална астма). Breathlessness, wheezing or using an "
+              "inhaler alone is insufficient.",
+    "lactose_intolerance": "Lactose intolerance (лактозна непоносимост, непоносимост към лактоза). Exclude milk "
+                          "protein allergy, dairy avoidance and unspecified digestive symptoms.",
 }
 PROMPT = (
     "Map the writer's words, including Bulgarian, to entries in this starter guide catalogue. "

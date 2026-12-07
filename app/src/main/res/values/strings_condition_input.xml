@@ -5,6 +5,9 @@
     <string name="condition_local">You can keep a note on this phone, choose topics yourself, or do both. Save your changes at the end of setup. Editing your note clears the topic choices so you can review them again.</string>
     <string name="condition_note_label">Health condition, in your own words (up to 300 characters)</string>
     <string name="condition_topic_help">Select the topics you want Talos to use for your movement and meal guidance.</string>
+    <string name="condition_filter">Search topics</string>
+    <string name="condition_no_results">No topics match your search.</string>
+    <string name="condition_filter_clear">Clear search</string>
     <string name="condition_match">Ask AI to suggest topics</string>
     <string name="condition_consent_title">Send this health note for suggestions?</string>
     <string name="condition_disclosure">Talos will send the full text of this note to your club server and its configured AI provider. The provider will use it to suggest topics. You decide which topics to use. You can also choose topics yourself without sending the note.</string>

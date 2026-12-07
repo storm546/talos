@@ -28,4 +28,16 @@
     <string name="cg_link_eating">NIMH · Eating disorders and support</string>
     <string name="cg_link_unavailable">A web browser is needed to open the source.</string>
     <string name="cg_my_guidance">Guidance for my health topics</string>
+    <string name="cg_pressure">High blood pressure (hypertension)</string>
+    <string name="cg_kidney">Chronic kidney disease (CKD)</string>
+    <string name="cg_asthma">Asthma</string>
+    <string name="cg_lactose">Lactose intolerance</string>
+    <string name="cg_pressure_food">When choosing a packaged soup or sauce, compare the salt per 100 g and pick the lower-salt option if it suits your meal plan. Try herbs or lemon for flavour.</string>
+    <string name="cg_kidney_food">Kidney diets vary with your blood tests and treatment. Choose a familiar meal that fits the advice from your kidney team. Ask them before using a salt substitute containing potassium chloride, as it can raise blood potassium.</string>
+    <string name="cg_asthma_move">Keep your prescribed reliever inhaler within reach. If you wheeze, develop chest tightness or become unusually breathless, stop the activity and follow your asthma action plan. Get emergency help if symptoms worsen or your reliever does not help.</string>
+    <string name="cg_lactose_food">If milk causes digestive symptoms, try a lactose-free version in a familiar meal, or use a portion you already tolerate. Lactose-free dairy still contains milk proteins and is unsuitable for a milk allergy.</string>
+    <string name="cg_link_pressure">NHS · Salt in your diet</string>
+    <string name="cg_link_kidney">NIDDK · Eating with chronic kidney disease</string>
+    <string name="cg_link_asthma">NHS · Asthma and action plans</string>
+    <string name="cg_link_lactose">NIDDK · Eating with lactose intolerance</string>
 </resources>

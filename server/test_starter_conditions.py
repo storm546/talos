@@ -67,6 +67,20 @@ def test_matching_sends_only_the_opted_in_text_and_keeps_no_history(api, auth, p
                           (user_id(path, "athlete1"),)).fetchone()[0] == 2
 
 
+def test_new_catalogue_topics_are_sent_to_the_provider_and_accepted_by_the_route(api, auth, provider):
+    client, _ = api
+    requests, replies = provider
+    topics = {"hypertension": "артериална хипертония", "chronic_kidney_disease": "хронично бъбречно заболяване",
+              "asthma": "бронхиална астма", "lactose_intolerance": "непоносимост към лактоза"}
+    replies.append(answer(json.dumps({"matches": list(topics)})))
+    result = client.post(PATH, json={"text": "Имам " + ", ".join(topics.values()), "consent": True},
+                         headers=auth("athlete1"))
+    assert result.status_code == 200 and result.json() == {"matches": list(topics)}
+    instructions = json.loads(requests[0].content)["messages"][0]["content"].splitlines()
+    for topic, synonym in topics.items():
+        assert any(line.startswith(topic + ": ") and synonym in line for line in instructions)
+
+
 def test_matching_gates_the_provider_and_shares_the_assistant_quota(api, auth, provider, monkeypatch):
     client, _ = api
     requests, replies = provider
