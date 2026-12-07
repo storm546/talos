@@ -50,7 +50,8 @@ private class HealthFixture(private val test: Instrumentation) {
     private val types = healthTypes.map { it.first }
     private val writes = types.map { HealthPermission.getWritePermission(it) }
 
-    /** `pm grant` works for Health Connect permissions on API 34. Revoking is left to the run script: it kills this process. */
+    /** On API 35, select Talos in Health Connect > Manage data > Data sources and priority > Activity.
+     * Raw pm grants alone do not add a writer to step totals. Revoke read permissions before the run. */
     fun grant() = (HEALTH_READ + writes).forEach {
         val result = test.uiAutomation.executeShellCommand("pm grant ${context.packageName} $it")
         android.os.ParcelFileDescriptor.AutoCloseInputStream(result).use { stream -> stream.readBytes() }
@@ -66,7 +67,8 @@ private class HealthFixture(private val test: Instrumentation) {
             HeartRateRecord(night, offset, night.plus(Duration.ofMinutes(10)), offset,
                 rates.mapIndexed { i, bpm -> HeartRateRecord.Sample(night.plus(Duration.ofMinutes(i.toLong())), bpm.toLong()) }, Metadata.manualEntry()),
             HeartRateVariabilityRmssdRecord(wake.minus(Duration.ofMinutes(10)), offset, 68.24, Metadata.manualEntry()),
-            WeightRecord(now.minus(Duration.ofDays(1)), offset, Mass.kilograms(64.3), Metadata.manualEntry()),
+            WeightRecord(now.minus(Duration.ofDays(1)), offset, Mass.kilograms(70.0), Metadata.manualEntry()),
+            WeightRecord(now, offset, Mass.kilograms(64.3), Metadata.manualEntry()),
             StepsRecord(maxOf(today, now.minus(Duration.ofMinutes(30))), offset, now.minus(Duration.ofSeconds(5)), offset, 4412, Metadata.manualEntry()),
             ExerciseSessionRecord(workoutStart, offset, workoutStart.plus(Duration.ofMinutes(42)), offset, Metadata.manualEntry(),
                 ExerciseSessionRecord.EXERCISE_TYPE_RUNNING))
@@ -150,24 +152,36 @@ internal fun healthChecks(test: Instrumentation) {
             check(it.restingHr == 50 && it.estimated && it.hrv == 68.2 && it.bedtime == fixture.clock(fixture.bed) &&
                 it.wakeTime == fixture.clock(fixture.wake)) { "estimate ${it.restingHr} ${it.hrv} ${it.bedtime} ${it.wakeTime}" }
         }
-        check(reader.weight(granted) == 64.3 && reader.steps(granted) == 4412L)
+        val weight = reader.weight(granted)
+        check(weight == 64.3) { "Expected today’s weight of 64.3 kg, got $weight" }
+        val stepCount = reader.steps(granted)
+        check(stepCount == 4412L) { "Expected 4412 steps, got $stepCount" }
         val sessions = reader.sessions(granted)
         check(sessions.size == 1 && sessions[0].minutes == 42 && sessions[0].type == ExerciseSessionRecord.EXERCISE_TYPE_RUNNING) { "sessions $sessions" }
 
         // The check-in form: tap Fill, the fields carry the values and the source label.
         test.runOnMainSync { host.checkin() }
         check(test.screenOf(host, "checkin") == "checkin")
-        test.click(host, host.getString(R.string.hc_fill))
-        test.waitFor("check-in prefill") { views(host.page, EditText::class.java)[2].text.isNotEmpty() }
+        val morningFields = listOf(R.string.rd_resting_hr_field, R.string.rd_hrv_field, R.string.rd_bedtime_field, R.string.rd_wake_field)
+        var inputs = emptyList<EditText>()
         test.runOnMainSync {
-            val fields = views(host.page, EditText::class.java).map { it.text.toString() }
-            check(fields.subList(2, 6) == listOf("50", host.short(68.2), fixture.clock(fixture.bed), fixture.clock(fixture.wake))) { "fields $fields" }
+            val captions = views(host.page, android.widget.TextView::class.java)
+            inputs = morningFields.map { label ->
+                val caption = captions.single { it.text == host.getString(label) && it.labelFor != View.NO_ID }
+                checkNotNull(host.page.findViewById<EditText>(caption.labelFor))
+            }
+        }
+        test.click(host, host.getString(R.string.hc_fill))
+        test.waitFor("check-in prefill") { inputs.first().text.isNotEmpty() }
+        test.runOnMainSync {
+            val fields = inputs.map { it.text.toString() }
+            check(fields == listOf("50", host.short(68.2), fixture.clock(fixture.bed), fixture.clock(fixture.wake))) { "fields $fields" }
             val shown = texts(host.page)
             for (label in listOf(host.getString(R.string.hc_resting_estimated), host.getString(R.string.rd_hrv_field),
                     host.getString(R.string.rd_bedtime_field), host.getString(R.string.rd_wake_field)))
                 check(host.getString(R.string.hc_source, label) in shown) { "no source on $label in $shown" }
             // Editing a value removes its source label.
-            views(host.page, EditText::class.java)[3].setText("70")
+            inputs[1].setText("70")
             check(host.getString(R.string.rd_hrv_field) in texts(host.page))
         }
 

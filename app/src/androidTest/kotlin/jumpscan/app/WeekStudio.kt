@@ -141,7 +141,10 @@ internal fun weekChecks(test: Instrumentation) {
             check(host.assistantChat.turns.isEmpty())
         }
         SystemClock.sleep(500)
-        check(server.requests.drop(before).none { it.contains("/api/assistant") }) { "sent without Send: ${server.requests}" }
+        val assistantRequests = server.requests.drop(before).filter { it.substringBefore(" HTTP/").contains("/api/assistant") }
+        check(assistantRequests.all { it.startsWith("GET /api/assistant/usage HTTP/") && it.substringAfter("HTTP/1.1 ").isBlank() }) {
+            "Unexpected assistant request before Send: $assistantRequests"
+        }
         // The share card renderer: full size, graphite ground, the flight arc in the signal colour for a jump.
         val signal = context.getColor(R.color.signal)
         fun near(a: Int, b: Int) = listOf(16, 8, 0).all { kotlin.math.abs((a shr it and 255) - (b shr it and 255)) < 24 }

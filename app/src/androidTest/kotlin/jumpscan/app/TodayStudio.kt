@@ -64,7 +64,7 @@ internal fun todayChecks(test: Instrumentation) {
     account.edit().putString("token", "fixture").putLong("user_id", 7).commit()
     var host = test.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
     try {
-        // Cards and tiles in drawing order: the readiness hero, the tiles two per row, then plan and messages (SPEC 10.9).
+        // Fixture cards in displayed order, including the figure or its plain-ring alternative.
         fun cardOrder(): List<String> {
             var keys = emptyList<String>()
             fun walk(view: View): List<String> = (listOfNotNull((view.tag as? String)?.takeIf { it.startsWith("card-") }?.removePrefix("card-")) +
@@ -72,29 +72,42 @@ internal fun todayChecks(test: Instrumentation) {
             test.runOnMainSync { keys = walk(host.page.findViewWithTag<LinearLayout>("today-cards")) }
             return keys
         }
-        // What the fixture has: no steps, body, technique, consistency or next session.
-        val drawn = setOf("readiness", "plan", "checkin", "sleep", "nutrition", "training", "weight", "records", "messages")
-        fun visual(order: List<String>) = todayDrawOrder(order).filter { it in drawn && it != "sleep" }
+        val metricRows = listOf("plan", "checkin", "weight", "records", "messages")
         check(test.screenOf(host, "home") == "home")
-        check(cardOrder() == visual(TODAY_CARDS)) { "default order: ${cardOrder()}" }
+        check(cardOrder() == listOf("readiness", "figure") + metricRows) { "default order: ${cardOrder()}" }
         var shown = emptyList<String>()
         test.runOnMainSync { shown = texts(host.page) }
         test.runOnMainSync { check(host.page.findViewWithTag<View>("card-readiness").contentDescription.contains(host.getString(R.string.rd_good))) }
         test.runOnMainSync {
             val cards = host.page.findViewWithTag<LinearLayout>("today-cards")
             check(cards.indexOfChild(cards.findViewWithTag<View>("today-briefing")) == 1)
+            val figure = checkNotNull(cards.findViewWithTag<View>("card-figure"))
+            for ((label, reading) in listOf(
+                R.string.figure_kcal to "${metricNumber(1480.0, "kcal", host.locale)}/${metricNumber(2200.0, "kcal", host.locale)} ${host.getString(R.string.unit_kcal)}",
+                R.string.figure_protein to "${metricNumber(92.0, "kcal", host.locale)}/${metricNumber(130.0, "kcal", host.locale)} g",
+                R.string.today_steps to "—",
+                R.string.figure_streak to host.resources.getQuantityString(R.plurals.workout_streak_weeks, 0, 0)
+            )) {
+                val matches = arrayListOf<View>()
+                figure.findViewsWithText(matches, "${host.getString(label)}: $reading", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+                check(matches.single().isClickable) { "missing figure action: $reading" }
+            }
         }
         for (expected in listOf("Recovered well", host.wellbeingAverage(18.0), "Back squat", host.short(64.3),
-                host.getString(R.string.today_messages_unread, 2), host.getString(R.string.today_quick_photo)))
+                host.getString(R.string.today_messages_unread, 2), host.getString(R.string.today_quick_photo),
+                host.getString(R.string.today_check_in), host.getString(R.string.workout_title), host.getString(R.string.ui_technique)))
             check(shown.any { expected in it }) { "missing $expected in $shown" }
+        // The figure-off preference substitutes nutrition and training rings; the metric rows stay available.
+        test.runOnMainSync { today.edit().putString("figure", "off").apply(); host.home() }
+        check(cardOrder() == listOf("readiness", "nutrition", "training") + metricRows) { "ring order: ${cardOrder()}" }
+        today.edit().remove("figure").commit()
         // Hide and reorder are stored on the phone and survive a restart of the screen.
         context.moveCard("checkin", -1)
         context.hideCard("weight", true)
         test.runOnMainSync { host.finish() }
         host = test.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         check(test.screenOf(host, "home") == "home")
-        val moved = listOf("readiness", "checkin", "plan") + TODAY_CARDS.drop(3)
-        check(cardOrder() == visual(moved.filter { it != "weight" })) { "stored order: ${cardOrder()}" }
+        check(cardOrder() == listOf("readiness", "figure", "checkin", "plan", "records", "messages")) { "stored order: ${cardOrder()}" }
         test.runOnMainSync { shown = texts(host.page) }
         check(shown.any { it.equals(host.getString(R.string.today_hidden), ignoreCase = true) }) { "no hidden list in $shown" }
         context.hideCard("weight", false)
@@ -109,10 +122,18 @@ internal fun todayChecks(test: Instrumentation) {
         // The widget renders the cached answer.
         test.runOnMainSync {
             val widget = TodayWidget.views(context).apply(context, FrameLayout(context))
-            val words = texts(widget)
-            check(words.any { host.getString(R.string.rd_good) in it } && host.getString(R.string.widget_checkin_done) in words &&
-                "Recovered well" in words &&
-                words.any { "1480 / 2200" in it }) { "widget: $words" }
+            fun label(id: Int) = widget.findViewById<TextView>(id).also { check(it.visibility == View.VISIBLE) }.text.toString()
+            check(host.getString(R.string.rd_good) in label(R.id.widget_readiness))
+            check(label(R.id.widget_checkin) == host.getString(R.string.widget_checkin_done))
+            check(label(R.id.widget_finding) == "Recovered well")
+            check(label(R.id.widget_kcal) == host.getString(R.string.widget_kcal,
+                metricNumber(1480.0, "kcal", host.locale), metricNumber(2200.0, "kcal", host.locale)))
+            check(widget.findViewById<View>(R.id.widget_check_in).visibility == View.GONE)
+            account.edit().remove("token").apply()
+            val signedOut = TodayWidget.views(context).apply(context, FrameLayout(context))
+            check(signedOut.findViewById<TextView>(R.id.widget_readiness).text == host.getString(R.string.widget_signed_out))
+            for (id in listOf(R.id.widget_checkin, R.id.widget_finding, R.id.widget_kcal, R.id.widget_check_in))
+                check(signedOut.findViewById<View>(id).visibility == View.GONE)
         }
     } finally {
         test.runOnMainSync { host.finish() }

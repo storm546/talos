@@ -35,7 +35,8 @@ internal fun exerciseGuideChecks(test: Instrumentation, capture: Boolean = false
         listOf("bg", "en").all { exercise.optJSONObject("guide")?.optJSONObject(it)?.optJSONArray("steps")?.length() in 3..5 }
     }) { "Every built-in exercise needs a guide in both languages" }
     check(catalogueCamera(known[3])?.id == "push_up")
-    check(catalogueCamera(known[0]) == null)
+    check(catalogueCamera(known[0])?.id == "squat")
+    check(catalogueCamera(checkNotNull(context.offlineExerciseGuide("Stationary bike", 6))) == null)
 
     val account = context.getSharedPreferences("account", 0)
     val gym = context.getSharedPreferences("exercise_equipment", 0)
