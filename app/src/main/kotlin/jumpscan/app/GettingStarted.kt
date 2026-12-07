@@ -27,7 +27,7 @@ private fun MainActivity.skipStarter() {
     home()
 }
 
-private fun MainActivity.styleStarterChoice(control: CompoundButton, label: Int, testTag: String) {
+internal fun MainActivity.styleStarterChoice(control: CompoundButton, label: Int, testTag: String) {
     control.tag = testTag
     control.text = getString(label)
     control.instrumentType()
@@ -40,7 +40,7 @@ private fun MainActivity.styleStarterChoice(control: CompoundButton, label: Int,
 
 internal fun MainActivity.gettingStarted() = starterSetup(null)
 
-private fun MainActivity.starterSetup(draft: StarterProfile?) {
+private fun MainActivity.starterSetup(draft: StarterProfile?, conditions: StarterConditionDraft? = null) {
     layout(getString(R.string.setup_title), "setup")
     page.tag = "starter-setup"
     val store = starterStore()
@@ -78,6 +78,7 @@ private fun MainActivity.starterSetup(draft: StarterProfile?) {
     val food = check(R.string.starter_food_label, "starter-food-plan",
         draft?.foodPlan ?: store.getBoolean("food_plan", false))
     text(getString(R.string.starter_food_hint), 14)
+    val conditionAnswers = starterConditionInput(store, conditions, group, ageChoices.first { it.first == "minor" }.second)
     section(R.string.starter_today_question)
     val enabled = check(R.string.starter_simple_today, "starter-enable", draft?.enabled ?: store.getBoolean("enabled", true))
     fun answers() = StarterProfile(movement.isChecked, food.isChecked,
@@ -85,8 +86,11 @@ private fun MainActivity.starterSetup(draft: StarterProfile?) {
     button(getString(R.string.starter_save), primary = true) {
         if (starterStore() !== store) return@button home()
         val selected = answers()
+        val health = conditionAnswers()
         store.edit().putString("age", selected.ageBand)
             .putBoolean("movement_plan", selected.movementPlan).putBoolean("food_plan", selected.foodPlan)
+            .putString("condition_note", health.note?.takeIf { it.isNotEmpty() })
+            .putStringSet("condition_topics", health.topics)
             .putBoolean("enabled", selected.enabled).putBoolean("done", true).apply()
         home()
     }.tag = "starter-save"
@@ -95,7 +99,8 @@ private fun MainActivity.starterSetup(draft: StarterProfile?) {
     val options = settingsGroup()
     fun returnFromTools(): () -> Unit {
         val selected = answers()
-        return { starterSetup(if (starterStore() === store) selected else null) }
+        val health = conditionAnswers()
+        return { if (starterStore() === store) starterSetup(selected, health) else gettingStarted() }
     }
     settingRow("training", getString(R.string.setup_equipment), getString(R.string.ob_why_equipment), options) {
         val back = returnFromTools()

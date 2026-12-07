@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="condition_open">Health note and topics (optional)</string>
+    <string name="condition_guest">Everyone using this phone as a guest can see the topics you save. Pick topics manually, or leave them blank. Personal notes are available when signed in.</string>
+    <string name="condition_local">You can keep a note on this phone, choose topics yourself, or do both. Save your changes at the end of setup. Editing your note clears the topic choices so you can review them again.</string>
+    <string name="condition_note_label">Health condition, in your own words (up to 300 characters)</string>
+    <string name="condition_topic_help">Select the topics you want Talos to use for your movement and meal guidance.</string>
+    <string name="condition_match">Ask AI to suggest topics</string>
+    <string name="condition_consent_title">Send this health note for suggestions?</string>
+    <string name="condition_disclosure">Talos will send the full text of this note to your club server and its configured AI provider. The provider will use it to suggest topics. You decide which topics to use. You can also choose topics yourself without sending the note.</string>
+    <string name="condition_send">Send this note</string>
+    <string name="condition_wait">Looking for matching topics…</string>
+    <string name="condition_unavailable">Suggestions are unavailable. You can still select topics yourself.</string>
+    <string name="condition_none">No guide matched your note. You can choose a topic yourself if it fits.</string>
+    <string name="condition_review">Review the suggestions. Select only those that fit.</string>
+    <string name="condition_apply">Use selected suggestions</string>
+    <string name="condition_added">Selected suggestions added. You can change them before saving.</string>
+    <string name="condition_minor">For under-18 profiles, choose topics yourself. Your note stays on this phone.</string>
+    <string name="condition_clear">Clear note and topic choices</string>
+    <string name="condition_clear_topics">Clear topic choices</string>
+</resources>

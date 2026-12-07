@@ -165,6 +165,7 @@ private fun MainActivity.macroLegend(label: String, value: Double, aim: Double?,
 private fun MainActivity.nutritionDay(day: String, message: String?, summary: JSONObject?, foods: List<JSONObject>,
                                       recent: Map<String, List<JSONObject>> = emptyMap(), snack: DiarySnack? = null) {
     layout(getString(R.string.nutrition_title), "nutrition")
+    if (hasStarterGuidance(movement = false)) button(getString(R.string.cg_my_guidance), look = ActionTone.TONAL) { starterFood() }
     if (message != null) notice(message, caution = summary == null)
     dayStepper(day) { nutritionHome(it) }
     val totals = summary?.optJSONObject("totals") ?: JSONObject()

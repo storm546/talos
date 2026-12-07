@@ -271,7 +271,11 @@ class MainActivity : Activity() {
         }
         // The app's three parts between Today and Profile (SPEC 10.9).
         val tabs = listOf(UiTile(R.string.ui_today, "home") { home() }, UiTile(R.string.ui_technique, "form") { formHome() },
-            UiTile(R.string.tab_food, "food") { openTool("nutrition") }, UiTile(R.string.tab_training, "training") { openTool("workout") },
+            UiTile(R.string.tab_food, "food") {
+                if (starterProfile().enabled && hasStarterGuidance(movement = false)) starterFood() else openTool("nutrition")
+            }, UiTile(R.string.tab_training, "training") {
+                if (starterProfile().enabled && hasStarterGuidance(movement = true)) starterWorkout() else openTool("workout")
+            },
             UiTile(R.string.ui_profile, "profile") { profile() })
         val selected = TABS.indexOf(name)
         if (selected >= 0) {

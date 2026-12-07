@@ -85,7 +85,7 @@ class AppChecks : Instrumentation() {
                 exerciseGuideChecks(this)
                 setupAndFigureChecks(this)
             }
-            else if (only == "starter") starterChecks(this)
+            else if (only == "starter") starterChecks(this, fixtureServer)
             else if (only == "health-scope") healthScopeCheck(this)
             else if (only == "cardio-recovery") cardioRecoveryCheck(this)
             else if (only == "exercise-guides") exerciseGuideChecks(this)

@@ -156,6 +156,7 @@ private fun MainActivity.resumeWorkout(draft: WorkoutDraft) {
 
 private fun MainActivity.workoutChoices(templates: List<JSONObject>, plans: List<JSONObject>, message: String? = null) {
     layout(getString(R.string.tab_training), "gym")
+    if (hasStarterGuidance(movement = true)) button(getString(R.string.cg_my_guidance), look = ActionTone.TONAL) { starterWorkout() }
     if (message != null) notice(message, caution = true)
     val today = LocalDate.now()
     // The gym streak from the last Today answer, so the week's count sits on the tab where training starts.

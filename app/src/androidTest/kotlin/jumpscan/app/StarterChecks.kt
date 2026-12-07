@@ -7,9 +7,10 @@ import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.CompoundButton
 import android.widget.TextView
+import org.json.JSONObject
 
 /** Exercise the optional starter journey offline on a fresh instrumentation installation. */
-internal fun starterChecks(test: Instrumentation) {
+internal fun starterChecks(test: Instrumentation, matcherFixture: String? = null) {
     val context = test.targetContext
     val account = context.getSharedPreferences("account", 0)
     check(account.getString("token", "").isNullOrEmpty() && !account.contains("user_id") &&
@@ -49,9 +50,8 @@ internal fun starterChecks(test: Instrumentation) {
         clickLabel(host.page, R.string.setup_title)
         has("starter-setup")
     }
-    fun confirmErase() {
-        click("starter-clear")
-        val label = host.getString(R.string.starter_clear)
+    fun confirmAction(stringId: Int) {
+        val label = host.getString(stringId)
         val deadline = SystemClock.uptimeMillis() + 5000
         do {
             val action = test.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(label)
@@ -62,10 +62,18 @@ internal fun starterChecks(test: Instrumentation) {
             }
             SystemClock.sleep(100)
         } while (SystemClock.uptimeMillis() < deadline)
-        error("Erase confirmation was unavailable")
+        error("Confirmation unavailable: $label")
+    }
+    val fixtureUser = matcherFixture?.let { server ->
+        require(java.net.URI(server).host == "127.0.0.1") { "Use a loopback test fixture with a synthetic model." }
+        JSONObject(api(server, "/api/auth/login", "POST", body = JSONObject()
+            .put("email", "athlete1@demo.test").put("password", "demo1234")))
     }
     fun switchAccount(id: Long, server: String = localServer) {
-        account.edit().putString("server", server).putString("token", "starter-check-$id").putLong("user_id", id).commit()
+        val fixture = fixtureUser?.takeIf { id == 901L && server == localServer }
+        account.edit().putString("server", if (fixture != null) matcherFixture else server)
+            .putString("token", fixture?.getString("token") ?: "starter-check-$id")
+            .putLong("user_id", fixture?.getJSONObject("user")?.getLong("id") ?: id).commit()
         syntheticStores += context.starterStore()
         test.runOnMainSync { host.home() }
     }
@@ -91,11 +99,17 @@ internal fun starterChecks(test: Instrumentation) {
 
         openProfileSetup()
         choose("starter-age-minor", true)
+        click("starter-condition-open")
+        has("starter-condition-note", false)
+        has("starter-condition-match", false)
+        choose("starter-condition-topic-food_allergy", true)
         choose("starter-movement-plan", true)
         choose("starter-food-plan", true)
         choose("starter-enable", true)
         click("starter-save")
         screen("home")
+        check(!guestStore.contains("condition_note"))
+        check(guestStore.getStringSet("condition_topics", null) == setOf("food_allergy"))
         check(context.starterProfile().let { it.enabled && it.ageBand == "minor" && it.movementPlan && it.foodPlan })
 
         click("starter-workout-open")
@@ -113,6 +127,7 @@ internal fun starterChecks(test: Instrumentation) {
         click("starter-food-open")
         screen("starter_food")
         has("starter-food-plan")
+        has("starter-condition-food-food_allergy")
         has("starter-food-general", false)
         has("starter-food-minor")
         clickLabel(host.page, R.string.starter_food_pick)
@@ -137,9 +152,38 @@ internal fun starterChecks(test: Instrumentation) {
         check(!context.setupDone() && !context.starterProfile().enabled)
         click("starter-open")
         choose("starter-age-older", true)
+        click("starter-condition-open")
+        test.runOnMainSync {
+            val note = checkNotNull(host.page.findViewWithTag<android.widget.EditText>("starter-condition-note"))
+            note.setText("I have celiac disease.")
+        }
+        if (matcherFixture != null) {
+            click("starter-condition-match")
+            confirmAction(R.string.condition_send)
+            val deadline = SystemClock.uptimeMillis() + 15_000
+            var suggestion: CompoundButton? = null
+            while (suggestion == null && SystemClock.uptimeMillis() < deadline) {
+                test.runOnMainSync { suggestion = host.page.findViewWithTag("starter-condition-suggestion-celiac") }
+                if (suggestion == null) SystemClock.sleep(100)
+            }
+            checkNotNull(suggestion) { "No celiac guide suggested by fixture" }
+            test.runOnMainSync {
+                check(!suggestion!!.isChecked)
+                check(!host.page.findViewWithTag<CompoundButton>("starter-condition-topic-celiac").isChecked)
+            }
+            choose("starter-condition-suggestion-celiac", true)
+            click("starter-condition-apply")
+            check(!context.starterStore().contains("condition_note"))
+            check(!context.starterStore().contains("condition_topics"))
+        } else {
+            choose("starter-condition-topic-celiac", true)
+        }
         choose("starter-enable", true)
         click("starter-save")
+        check(context.starterStore().getString("condition_note", "") == "I have celiac disease.")
+        check(context.starterStore().getStringSet("condition_topics", null) == setOf("celiac"))
         switchAccount(902)
+        check(!context.starterStore().contains("condition_note"))
         check(!context.setupDone() && context.starterProfile().ageBand == "unspecified")
         switchAccount(901, "http://127.0.0.1:10")
         check(!context.setupDone() && !context.starterProfile().enabled)
@@ -148,14 +192,38 @@ internal fun starterChecks(test: Instrumentation) {
         account.edit().putBoolean("starter_club_minor", true).commit()
         click("starter-food-open")
         has("starter-food-minor")
+        has("starter-condition-food-celiac")
         account.edit().remove("starter_club_minor").commit()
         check(context.starterProfile().ageBand == "older")
+        openProfileSetup()
+        click("starter-condition-open")
+        choose("starter-condition-topic-eating_disorder", true)
+        click("starter-save")
+        clickLabel(host.window.decorView, R.string.tab_training)
+        screen("starter_workout")
+        has("starter-condition-movement-eating_disorder")
+        has("starter-workout-5", false)
+        has("starter-workout-plan", false)
+        test.runOnMainSync { host.home() }
+        clickLabel(host.window.decorView, R.string.tab_food)
+        screen("starter_food")
+        has("starter-food-untracked")
+        has("starter-condition-food-eating_disorder")
+        has("starter-condition-food-celiac")
+        click("starter-food-return")
+        openProfileSetup()
+        click("starter-condition-open")
+        click("starter-condition-clear")
+        click("starter-save")
+        check(context.starterStore().getString("condition_note", "").isNullOrEmpty())
+        check(context.selectedStarterConditions().isEmpty())
         account.edit().remove("token").remove("user_id").putString("server", originalServer).commit()
         test.runOnMainSync { host.home() }
         check(context.starterProfile().let { it.ageBand == "minor" && it.enabled && it.movementPlan && !it.foodPlan })
 
         openProfileSetup()
-        confirmErase()
+        click("starter-clear")
+        confirmAction(R.string.starter_clear)
         check(guestStore.all.isEmpty() && !context.setupDone())
         switchAccount(901)
         check(context.starterProfile().let { it.enabled && it.ageBand == "older" })

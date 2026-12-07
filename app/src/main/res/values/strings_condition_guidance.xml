@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cg_diabetes">Diabetes</string>
+    <string name="cg_allergy">Food allergy</string>
+    <string name="cg_celiac">Coeliac disease</string>
+    <string name="cg_joints">Joint pain</string>
+    <string name="cg_pregnancy">Pregnancy</string>
+    <string name="cg_eating">Eating disorder or recovery</string>
+    <string name="cg_diabetes_move">Movement can change your blood glucose. If you have instructions for checking it or managing a low during activity, follow them. You can use your usual activity in place of this routine.</string>
+    <string name="cg_diabetes_food">Think about the next meal in your usual diabetes plan. If your care team gave you guidance on meal timing or carbohydrate portions, use it when choosing what to have.</string>
+    <string name="cg_allergy_food">Check the ingredient and allergen label, even on a familiar product. For food someone else prepares, ask about your allergen and shared utensils. If the ingredients are uncertain, pick a meal you know is safe for you.</string>
+    <string name="cg_celiac_food">Start with a gluten-free meal you already know. Check labels on sauces and seasonings. Use clean utensils and a clean preparation surface to keep crumbs away.</string>
+    <string name="cg_joints_move">Choose a movement and range that feel comfortable today, or use your own physiotherapy plan. Skip a move that makes pain worse. A hot, swollen joint needs urgent medical advice.</string>
+    <string name="cg_pregnancy_move">Choose familiar activity that still feels comfortable. You can use your own movement plan or rest today. If you are unsure about a new activity or have pregnancy complications, ask your midwife or maternity clinician.</string>
+    <string name="cg_pregnancy_food">For the meal you choose, wash fruit and vegetables and check that milk is pasteurised. Ask your maternity team about any food guidance specific to you.</string>
+    <string name="cg_eating_move">If your care team has advised rest or set limits on activity, follow that guidance. If you are unsure whether movement fits your recovery today, check with someone supporting your care.</string>
+    <string name="cg_eating_food">If you have a meal plan for recovery, use its next meal or snack as your guide. If choosing or eating feels hard today, consider asking a trusted person to sit with you or help prepare it.</string>
+    <string name="cg_movement_title">Movement and rest</string>
+    <string name="cg_movement_preview">Choose what fits your recovery today. You can leave this screen without timing or recording activity.</string>
+    <string name="cg_food_preview">You can read the meal guidance below and return to Today whenever you are ready. There is nothing to record.</string>
+    <string name="cg_return_today">Return to Today</string>
+    <string name="cg_link_niddk">NIDDK · Healthy living with diabetes</string>
+    <string name="cg_link_allergy">NHS · Food allergy</string>
+    <string name="cg_link_celiac">NHS · Living gluten-free</string>
+    <string name="cg_link_joints">NHS · Joint pain</string>
+    <string name="cg_link_pregnancy_move">NHS · Exercise in pregnancy</string>
+    <string name="cg_link_pregnancy_food">NHS · Food safety in pregnancy</string>
+    <string name="cg_link_eating">NIMH · Eating disorders and support</string>
+    <string name="cg_link_unavailable">A web browser is needed to open the source.</string>
+    <string name="cg_my_guidance">Guidance for my health topics</string>
+</resources>
