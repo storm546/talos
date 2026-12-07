@@ -148,13 +148,13 @@ Dependencies: `fastapi`, `uvicorn`, `pytest`, `httpx` (for the test client). Not
 
 Roles: `admin` (all clubs), `coach` (own club), `athlete` (own data). Every user belongs to one club.
 The Android login, current-user, upload, history and delete contracts remain unchanged except for the
-required consent gate on uploads. Login and `/api/me` still expose only `id`, `name`, `role`, `club_id`.
+required consent gate on uploads. Login and the default `/api/me` response expose only `id`, `name`, `role`, `club_id`.
 
 | Method and path | Who | Does |
 |---|---|---|
 | `POST /api/auth/login` `{email, password}` | anyone | returns `{token, user: {id, name, role, club_id}}`; opaque random token, stored hashed, expires after 30 days |
 | `POST /api/auth/logout` | logged in | revokes the current token |
-| `GET /api/me` | logged in | current user |
+| `GET /api/me` | logged in | current user. Passing `include_age_band=true` also returns the caller’s existing boolean `under_18` |
 | `POST /api/users` `{email, name, password, role, club_id?}` | admin, coach | admin creates any role in any club; coach creates athletes in their own club only; password length 8–1024 |
 | `GET /api/users?limit=100&offset=0` | admin, coach | admin sees all; coach sees own club; public identity, email, active state and consent only |
 | `PATCH /api/users/{id}` `{active: bool}` | admin, coach | deactivate or reactivate; coach manages only own athletes; nobody can deactivate themselves |
@@ -1359,3 +1359,11 @@ filters, details, editing and sharing according to role. Both show the full guid
 cues, common mistakes, main and supporting muscles, equipment, and an easier and a harder variation. The app opens the
 guide from the picker, the active workout, training plan entries and each camera exercise, and offers "Track with
 camera" when a form exercise matches. Labels and cues follow the selected language when available.
+
+### 10.11 Optional starter experience on Android
+
+A first-time guest lands on Today and can try a five- or ten-minute home workout before signing in. Each step offers an easier movement and can be skipped. Returning to Today preserves the current step. Ending early or skipping steps records partial progress. The full-session count increases only when every step is marked done.
+
+Getting started asks for an optional age band and whether health affects movement or meals. Choosing movement adjustments replaces the sample workout with a self-paced timer for familiar movement or an existing care plan, plus an option to skip movement. Choosing dietary guidance replaces the everyday meal prompt with one that respects the person's existing dietary needs. Under-18 guidance suggests involving a trusted adult. Older adults can see which routine includes chair and balance practice. All three groups can use either duration when following the sample routine.
+
+Saving with simple Today selected shows the workout and one optional meal habit. The meal choice can be undone that day. Profile → Get started with Talos supports changing or clearing the starter answers and activity. The app stores the choices and activity on the phone, separately per club server and account. Signed-out users share one guest profile on that phone. The app does not request names of conditions or a birth date. An authenticated club under-18 flag takes precedence over the local age choice when available. These preferences apply to the starter screens.

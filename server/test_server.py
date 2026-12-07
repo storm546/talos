@@ -99,6 +99,26 @@ def test_login_and_hashed_expiring_token(api):
     assert client.get("/api/me", headers=headers).json() == result["user"]
 
 
+@pytest.mark.parametrize("under_18", [True, False])
+def test_me_age_band_is_private_and_opt_in(api, auth, under_18):
+    client, _ = api
+    body = new_user(under_18=under_18)
+    created = client.post("/api/users", headers=auth("coach"), json=body)
+    assert created.status_code == 201
+    login = client.post("/api/auth/login", json={"email": body["email"], "password": body["password"]})
+    assert login.status_code == 200
+    user = login.json()["user"]
+    assert set(user) == {"id", "name", "role", "club_id"}
+    headers = {"Authorization": "Bearer " + login.json()["token"]}
+    assert client.get("/api/me", headers=headers).json() == user
+    params = {"include_age_band": "true"}
+    assert client.get("/api/me", params=params).status_code == 401
+    result = client.get("/api/me", params=params, headers=headers)
+    assert result.status_code == 200
+    assert result.json() == {**user, "under_18": under_18}
+    assert result.json()["under_18"] is under_18
+
+
 @pytest.mark.parametrize("email,password", [
     ("coach@demo.test", "wrong"), ("missing@demo.test", "demo1234"),
     ("'OR'1'='1@demo.test", "demo1234"),

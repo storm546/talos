@@ -1,0 +1,12 @@
+<resources>
+    <string name="starter_food_title">Your next meal</string>
+    <string name="starter_food_preview">Pick one meal that fits your day.</string>
+    <string name="starter_food_open">Think about my next meal</string>
+    <string name="starter_food_familiar">What is a familiar meal you enjoy and can make or get today? Think about what you have at home, your budget, and any foods you avoid.</string>
+    <string name="starter_food_existing">Pick a familiar meal that fits your dietary needs and any plan your care team gave you. If you have a food allergy, check the ingredients with the person preparing it.</string>
+    <string name="starter_food_young">If you would like help choosing or preparing a meal, ask a parent, carer or another adult you trust.</string>
+    <string name="starter_food_pick">I’ve picked my meal</string>
+    <string name="starter_food_chosen">You picked a meal for today.</string>
+    <string name="starter_food_undo">Undo my choice</string>
+    <string name="starter_choices">Change my setup</string>
+</resources>

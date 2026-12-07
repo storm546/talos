@@ -2,6 +2,7 @@ package jumpscan.app
 
 import android.app.Instrumentation
 import android.content.Intent
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -42,6 +43,10 @@ internal class StudioChecks(private val test: Instrumentation, private val movie
 
     fun screens(server: String) {
         val account = context.getSharedPreferences("account", 0)
+        withTestPreferences(account) { captureScreens(server, account) }
+    }
+
+    private fun captureScreens(server: String, account: SharedPreferences) {
         account.edit().clear().commit()
         val host = test.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         val language = host.resources.configuration.locales[0].language
@@ -73,6 +78,10 @@ internal class StudioChecks(private val test: Instrumentation, private val movie
             else -> emptyList()
         }
         try {
+            check(test.screenOf(host, "home") == "home")
+            test.runOnMainSync {
+                check(buttons(host.page).single { it.text == host.getString(R.string.sign_in) }.performClick())
+            }
             shot("login")
             val credentials = JSONObject().put("email", "athlete1@demo.test").put("password", "demo1234")
             val login = JSONObject(api(server, "/api/auth/login", "POST", body = credentials))

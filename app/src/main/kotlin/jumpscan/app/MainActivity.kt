@@ -115,7 +115,7 @@ class MainActivity : Activity() {
         else if (savedInstanceState?.getString("screen") == "profile") profile()
         else if (lastForm != null && retained?.screen == "form_result") formResult(lastForm!!.metrics, lastForm)
         else if (analysis != null && retained?.screen in listOf("frames", "result")) { if (edits != null) frameEditor() else result() } else if (intent.data?.scheme == "talos") home() else if (!openVideo(intent)) {
-            if (token().isEmpty() && !prefs.getBoolean("offline_mode", false)) login() else restoreSection(savedInstanceState?.getString("screen"))
+            restoreSection(savedInstanceState?.getString("screen"))
         }
         sendPending(automatic = true)
         scheduleReminder(this)
@@ -124,9 +124,37 @@ class MainActivity : Activity() {
         openSharedText(intent)
     }
 
+    private var starterAgeRequest: TodayAccount? = null
+    private var starterAgeCheckedAt = 0L
+
+    internal fun refreshStarterClubAge() {
+        val account = todayAccount()?.takeIf { it.id > 0 } ?: return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (starterAgeRequest == account && now - starterAgeCheckedAt < 300_000) return
+        starterAgeRequest = account
+        starterAgeCheckedAt = now
+        clubExecutor.submit {
+            val minor = try {
+                JSONObject(api(account.server, "/api/me?include_age_band=true", token = account.token))
+                    .opt("under_18") as? Boolean
+            } catch (_: java.io.IOException) { null } catch (_: org.json.JSONException) { null }
+            runOnUiThread {
+                if (minor == null || isDestroyed || account != todayAccount()) return@runOnUiThread
+                val changed = prefs.getBoolean("starter_club_minor", false) != minor
+                prefs.edit().putBoolean("starter_club_minor", minor).apply()
+                if (changed) when (screen) {
+                    "starter_food" -> starterFood()
+                    "starter_workout" -> starterWorkout()
+                    "setup" -> page.findViewWithTag<TextView>("starter-scope")?.setText(starterScopeNotice())
+                }
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         resumed = true
+        if (screen in setOf("setup", "starter_food", "starter_workout")) refreshStarterClubAge()
         registerReceiver(dateChanged, android.content.IntentFilter(Intent.ACTION_DATE_CHANGED).apply {
             addAction(Intent.ACTION_TIME_CHANGED)
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
@@ -403,6 +431,7 @@ class MainActivity : Activity() {
                 gymData = null
                 val prior = prefs.getLong("user_id", 0)
                 if (prior != id || base() != address) {
+                    prefs.edit().remove("starter_club_minor").apply()
                     releaseCardio()
                     clearFlightMemory()
                     clearAccountScreenState()
@@ -558,7 +587,7 @@ class MainActivity : Activity() {
         releaseCardio()
         clearFlightMemory(); showExperimental = false
         gymData = null
-        prefs.edit().remove("token").remove("name").remove("email").remove("user_id").apply()
+        prefs.edit().remove("token").remove("name").remove("email").remove("user_id").remove("starter_club_minor").apply()
         clearAccountScreenState()
         TodayWidget.refresh(this)
         selectedSession = null
@@ -1618,6 +1647,10 @@ class MainActivity : Activity() {
      *  diagnostics and profile screens are restored earlier; a tab root reloads its own data. Sub-screens still
      *  fall back to Today. */
     private fun restoreSection(screen: String?) = when (screen) {
+        "starter_workout" -> starterWorkout()
+        "starter_food" -> starterFood()
+        "setup" -> gettingStarted()
+        "login" -> login()
         "form" -> formHome()
         "nutrition" -> openTool("nutrition")
         "gym" -> openTool("workout")
@@ -1633,7 +1666,7 @@ class MainActivity : Activity() {
             "setup" -> if (setupDone()) profile() else home()
             "guide" -> guideBack()
             "frames" -> { cancelWork(); edits = null; result() }
-            "login" -> if (analysis != null) result() else super.onBackPressed()
+            "login" -> if (analysis != null) result() else home()
             "checkin", "feedback", "body", "assistant" -> profile()
             "history_detail" -> history()
             "technique_history" -> formHome()

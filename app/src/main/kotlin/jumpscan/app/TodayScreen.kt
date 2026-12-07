@@ -81,7 +81,8 @@ private fun clockOf(at: Long) = java.time.Instant.ofEpochMilli(at).atZone(java.t
 internal fun MainActivity.home(message: String? = null) {
     healthSteps = null
     val signedIn = token().isNotEmpty()
-    layout(getString(R.string.ui_today), "home", headline = false, menu = if (!signedIn) null else { anchor ->
+    val simple = starterProfile().enabled
+    layout(getString(R.string.ui_today), "home", headline = false, menu = if (!signedIn || simple) null else { anchor ->
         android.widget.PopupMenu(this, anchor).apply {
             menu.add(R.string.today_refresh).setOnMenuItemClickListener { pullRefresh(); true }
             menu.add(R.string.today_arrange_all).setOnMenuItemClickListener { arrangeAll(); true }
@@ -96,7 +97,14 @@ internal fun MainActivity.home(message: String? = null) {
     }
     val status = text(localDate(todayLocal(), locale), 12).apply { tag = "today-status"; instrumentType(numeric = true); setPadding(0, dp(2), 0, 0) }
     if (message != null) notice(message, caution = true)
+    if (simple || !signedIn) starterWorkoutCard(page)
     if (!setupDone()) setupCard(page)
+    if (simple) {
+        starterFoodCard()
+        button(getString(R.string.starter_choices), look = ActionTone.TEXT) { gettingStarted() }
+        if (!signedIn) button(getString(R.string.sign_in), look = ActionTone.TEXT) { login() }
+        return
+    }
     if (!signedIn) {
         card().apply {
             section(R.string.today_signed_out_title, this)

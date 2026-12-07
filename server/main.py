@@ -1116,8 +1116,11 @@ def create_app(db_path=None):
         db.commit()
 
     @app.get("/api/me")
-    def me(user=Depends(current_user)):
-        return public_user(user)
+    def me(include_age_band: bool = False, user=Depends(current_user)):
+        result = public_user(user)
+        if include_age_band:
+            result["under_18"] = bool(user["under_18"])
+        return result
 
     @app.post("/api/users", status_code=201)
     def add_user(body: NewUser, user=Depends(current_user), db=Depends(get_db)):

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="starter_guest_notice">На този телефон има един общ профил за гости. Всеки, който използва Talos без вход в акаунт, може да види отговорите и историята в него. Можете да пропуснете всички въпроси.</string>
+    <string name="starter_account_notice">Отговорите са по желание и се пазят само на този телефон в началния Ви профил. Можете да ги промените или изтриете от „Профил“.</string>
+    <string name="starter_club_minor_notice">Отговорите са по желание и се пазят само на този телефон във Вашия профил. Клубният Ви акаунт е отбелязан като под 18 години, затова Talos използва насоките за тази възраст.</string>
+    <string name="starter_age_question">В коя възрастова група сте?</string>
+    <string name="starter_age_unspecified">Предпочитам да не отговарям</string>
+    <string name="starter_age_minor">Под 18 години</string>
+    <string name="starter_age_adult">От 18 до 64 години</string>
+    <string name="starter_age_older">На 65 или повече години</string>
+    <string name="starter_adapt_question">Влияе ли здравословен проблем върху движението или храненето ви?</string>
+    <string name="starter_adapt_hint">Можете да изберете едната, и двете или нито една. Talos запазва само избраните опции.</string>
+    <string name="starter_movement_label">Съобразете предложенията за движение с нуждите ми</string>
+    <string name="starter_movement_hint">Изберете тази опция, ако Ви е трудно да стоите прави или да пазите равновесие, ако Ви боли става или ако лекар Ви е препоръчал ограничения след травма или операция.</string>
+    <string name="starter_food_label">Показвайте ми само общи насоки за хранене</string>
+    <string name="starter_food_hint">Изберете тази опция, ако следвате индивидуален план за хранене, например при бременност, при диабет или при възстановяване от хранително разстройство. Следвайте насоките на лекуващия екип.</string>
+    <string name="starter_today_question">Как искате да започнете?</string>
+    <string name="starter_simple_today">Показвайте лесни навици за движение и хранене в „Днес“</string>
+    <string name="starter_save">Запазете и отворете „Днес“</string>
+    <string name="starter_other_setup">Оборудване и свързани услуги</string>
+    <string name="starter_clear">Изтрийте началния профил и историята</string>
+    <string name="starter_clear_confirm">Да се изтрият ли началните отговори, навиците за хранене и историята на началните тренировки на този профил от телефона? Това действие е необратимо.</string>
+</resources>

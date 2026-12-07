@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="starter_guest_notice">This phone has one shared guest profile. Anyone using Talos while signed out can see its answers and activity history. You can skip every question.</string>
+    <string name="starter_account_notice">These optional answers stay on this phone in your account’s starter profile. You can edit or clear them in Profile.</string>
+    <string name="starter_club_minor_notice">These optional answers stay on this phone in your profile. Your club account is marked under 18, so Talos uses the under-18 guidance for you.</string>
+    <string name="starter_age_question">Which age group are you in?</string>
+    <string name="starter_age_unspecified">Prefer not to say</string>
+    <string name="starter_age_minor">Under 18</string>
+    <string name="starter_age_adult">18–64</string>
+    <string name="starter_age_older">65 or older</string>
+    <string name="starter_adapt_question">Does a health condition affect how you move or eat?</string>
+    <string name="starter_adapt_hint">Choose either, both, or neither. Talos saves only the options you select.</string>
+    <string name="starter_movement_label">Adapt my movement suggestions</string>
+    <string name="starter_movement_hint">Choose this if standing or balancing is difficult, a joint hurts, or a clinician has set limits after an injury or operation.</string>
+    <string name="starter_food_label">Keep meal suggestions general</string>
+    <string name="starter_food_hint">Choose this if you follow a care plan for eating, for example during pregnancy, for diabetes, or during recovery from an eating disorder. Follow your care team’s advice.</string>
+    <string name="starter_today_question">How would you like to start?</string>
+    <string name="starter_simple_today">Show simple movement and meal habits on Today</string>
+    <string name="starter_save">Save and open Today</string>
+    <string name="starter_other_setup">Equipment and connections</string>
+    <string name="starter_clear">Clear starter profile and history</string>
+    <string name="starter_clear_confirm">Delete this profile’s starter answers, meal habits and starter workout history from this phone? This cannot be undone.</string>
+</resources>

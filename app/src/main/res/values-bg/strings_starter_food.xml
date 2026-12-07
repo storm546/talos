@@ -1,0 +1,12 @@
+<resources>
+    <string name="starter_food_title">Следващото хранене</string>
+    <string name="starter_food_preview">Изберете едно ястие, което е удобно за вас днес.</string>
+    <string name="starter_food_open">Какво ще хапна?</string>
+    <string name="starter_food_familiar">Кое познато ястие харесвате и можете да приготвите или купите днес? Помислете с какво разполагате вкъщи, колко искате да похарчите и кои храни избягвате.</string>
+    <string name="starter_food_existing">Изберете познато ястие според хранителните си нужди. Ако имате режим от медицински специалист, съобразете се с него. При хранителна алергия проверете съставките с човека, който приготвя храната.</string>
+    <string name="starter_food_young">Ако имате нужда от помощ с избора или приготвянето на храна, попитайте родител или друг възрастен, на когото имате доверие.</string>
+    <string name="starter_food_pick">Избрах си ястие</string>
+    <string name="starter_food_chosen">Избрахте си ястие за днес.</string>
+    <string name="starter_food_undo">Отмяна на избора</string>
+    <string name="starter_choices">Промяна на началните настройки</string>
+</resources>

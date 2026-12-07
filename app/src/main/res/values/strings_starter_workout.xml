@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sw_title">At-home workout</string>
+    <string name="sw_plan">My movement session</string>
+    <string name="sw_card_intro">Choose a 5- or 10-minute routine with a wall and a sturdy chair.</string>
+    <string name="sw_intro">Use a clear wall and a sturdy chair without wheels. Allow about 5 minutes for one round or 10 for two. Rest between moves and skip any that feel uncomfortable.</string>
+    <string name="sw_plan_intro">Time an activity you already know is comfortable for you. If you have a care plan, follow its limits. You can also skip movement today.</string>
+    <string name="sw_resume_note">Your place is saved on this device.</string>
+    <string name="sw_resume">Resume session</string>
+    <string name="sw_open">View session options</string>
+    <string name="sw_session_name">%1$d-minute routine</string>
+    <string name="sw_start">Start · %1$s</string>
+    <string name="sw_repeat">Repeat · %1$s</string>
+    <string name="sw_step">Step %1$d of %2$d</string>
+    <string name="sw_easier">Easier option\n%1$s</string>
+    <string name="sw_march">March gently</string>
+    <string name="sw_march_how">For about %1$d min, march on the spot with small, comfortable steps. Keep the chair within reach for balance.</string>
+    <string name="sw_march_easy">Sit upright and lift one foot at a time.</string>
+    <string name="sw_chair">Stand up from a chair</string>
+    <string name="sw_chair_how">Sit near the front of the chair with feet flat. Lean forward, stand up, then sit down slowly. Try 4–6 repetitions and rest.</string>
+    <string name="sw_chair_easy">Push off the armrests with your hands. Try one repetition at a time.</string>
+    <string name="sw_wall">Wall push-up</string>
+    <string name="sw_wall_how">Face the wall. Place your palms at shoulder height and step back slightly. Bend your elbows to bring your chest towards the wall, then push back. Try 4–6 repetitions.</string>
+    <string name="sw_wall_easy">Stand closer to the wall and bend your elbows just a little.</string>
+    <string name="sw_heels">Heel raises</string>
+    <string name="sw_heels_how">Hold the back of the chair with both hands. Slowly rise onto your toes, then lower your heels. Try 6–8 repetitions and rest.</string>
+    <string name="sw_heels_easy">Sit with both feet flat. Keep your toes down as you lift and lower your heels.</string>
+    <string name="sw_ease">Slow down</string>
+    <string name="sw_ease_how">Walk slowly around the room for about %1$d min. Let your pace ease until your breathing feels comfortable.</string>
+    <string name="sw_ease_easy">Sit comfortably, lower your shoulders and breathe normally.</string>
+    <string name="sw_plan_how">Go at your own pace and take breaks whenever you need them. Follow any limits from your care team. You can stop the timer at any point.</string>
+    <string name="sw_elapsed">Time since you started, including breaks</string>
+    <string name="sw_done_next">Done · next step</string>
+    <string name="sw_done_finish">Done · finish session</string>
+    <string name="sw_plan_done">Finish my session</string>
+    <string name="sw_plan_end">End without completing</string>
+    <string name="sw_skip">Skip this step</string>
+    <string name="sw_end">End session here</string>
+    <string name="sw_last">Last session</string>
+    <string name="sw_result">%1$s · steps completed %2$d/%3$d</string>
+    <string name="sw_completed_count">Sessions completed in full · %1$d</string>
+    <string name="sw_young">Learning these moves for the first time? You can try the first round with a parent, coach or another adult you trust.</string>
+    <string name="sw_older">If getting up from a chair or keeping your balance is a goal, the short routine includes practice for both. Each exercise has an easier option.</string>
+    <string name="sw_guest">Guest activity is saved on this phone. Other people using guest mode can see it.</string>
+    <string name="sw_skip_today">Skip movement today</string>
+    <string name="sw_adjust">Change my movement preferences</string>
+</resources>
