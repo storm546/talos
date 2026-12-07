@@ -1,8 +1,7 @@
 """The personal loop (SPEC 10.3): consistency score, weekly report and "not feeling 100%" day adjustments.
 
-`init_schema(db)` is called from `main.init_db`; `install(app, h)` from `main.create_app`. The weekly facts call
-the same route functions as the app does one by one (see `today_api`), so scope and numbers match them; the model
-only phrases those facts.
+`init_schema(db)` is called from `main.init_db` and `install(app, h)` from `main.create_app`. Weekly facts use
+the athlete's API data and aggregate training across the full date range. The model only phrases those facts.
 
 The consistency score is the habit strength of Loop Habit Tracker, uhabits-core `Score.compute`
 (Copyright (C) 2016-2025 Álinson Santos Xavier <git@axavier.org>, GPL-3.0-or-later), the same formula as
@@ -98,17 +97,21 @@ def habit(done_days, first, last, frequency=lambda index: 1.0):
     return {"score": round(value, 4), "percent": round(value * 100), "done": sum(recent), "days": len(recent)}
 
 
+def training_days(db, span):
+    return {row[0] for row in db.execute(
+        "SELECT day FROM set_logs WHERE athlete_id = ? AND day BETWEEN ? AND ? "
+        "UNION SELECT substr(started_at, 1, 10) FROM workouts WHERE athlete_id = ? AND substr(started_at, 1, 10) "
+        "BETWEEN ? AND ? UNION SELECT day FROM training_sessions WHERE athlete_id = ? AND day BETWEEN ? AND ?",
+        span * 3)}
+
+
 def consistency(c, last):
     """Check-in (frequency 1) and training days (planned days per week / 7, else 3/7) up to `last`."""
     uid, earliest = c.uid, (last - timedelta(days=HISTORY_DAYS)).isoformat()
     span = (uid, earliest, last.isoformat())
     checkins = {r[0] for r in c.db.execute(
         "SELECT day FROM checkins WHERE athlete_id = ? AND day BETWEEN ? AND ?", span)}
-    training = {r[0] for r in c.db.execute(
-        "SELECT day FROM set_logs WHERE athlete_id = ? AND day BETWEEN ? AND ? "
-        "UNION SELECT substr(started_at, 1, 10) FROM workouts WHERE athlete_id = ? AND substr(started_at, 1, 10) "
-        "BETWEEN ? AND ? UNION SELECT day FROM training_sessions WHERE athlete_id = ? AND day BETWEEN ? AND ?",
-        span * 3)}
+    training = training_days(c.db, span)
     if not checkins and not training:
         return {"checkin": None, "training": None, "streak": None}
     first = date.fromisoformat(min(checkins | training))
@@ -161,24 +164,31 @@ def parse_week(value):
     return monday
 
 
+def weekly_training(db, athlete_id, monday, sunday):
+    """Count every logged row for the week, independent of the list endpoints' display limits."""
+    span = (athlete_id, monday.isoformat(), sunday.isoformat())
+    sessions, minutes, load = db.execute(
+        "SELECT COUNT(*), COALESCE(SUM(minutes), 0), COALESCE(SUM(minutes * rpe), 0) FROM training_sessions "
+        "WHERE athlete_id = ? AND day BETWEEN ? AND ?", span).fetchone()
+    previous_load = db.execute(
+        "SELECT COALESCE(SUM(minutes * rpe), 0) FROM training_sessions WHERE athlete_id = ? AND day BETWEEN ? AND ?",
+        (athlete_id, (monday - timedelta(days=7)).isoformat(), (monday - timedelta(days=1)).isoformat())).fetchone()[0]
+    sets, volume = db.execute(
+        "SELECT COUNT(*), COALESCE(SUM(reps * load_kg), 0.0) FROM set_logs WHERE athlete_id = ? AND day BETWEEN ? AND ?",
+        span).fetchone()
+    top = db.execute(
+        "SELECT e.name, COUNT(*) AS sets, COALESCE(SUM(s.reps * s.load_kg), 0.0) AS volume "
+        "FROM set_logs s JOIN exercises e ON e.id = s.exercise_id WHERE s.athlete_id = ? AND s.day BETWEEN ? AND ? "
+        "GROUP BY e.id ORDER BY sets DESC, volume DESC, e.name, e.id LIMIT 5", span)
+    return {"days": len(training_days(db, span)), "sessions": sessions, "minutes": minutes, "load": load,
+            "load_previous_week": previous_load, "sets": sets, "volume_kg": round(volume, 1),
+            "top_exercises": [{"exercise": name, "sets": n, "volume_kg": round(kg, 1)} for name, n, kg in top]}
+
+
 def week_facts(c, monday):
     sunday = monday + timedelta(days=6)
     last = min(sunday, local_today())  # the same end day as Today's consistency
     span = dict(from_=monday.isoformat(), to=sunday.isoformat())
-    sessions = c.get("/api/training-sessions")(athlete_id=None, **span, user=c.user, db=c.db)
-    previous = c.get("/api/training-sessions")(athlete_id=None, from_=(monday - timedelta(days=7)).isoformat(),
-                                               to=(monday - timedelta(days=1)).isoformat(), user=c.user, db=c.db)
-    sets = c.get("/api/set-logs")(athlete_id=None, **span, limit=500, offset=0, user=c.user, db=c.db)
-    workouts = c.get("/api/workouts")(athlete_id=None, **span, limit=500, offset=0, user=c.user, db=c.db)
-    names = {r["id"]: r["name"] for r in c.db.execute(
-        f"SELECT id, name FROM exercises WHERE id IN ({','.join('?' * len(sets))})", [s["exercise_id"] for s in sets])}
-    by_exercise = {}
-    for s in sets:
-        entry = by_exercise.setdefault(s["exercise_id"], {"exercise": names.get(s["exercise_id"]), "sets": 0, "volume_kg": 0.0})
-        entry["sets"] += 1
-        entry["volume_kg"] += s["reps"] * (s["load_kg"] or 0)
-    top = sorted(by_exercise.values(), key=lambda e: (-e["sets"], -e["volume_kg"], e["exercise"] or ""))[:5]
-    days = {s["day"] for s in sessions} | {s["day"] for s in sets} | {w["started_at"][:10] for w in workouts}
     found = c.get("/api/athletes/{athlete_id}/records")(athlete_id=c.uid, user=c.user, db=c.db)["records"]
     records = sorted((r for r in found if r["new"] and span["from_"] <= r["date"][:10] <= span["to"]),
                      key=lambda r: r["date"], reverse=True)[:10]
@@ -197,10 +207,7 @@ def week_facts(c, monday):
     trend = c.get("/api/athletes/{athlete_id}/weights")(athlete_id=c.uid, **span, user=c.user, db=c.db)["trend"]
     return {
         "week": f"{monday.isocalendar()[0]}-W{monday.isocalendar()[1]:02d}", "from": span["from_"], "to": span["to"],
-        "training": {"days": len(days), "sessions": len(sessions), "minutes": sum(s["minutes"] for s in sessions),
-                     "load": sum(s["load"] for s in sessions), "load_previous_week": sum(s["load"] for s in previous),
-                     "sets": len(sets), "volume_kg": round(sum(e["volume_kg"] for e in by_exercise.values()), 1),
-                     "top_exercises": [{**e, "volume_kg": round(e["volume_kg"], 1)} for e in top]},
+        "training": weekly_training(c.db, c.uid, monday, sunday),
         "records": [{k: r.get(k) for k in ("measure", "value", "unit", "date", "reps", "exercise", "name_bg", "name_en", "previous")}
                     for r in records],
         "checkins": {"days": len(checkins),

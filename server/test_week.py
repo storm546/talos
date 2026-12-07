@@ -125,6 +125,27 @@ def test_week_facts_equal_the_routes_and_text_is_null_without_a_model(api, auth,
     assert result["training"]["load_previous_week"] == previous["training"]["load"]
 
 
+def test_week_includes_training_beyond_the_first_list_page(api, auth):
+    client, path = api
+    athlete, headers = make_athlete(client, auth)
+    squat = exercise_id(client, auth("coach"))
+    week, monday = iso_week(1)
+    first, tue, wed, last = [(monday + timedelta(days=n)).isoformat() for n in (0, 1, 2, 6)]
+    previous = (monday - timedelta(days=1)).isoformat()
+    with main.database(path) as db:
+        db.executemany("INSERT INTO set_logs(athlete_id, day, exercise_id, set_no, reps, load_kg, created_at) "
+                       "VALUES (?, ?, ?, 1, 3, 10, ?)", [(athlete, d, squat, d) for d in [first] + [last] * 500])
+        db.executemany("INSERT INTO workouts(athlete_id, started_at, title) VALUES (?, ?, 'Training')",
+                       [(athlete, d + "T12:00:00+00:00") for d in [tue] + [last] * 500])
+        db.executemany("INSERT INTO training_sessions(athlete_id, day, kind, minutes, rpe, source, created_at) "
+                       "VALUES (?, ?, 'gym', 10, 4, 'manual', ?)",
+                       [(athlete, d, d) for d in [previous] * 502 + [wed] + [last] * 500])
+    training = get(client, headers, "/api/me/week", week=week)["training"]
+    assert training == {"days": 4, "sessions": 501, "minutes": 5010, "load": 20040, "load_previous_week": 20080,
+                        "sets": 501, "volume_kg": 15030,
+                        "top_exercises": [{"exercise": "Клякане със щанга", "sets": 501, "volume_kg": 15030}]}
+
+
 def test_week_text_comes_from_the_model_once_per_set_of_facts(api, auth, monkeypatch):
     client, path = api
     _, headers = make_athlete(client, auth)

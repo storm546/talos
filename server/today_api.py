@@ -12,7 +12,7 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, HTTPException, Query
 
-from . import insights, week_api
+from . import assistant_api, insights, week_api
 from .readiness_api import wellbeing_sum
 
 MAX_PLAN_ITEMS, MAX_SESSIONS, MAX_RECORDS = 20, 10, 10
@@ -62,7 +62,7 @@ def training(c):
     return {"sessions": [{k: s[k] for k in ("id", "kind", "minutes", "rpe", "load", "source")}
                          for s in sessions[:MAX_SESSIONS]],
             "daily": [by_day.get((c.date - timedelta(days=6 - n)).isoformat(), 0) for n in range(7)],
-            "total_load": sum(s["load"] for s in sessions),
+            "total_load": by_day.get(c.day, 0),
             "acute_load": load["acute_load"], "chronic_load": load["chronic_load"],
             "acute_chronic": {**ratio, "still_learning": not ratio["ready"]}}
 
@@ -199,16 +199,16 @@ class Context:
 def assistant_api_ready():
     """A model is configured; without one, Today does not start background briefing work."""
     try:
-        insights.assistant_api.model_chain()
+        assistant_api.model_chain()
         return True
     except HTTPException:
         return False
 
 
 def install(app, h):
-    @app.get("/api/me/today")
-    def today(day: Annotated[str | None, Query(max_length=10)] = None, language: Literal["bg", "en"] = "bg",
-              user=Depends(h.current_user), db=Depends(h.get_db)):
+    app.state.briefings = insights.Briefings()
+
+    def collect(day, language, user, db, *, wait):
         server_today = datetime.now(timezone.utc).date()
         try:
             chosen = date.fromisoformat(day) if day else server_today
@@ -216,6 +216,8 @@ def install(app, h):
             raise HTTPException(422, "day must be YYYY-MM-DD") from None
         if abs((chosen - server_today).days) > 1:
             raise HTTPException(422, "day must be within one day of the server's date (UTC)")
+        # Capture the generation before reading facts, including when another server worker handles the erase.
+        revision = assistant_api.deletion_id(db, user["id"]) if user["role"] == "athlete" else None
         context = Context(app, user, db, chosen)
         result = {"day": chosen.isoformat(), "role": user["role"], "language": language}
         for name, section in SECTIONS.items():
@@ -228,16 +230,24 @@ def install(app, h):
                 logging.exception("Today section failed: %s", name)
                 result[name] = None
         result["findings"] = insights.findings(context, result, language) if user["role"] == "athlete" else []
+        summary = (None, None, False)
         if result["findings"] and assistant_api_ready():
-            insights.warm(user, result, language)
+            summary = app.state.briefings.get(user, result, language, revision, wait=wait)
+            if wait and revision != assistant_api.deletion_id(db, user["id"]):
+                raise HTTPException(409, "Data was erased while preparing this briefing. Refresh to see the new one.")
+        return result, summary
+
+    @app.get("/api/me/today")
+    def today(day: Annotated[str | None, Query(max_length=10)] = None, language: Literal["bg", "en"] = "bg",
+              user=Depends(h.current_user), db=Depends(h.get_db)):
+        result, _ = collect(day, language, user, db, wait=False)
         return result
 
     @app.get("/api/me/briefing")
     def briefing(day: Annotated[str | None, Query(max_length=10)] = None, language: Literal["bg", "en"] = "bg",
                  user=Depends(h.current_user), db=Depends(h.get_db)):
         """Today's findings phrased by the language model (SPEC 10.9); text is null when there is no model."""
-        result = today(day=day, language=language, user=user, db=db)
-        text, phrased_by, stale = insights.briefing(user, db, result, language)
+        result, (text, phrased_by, stale) = collect(day, language, user, db, wait=True)
         return {"day": result["day"], "text": text, "phrased_by": phrased_by, "stale": stale, "findings": result["findings"]}
 
     def today_findings(language="bg", user=None, db=None):

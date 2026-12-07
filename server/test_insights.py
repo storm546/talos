@@ -1,6 +1,9 @@
 """Today findings and the daily briefing (SPEC 10.9)."""
 
+from concurrent.futures import ThreadPoolExecutor
 import json
+import shutil
+from threading import Event
 import re
 import time
 
@@ -103,7 +106,7 @@ def test_briefing_phrases_only_findings_and_skips_minors_with_an_external_model(
     stale = client.get("/api/me/briefing", params={"language": "en"}, headers=headers).json()
     assert stale["text"] == "A steady day." and stale["stale"] is True
     for _ in range(50):
-        if not insights._pending:
+        if not client.app.state.briefings.pending:
             break
         time.sleep(0.1)
     assert len(sent) == 2 and client.get("/api/me/briefing", params={"language": "en"}, headers=headers).json()["stale"] is False
@@ -113,6 +116,63 @@ def test_briefing_phrases_only_findings_and_skips_minors_with_an_external_model(
         db.commit()
     minor = client.get("/api/me/briefing", params={"language": "bg"}, headers=headers).json()
     assert minor["text"] is None and minor["findings"] and len(sent) == 2
+
+
+def test_briefing_after_erasure_cannot_return_the_old_summary(api, auth, monkeypatch):
+    client, path = api
+    _, headers = make_athlete(client, auth)
+    assert client.post("/api/food-logs", headers=headers, json={
+        "day": day(), "meal": "lunch", "label": "Lunch", "kcal": 780}).status_code == 201
+    monkeypatch.setenv("JUMPSCAN_LLM_URL", "http://127.0.0.1:9")
+    monkeypatch.setenv("JUMPSCAN_LLM_MODEL", "local")
+    replies = iter(["Old nutrition summary.", "Fresh summary."])
+    monkeypatch.setattr(insights, "phrase", lambda *args, **kwargs: (next(replies), "local_model"))
+    assert client.get("/api/me/briefing", headers=headers).json()["text"] == "Old nutrition summary."
+    # Another server worker can process the erase against the same database.
+    with TestClient(main.create_app(path)) as other:
+        assert other.delete("/api/me/data", headers=headers).status_code == 204
+    result = client.get("/api/me/briefing", headers=headers).json()
+    assert (result["text"], result["stale"]) == ("Fresh summary.", False)
+
+
+def test_separate_apps_keep_their_own_briefings(api, auth, monkeypatch, tmp_path):
+    client, path = api
+    _, headers = make_athlete(client, auth)
+    second_db = tmp_path / "second.db"
+    shutil.copyfile(path, second_db)
+    monkeypatch.setenv("JUMPSCAN_LLM_URL", "http://127.0.0.1:9")
+    monkeypatch.setenv("JUMPSCAN_LLM_MODEL", "local")
+    replies = iter(["First club.", "Second club."])
+    monkeypatch.setattr(insights, "phrase", lambda *args, **kwargs: (next(replies), "local_model"))
+    assert client.get("/api/me/briefing", headers=headers).json()["text"] == "First club."
+    with TestClient(main.create_app(second_db)) as other:
+        assert other.get("/api/me/briefing", headers=headers).json()["text"] == "Second club."
+
+
+def test_briefing_in_flight_at_erasure_cannot_restore_previous_text(api, auth, monkeypatch):
+    client, _ = api
+    _, headers = make_athlete(client, auth)
+    monkeypatch.setenv("JUMPSCAN_LLM_URL", "http://127.0.0.1:9")
+    monkeypatch.setenv("JUMPSCAN_LLM_MODEL", "local")
+    started, release = Event(), Event()
+
+    def phrase(*args, **kwargs):
+        if not started.is_set():
+            started.set()
+            assert release.wait(5)
+            return "Before erasure.", "local_model"
+        return "After erasure.", "local_model"
+
+    monkeypatch.setattr(insights, "phrase", phrase)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        first = pool.submit(client.get, "/api/me/briefing", headers=headers)
+        try:
+            assert started.wait(5)
+            assert client.delete("/api/me/data", headers=headers).status_code == 204
+        finally:
+            release.set()
+        assert first.result().status_code == 409
+    assert client.get("/api/me/briefing", headers=headers).json()["text"] == "After erasure."
 
 
 def test_personal_pattern_needs_enough_days_and_a_gap_above_noise():

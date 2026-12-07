@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from server import today_api
+from server import main, today_api
 from server.test_readiness import put_checkin
 from server.test_records import jump
 from server.test_server import api, auth, template, user_id  # noqa: F401 (fixtures)
@@ -62,6 +62,17 @@ def test_sections_equal_the_separate_routes(api, auth):
     assert result["weight"]["kg"] == 70.5 and result["weight"]["day"] == day()
     assert result["weight"]["trend_kg"] == (weights["trend"][-1]["trend_kg"] if weights["trend"] else None)
     assert [(r["measure"], r["value"], r["unit"]) for r in result["records"]][:1] == [("jump_height", 42, "cm")]
+
+
+def test_training_tile_total_includes_all_sessions_while_the_list_stays_short(api, auth):
+    client, path = api
+    athlete, headers = make_athlete(client, auth)
+    with main.database(path) as db:
+        db.executemany("INSERT INTO training_sessions(athlete_id, day, kind, minutes, rpe, source, created_at) "
+                       "VALUES (?, ?, 'gym', 10, 4, 'manual', ?)", [(athlete, day(), day())] * 501)
+    training = today(client, headers)["training"]
+    assert len(training["sessions"]) == today_api.MAX_SESSIONS
+    assert training["total_load"] == training["daily"][-1] == 501 * 40
 
 
 def test_plan_lists_todays_items_bounded_and_marks_a_logged_workout(api, auth):

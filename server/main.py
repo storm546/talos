@@ -1327,6 +1327,7 @@ def create_app(db_path=None):
         db.execute("DELETE FROM jumps WHERE athlete_id = ?", (user["id"],))
         db.execute("DELETE FROM form_sets WHERE athlete_id = ?", (user["id"],))
         audit(db, user["id"], "data_deleted", user["id"])
+        app.state.briefings.forget(user["id"])
         db.commit()
 
     @app.patch("/api/users/{target_id}/consent")

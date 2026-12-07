@@ -431,73 +431,67 @@ def findings(c, result, language):
     return out
 
 
-_cache, _latest, _pending = {}, {}, {}
-_lock = threading.Lock()
 _work = ThreadPoolExecutor(max_workers=2, thread_name_prefix="briefing")
 
 
-def _job(user, result, language):
-    """(cache key, facts, owner key) or None when this athlete gets no briefing."""
-    found = result.get("findings") or []
-    local_only, external = bool(user["under_18"]), assistant_api.model_is_external()
-    if not found or (local_only and external):
-        return None
-    plan = [i["exercise"] for i in (result.get("plan") or {}).get("items", [])][:8]
-    facts = {"findings": [{k: f[k] for k in ("card", "tone", "title", "text")} for f in found], "plan_today": plan}
-    owner = (user["id"], result["day"], language, local_only, external)
-    key = hashlib.sha256(json.dumps([owner, facts], ensure_ascii=False).encode()).hexdigest()
-    return key, facts, owner
+class Briefings:
+    """Daily model summaries for one Talos app, scoped to each athlete's last data erasure."""
 
+    def __init__(self):
+        self.cache = {}
+        self.pending = {}
+        self.lock = threading.Lock()
 
-def _phrase(key, facts, owner, language, local_only):
-    try:
-        text = phrase(BRIEFING_PROMPT.format(
-            language="in Bulgarian" if language == "bg" else "in English",
-            address="Address the person formally with Вие." if language == "bg" else "Address the person as you.",
-            style=BG_STYLE if language == "bg" else ""), facts, local_only=local_only)
-        with _lock:
-            if text is not None:
-                if len(_cache) >= 256:
-                    _cache.pop(next(iter(_cache)))
-                _cache[key] = text
-                _latest[owner] = text
-        return text
-    finally:
-        with _lock:
-            _pending.pop(key, None)
+    def forget(self, user_id):
+        with self.lock:
+            for key in list(self.cache):
+                if key[0] == user_id:
+                    del self.cache[key]
+            for key in list(self.pending):
+                if key[0] == user_id:
+                    self.pending.pop(key).cancel()
 
+    def _phrase(self, key, facts, language, local_only):
+        try:
+            text = phrase(BRIEFING_PROMPT.format(
+                language="in Bulgarian" if language == "bg" else "in English",
+                address="Address the person formally with Вие." if language == "bg" else "Address the person as you.",
+                style=BG_STYLE if language == "bg" else ""), facts, local_only=local_only)
+            with self.lock:
+                if key not in self.pending:  # erased while the model was running
+                    return None
+                if text is not None:
+                    if len(self.cache) >= 256:
+                        self.cache.pop(next(iter(self.cache)))
+                    self.cache[key] = text
+            return text
+        finally:
+            with self.lock:
+                self.pending.pop(key, None)
 
-def warm(user, result, language):
-    """Start writing the briefing in the background when Today is read, so it is ready when asked for."""
-    job = _job(user, result, language)
-    if job is None:
-        return None
-    key, facts, owner = job
-    with _lock:
-        if key in _cache:
-            return None
-        if key not in _pending:
-            _pending[key] = _work.submit(_phrase, key, facts, owner, language, bool(user["under_18"]))
-        return _pending[key]
-
-
-def briefing(user, db, result, language):
-    """The findings phrased by the club's language model: (text, phrased_by, stale). None when no model, or when an
-    external model would receive an under-18 athlete's data (SPEC 6.4). While a new text is being written after the
-    findings changed, the previous one of the same day is returned with stale=True."""
-    job = _job(user, result, language)
-    if job is None:
-        return None, None, False
-    key, facts, owner = job
-    with _lock:
-        if key in _cache:
-            return (*_cache[key], False)
-        previous = _latest.get(owner)
-    future = warm(user, result, language)
-    if previous is not None:
-        return (*previous, True)
-    try:
-        text = future.result(timeout=90) if future else _cache.get(key)
-    except Exception:
-        text = None
-    return (*text, False) if text else (None, None, False)
+    def get(self, user, result, language, revision, *, wait):
+        """Warm the cache on Today reads. The briefing route may wait or return the day's previous text."""
+        local_only, external = bool(user["under_18"]), assistant_api.model_is_external()
+        if local_only and external:
+            return None, None, False
+        plan = [i["exercise"] for i in (result.get("plan") or {}).get("items", [])][:8]
+        facts = {"findings": [{k: f[k] for k in ("card", "tone", "title", "text")} for f in result["findings"]],
+                 "plan_today": plan}
+        owner = (user["id"], revision, result["day"], language, local_only, external)
+        key = (*owner, hashlib.sha256(json.dumps(facts, ensure_ascii=False).encode()).hexdigest())
+        with self.lock:
+            if key in self.cache:
+                return (*self.cache[key], False)
+            if key not in self.pending:
+                self.pending[key] = _work.submit(self._phrase, key, facts, language, local_only)
+            if not wait:
+                return None, None, False
+            future = self.pending[key]
+            previous = next((self.cache[k] for k in reversed(self.cache) if k[:-1] == owner), None)
+        if previous is not None:
+            return (*previous, True)
+        try:
+            text = future.result(timeout=90)
+        except Exception:
+            text = None
+        return (*text, False) if text else (None, None, False)
