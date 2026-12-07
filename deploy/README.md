@@ -237,24 +237,42 @@ NPM running in a normal container cannot reach the host's `127.0.0.1:8171`; use 
 
 ## 6. Backups
 
-The whole state is one SQLite file. Copy it while the server is running, using SQLite's own backup call
-so the copy is consistent:
+The club database contains private athlete data. From the Compose project directory, create a private
+backup directory and stream a consistent SQLite snapshot out of the running service. The command
+prints the backup location only after the snapshot and checksum are complete.
 
 ```sh
-docker compose exec -T jumpscan python -c "import sqlite3; s=sqlite3.connect('/data/jumpscan.db'); d=sqlite3.connect('/data/jumpscan-backup.db'); s.backup(d); d.close(); s.close()"
-docker cp jumpscan:/data/jumpscan-backup.db ./jumpscan-$(date +%F).db
-docker compose exec jumpscan rm /data/jumpscan-backup.db
-sha256sum ./jumpscan-$(date +%F).db
+(
+    set -eu
+    umask 077
+    archive=$(mktemp -d "./talos-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX")
+    docker compose exec -T jumpscan python -m server.db_snapshot backup > "$archive/club.db.partial"
+    mv "$archive/club.db.partial" "$archive/club.db"
+    (cd "$archive" && sha256sum club.db > SHA256SUMS)
+    echo "$archive"
+)
 ```
 
-Put that in a daily cron job and keep copies off the server. Restore:
+Store the completed directory off the server. Allow space for a database-sized temporary file inside
+the container and for the archive on the host. A failed backup can leave an incomplete directory.
+
+To restore, select the saved directory and verify its checksum. Stop the service and run the restore
+in a one-off container with the same data volume and service user. The restore validates the snapshot
+before writing. The last command starts the service only after the restore succeeds.
 
 ```sh
-docker compose stop
-docker cp ./jumpscan-2026-11-20.db jumpscan:/data/jumpscan.db
-docker compose exec -u root jumpscan chown jumpscan:jumpscan /data/jumpscan.db
-docker compose start
+(
+    set -eu
+    archive=./talos-REPLACE-WITH-YOUR-BACKUP
+    (cd "$archive" && sha256sum -c SHA256SUMS)
+    docker compose stop jumpscan
+    docker compose run --rm --no-deps -T jumpscan python -m server.db_snapshot restore < "$archive/club.db"
+    docker compose start jumpscan
+)
 ```
+
+After startup, sign in and check a known club record. If restoration fails after the stop,
+inspect the error and select a verified backup before starting the service.
 
 ## 7. Undo
 

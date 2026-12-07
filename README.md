@@ -112,8 +112,7 @@ server/.venv/bin/python -m server.seed          # демонстрационен
 server/.venv/bin/uvicorn server.main:app --port 8000
 ```
 
-Панелът е на `http://127.0.0.1:8000/`. С Docker: `docker compose up -d --build` (порт 8171).
-Разгръщане зад HTTPS: [deploy/README.md](deploy/README.md).
+Панелът е на `http://127.0.0.1:8000/`. За Docker задайте `FORWARDED_ALLOW_IPS` с адреса на довереното обратно прокси, след което изпълнете `docker compose up -d --build` (порт 8171). Вижте [ръководството за разгръщане](deploy/README.md).
 
 Приложението (JDK 17 и Android SDK 35):
 

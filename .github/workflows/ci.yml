@@ -31,6 +31,38 @@ jobs:
       - name: Run tests
         run: python -m pytest server -q
 
+  recovery:
+    name: Club database recovery (Docker Compose)
+    runs-on: ubuntu-latest
+    env:
+      FORWARDED_ALLOW_IPS: 127.0.0.1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Back up a club and restore it in the packaged server
+        run: |
+          set -eu
+          umask 077
+          docker compose up --build --detach --wait
+          docker compose exec -T jumpscan python - <<'PYTHON'
+          import sqlite3, os
+          with sqlite3.connect(os.environ["JUMPSCAN_DB"]) as db:
+              db.execute("INSERT INTO clubs(name) VALUES (?)", ("Recovery drill",))
+          PYTHON
+          docker compose exec -T jumpscan python -m server.db_snapshot backup > "$RUNNER_TEMP/club.db"
+          docker compose exec -T jumpscan python - <<'PYTHON'
+          import sqlite3, os
+          with sqlite3.connect(os.environ["JUMPSCAN_DB"]) as db:
+              assert db.execute("DELETE FROM clubs WHERE name = ?", ("Recovery drill",)).rowcount == 1
+          PYTHON
+          docker compose stop jumpscan
+          docker compose run --rm --no-deps -T jumpscan python -m server.db_snapshot restore < "$RUNNER_TEMP/club.db"
+          docker compose up --detach --wait
+          docker compose exec -T jumpscan python - <<'PYTHON'
+          import sqlite3, os
+          with sqlite3.connect(os.environ["JUMPSCAN_DB"]) as db:
+              assert db.execute("SELECT id FROM clubs WHERE name = ?", ("Recovery drill",)).fetchone()
+          PYTHON
+
   core:
     name: Core tests (Kotlin, JDK 17)
     runs-on: ubuntu-latest
@@ -59,5 +91,5 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Build the debug APK
-        run: ./gradlew --no-daemon :app:assembleDebug
+      - name: Build the debug APK and instrumentation tests
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
