@@ -105,6 +105,7 @@
     <string name="timer_stopwatch">Stopwatch</string>
     <string name="timer_work_s">Work (s)</string>
     <string name="timer_rest_s">Rest (s)</string>
+    <string name="timer_completed_work">Completed work blocks</string>
     <string name="timer_rounds">Rounds</string>
     <string name="timer_minutes">Minutes</string>
     <string name="timer_intervals_note">Work and rest repeated for the rounds you set.</string>

@@ -31,6 +31,7 @@ internal object TimerState {
     var seconds: IntArray = IntArray(0)
     var work: BooleanArray = BooleanArray(0)
     var index = 0
+    var completedWorkRounds = 0
     var phaseEnd = 0L        // elapsedRealtime of the end of the current phase
     var startedAt = 0L
     var finishedAt = 0L
@@ -41,10 +42,25 @@ internal object TimerState {
     private fun effectiveNow(now: Long) = if (paused) pausedAt else now
     fun remainingMs(now: Long = SystemClock.elapsedRealtime()) = (phaseEnd - effectiveNow(now)).coerceAtLeast(0)
     fun elapsedMs(now: Long = SystemClock.elapsedRealtime()) = (if (running) effectiveNow(now) else finishedAt) - startedAt
+
+    /** Consume all elapsed deadlines. A skip cuts short only the phase that was current on entry. */
+    fun advancePhases(now: Long, skip: Boolean = false) {
+        if (!running || paused) return
+        val initial = index
+        while (index < seconds.size) {
+            if (phaseEnd <= now) {
+                if (work[index]) completedWorkRounds++
+            } else if (skip && index == initial) {
+                phaseEnd = now
+            } else break
+            index++
+            if (index < seconds.size) phaseEnd += seconds[index] * 1000L
+        }
+    }
 }
 
-internal fun clock(ms: Long): String {
-    val total = (ms + 999) / 1000
+internal fun clock(ms: Long, roundUp: Boolean = true): String {
+    val total = (ms.coerceAtLeast(0) + if (roundUp) 999 else 0) / 1000
     return if (total >= 3600) "%d:%02d:%02d".format(total / 3600, total / 60 % 60, total % 60) else "%d:%02d".format(total / 60, total % 60)
 }
 
@@ -89,6 +105,10 @@ class TimerService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val state = TimerState
+        val now = SystemClock.elapsedRealtime()
+        when (intent?.action) {
+            ADJUST, PAUSE, STOP -> step(now, signal = false)
+        }
         when (intent?.action) {
             START -> {
                 handler.removeCallbacks(tick)
@@ -98,7 +118,9 @@ class TimerService : Service() {
                 state.seconds = intent.getIntArrayExtra("seconds") ?: IntArray(0)
                 state.work = intent.getBooleanArrayExtra("work") ?: BooleanArray(state.seconds.size)
                 state.index = 0
-                state.startedAt = SystemClock.elapsedRealtime()
+                state.completedWorkRounds = 0
+                state.finishedAt = 0L
+                state.startedAt = now
                 state.phaseEnd = state.startedAt + (state.seconds.firstOrNull() ?: 0) * 1000L
                 state.running = true
                 state.paused = false
@@ -123,19 +145,19 @@ class TimerService : Service() {
             }
             ADJUST -> if (state.running) {
                 // While paused the clock is frozen at pausedAt, so adjust against that, not the real time.
-                val now = if (state.paused) state.pausedAt else SystemClock.elapsedRealtime()
-                state.phaseEnd = maxOf(now + 1000, state.phaseEnd + intent.getIntExtra("delta", 0) * 1000L)
+                val phaseNow = if (state.paused) state.pausedAt else now
+                state.phaseEnd = maxOf(phaseNow + 1000, state.phaseEnd + intent.getIntExtra("delta", 0) * 1000L)
                 notifyRunning()
             }
-            SKIP -> if (state.running && !state.paused) { state.phaseEnd = SystemClock.elapsedRealtime(); step() }
+            SKIP -> step(now, skip = true)
             PAUSE -> if (state.running && !state.paused) {
                 state.paused = true
-                state.pausedAt = SystemClock.elapsedRealtime()
+                state.pausedAt = now
                 handler.removeCallbacks(tick)
                 notifyRunning()
             }
             RESUME -> if (state.running && state.paused) {
-                val gap = SystemClock.elapsedRealtime() - state.pausedAt
+                val gap = now - state.pausedAt
                 state.phaseEnd += gap
                 state.startedAt += gap
                 state.paused = false
@@ -147,37 +169,39 @@ class TimerService : Service() {
                 handler.post(tick)
                 notifyRunning()
             }
-            STOP -> finish(alert = false)
+            STOP -> if (state.running) finish(alert = false, at = if (state.paused) state.pausedAt else now) else stopSelf()
             else -> if (!state.running) stopSelf()
         }
         return START_NOT_STICKY
     }
 
-    private fun step() {
+    private fun step(now: Long = SystemClock.elapsedRealtime(), skip: Boolean = false, signal: Boolean = true) {
         val state = TimerState
         if (!state.running || state.paused || state.seconds.isEmpty()) return
-        val now = SystemClock.elapsedRealtime()
-        val left = state.phaseEnd - now
-        val second = (left + 999) / 1000
-        if (left > 0 && second != lastBeep && (second in 1..3 || second == 10L && state.seconds[state.index] >= 20)) {
+        val previous = state.index
+        state.advancePhases(now, skip)
+        if (state.index == state.seconds.size) return finish(alert = signal, at = state.phaseEnd)
+        if (previous != state.index) {
+            lastBeep = -1
+            if (signal) {
+                tone?.startTone(if (state.work[state.index]) ToneGenerator.TONE_PROP_BEEP2 else ToneGenerator.TONE_PROP_ACK, 400)
+                buzz(longArrayOf(0, 250))
+                cue(state.index)
+                notifyRunning()
+            }
+            return
+        }
+        val second = (state.phaseEnd - now + 999) / 1000
+        if (signal && second != lastBeep && (second in 1..3 || second == 10L && state.seconds[state.index] >= 20)) {
             lastBeep = second
             if (second == 10L) say(getString(R.string.voice_ten_seconds)) else tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 120)
         }
-        if (left > 0) return
-        if (state.index + 1 >= state.seconds.size) return finish(alert = true)
-        state.index++
-        state.phaseEnd += state.seconds[state.index] * 1000L
-        lastBeep = -1
-        tone?.startTone(if (state.work[state.index]) ToneGenerator.TONE_PROP_BEEP2 else ToneGenerator.TONE_PROP_ACK, 400)
-        buzz(longArrayOf(0, 250))
-        cue(state.index)
-        notifyRunning()
     }
 
-    private fun finish(alert: Boolean) {
+    private fun finish(alert: Boolean, at: Long) {
         val state = TimerState
         handler.removeCallbacks(tick)
-        if (state.running) state.finishedAt = if (state.paused) state.pausedAt else SystemClock.elapsedRealtime()
+        state.finishedAt = at
         state.running = false
         state.paused = false
         if (alert) {
@@ -232,7 +256,8 @@ class TimerService : Service() {
             .setCategory(Notification.CATEGORY_STOPWATCH).setContentIntent(openApp())
         if (state.paused) {
             builder.setContentTitle(getString(R.string.timer_paused))
-                .setContentText(getString(R.string.timer_paused_remaining, clock(state.remainingMs())))
+                .setContentText(if (stopwatch) getString(R.string.timer_elapsed, clock(state.elapsedMs(), roundUp = false))
+                    else getString(R.string.timer_paused_remaining, clock(state.remainingMs())))
         } else {
             builder.setContentTitle(state.labels.getOrNull(state.index) ?: getString(R.string.timer_title))
                 .setContentText(state.details.getOrNull(state.index).orEmpty())

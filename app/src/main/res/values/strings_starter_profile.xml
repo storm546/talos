@@ -19,5 +19,5 @@
     <string name="starter_save">Save and open Today</string>
     <string name="starter_other_setup">Equipment and connections</string>
     <string name="starter_clear">Clear starter profile and history</string>
-    <string name="starter_clear_confirm">Delete this profile’s starter answers, health note and topics, meal habits and starter workout history from this phone? This cannot be undone.</string>
+    <string name="starter_clear_confirm">Delete this profile’s starter answers, health note and topics, meal habits, shopping list and starter workout history from this phone? This cannot be undone.</string>
 </resources>

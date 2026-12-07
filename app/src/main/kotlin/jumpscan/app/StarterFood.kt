@@ -30,6 +30,7 @@ internal fun MainActivity.starterFood() {
     if (profile.ageBand == "minor") {
         text(getString(R.string.starter_food_young), 15, parent = panel).tag = "starter-food-minor"
     }
+    shoppingListButton()
     if (untracked) {
         button(getString(R.string.cg_return_today), primary = true) { home() }.tag = "starter-food-return"
         starterConditionGuidance(selected, movement = false)

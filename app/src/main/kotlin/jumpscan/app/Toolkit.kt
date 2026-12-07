@@ -43,8 +43,12 @@ internal object Tools {
         Tool("photo", R.string.food_photo_title, R.string.tool_photo_note, "camera") { foodPhoto(todayLocal()) },
         Tool("scan_food", R.string.tool_scan_food, R.string.tool_scan_food_note, "scan") { scanBarcode() },
         Tool("form", R.string.ui_technique, R.string.tool_form_note, "form", local = true) { formHome() },
-        Tool("workout", R.string.workout_title, R.string.tool_workout_note, "training") { workoutStart() },
-        Tool("nutrition", R.string.nutrition_title, R.string.tool_nutrition_note, "food") { nutritionHome(todayLocal()) })
+        Tool("workout", R.string.workout_title, R.string.tool_workout_note, "training", local = true) {
+            if (token().isEmpty()) guestTraining() else workoutStart()
+        },
+        Tool("nutrition", R.string.nutrition_title, R.string.tool_nutrition_note, "food", local = true) {
+            if (token().isEmpty()) guestFood() else nutritionHome(todayLocal())
+        })
     val all get() = cameraTests + formHistory + food + training + trainingTools + you + club + extra
     operator fun get(key: String) = all.firstOrNull { it.key == key }
 }
@@ -54,6 +58,24 @@ internal fun MainActivity.openTool(tool: Tool) {
 }
 
 internal fun MainActivity.openTool(key: String) = Tools[key]?.let { openTool(it) } ?: home()
+
+internal fun MainActivity.guestFood() {
+    layout(getString(R.string.tab_food), "nutrition")
+    page.tag = "guest-food"
+    starterFoodCard()
+    shoppingListButton(todayLocal())
+    button(getString(R.string.sign_in), look = ActionTone.TEXT) { login() }.tag = "guest-food-sign-in"
+}
+
+internal fun MainActivity.guestTraining() {
+    layout(getString(R.string.tab_training), "gym")
+    page.tag = "guest-training"
+    starterWorkoutCard(page)
+    if ("eating_disorder" !in selectedStarterConditions()) {
+        toolList(R.string.section_training_tools, Tools.trainingTools, tagPrefix = "guest-tool")
+    }
+    button(getString(R.string.sign_in), look = ActionTone.TEXT) { login() }.tag = "guest-training-sign-in"
+}
 
 /** "Ask the assistant" with a prepared question about what is on screen (SPEC 10.9). */
 internal fun MainActivity.askButton(draft: String) =
@@ -65,12 +87,13 @@ internal fun MainActivity.askButton(draft: String) =
     }
 
 /** A section's tools as one list of rows under an eyebrow. */
-internal fun MainActivity.toolList(title: Int, tools: List<Tool>, parent: LinearLayout = page) {
+internal fun MainActivity.toolList(title: Int, tools: List<Tool>, parent: LinearLayout = page, tagPrefix: String? = null) {
     eyebrow(getString(title), parent)
     val list = settingsGroup(parent).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(4) }
     tools.forEachIndexed { index, tool ->
         if (index > 0) divider(list)
-        settingRow(tool.icon, getString(tool.label), getString(tool.note), list) { openTool(tool) }
+        val row = settingRow(tool.icon, getString(tool.label), getString(tool.note), list) { openTool(tool) }
+        if (tagPrefix != null) row.tag = "$tagPrefix-${tool.key}"
     }
 }
 

@@ -193,7 +193,7 @@ internal fun MainActivity.timerRunning() {
     val pause = button(getString(if (state.paused) R.string.timer_resume else R.string.timer_pause), parent = controls, look = ActionTone.TONAL) {
         if (TimerState.paused) timerCommand(TimerService.RESUME) else timerCommand(TimerService.PAUSE)
     }.apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { topMargin = dp(12) } }
-    if (!stopwatch) button(getString(R.string.timer_skip), parent = controls, look = ActionTone.TONAL) { timerCommand(TimerService.SKIP) }
+    val skip = if (stopwatch) null else button(getString(R.string.timer_skip), parent = controls, look = ActionTone.TONAL) { timerCommand(TimerService.SKIP) }
         .apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { topMargin = dp(12); marginStart = dp(8) } }
     button(getString(R.string.timer_stop), parent = controls) { timerCommand(TimerService.STOP) }
         .apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { topMargin = dp(12); marginStart = dp(8) } }
@@ -201,10 +201,11 @@ internal fun MainActivity.timerRunning() {
     ticker(big) {
         if (!state.running) return@ticker timerFinished()
         pause.text = getString(if (state.paused) R.string.timer_resume else R.string.timer_pause)
+        skip?.isEnabled = !state.paused
         val now = SystemClock.elapsedRealtime()
         if (stopwatch) {
             phase.text = getString(R.string.timer_stopwatch).uppercase(locale)
-            big.text = clock(state.elapsedMs(now))
+            big.text = clock(state.elapsedMs(now), roundUp = false)
             detail.text = ""
         } else {
             val work = state.work.getOrElse(state.index) { false }
@@ -215,15 +216,19 @@ internal fun MainActivity.timerRunning() {
             detail.text = state.details.getOrNull(state.index)
             strip?.position = (state.seconds.take(state.index + 1).sum() * 1000L - state.remainingMs(now)) / 1000f
         }
-        elapsed.text = getString(R.string.timer_elapsed, clock(state.elapsedMs(now)))
+        elapsed.text = getString(R.string.timer_elapsed, clock(state.elapsedMs(now), roundUp = false))
     }
 }
 
 private fun MainActivity.timerFinished() {
     layout(getString(R.string.timer_done), "interval_timer")
-    val minutes = ((TimerState.elapsedMs() + 30_000) / 60_000).toInt()
-    statGrid(listOf(Triple(getString(R.string.timer_total), clock(TimerState.elapsedMs()), ""),
-        Triple(getString(R.string.timer_rounds), if (TimerState.seconds.isEmpty()) "—" else TimerState.work.count { it }.toString(), "")))
+    val duration = TimerState.elapsedMs()
+    val minutes = ((duration + 30_000) / 60_000).toInt()
+    val stats = mutableListOf(Triple(getString(R.string.timer_total), clock(duration, roundUp = false), ""))
+    if (TimerState.kind == "interval") {
+        stats += Triple(getString(R.string.timer_completed_work), TimerState.completedWorkRounds.toString(), "")
+    }
+    statGrid(stats)
     if (minutes > 0 && token().isNotEmpty()) {
         button(getString(R.string.timer_log, minutes), primary = true) { checkin(minutes) }
         text(getString(R.string.timer_log_note), 13)

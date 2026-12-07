@@ -72,6 +72,7 @@ class MainActivity : Activity() {
     }
     internal lateinit var page: LinearLayout
         private set
+    internal var shoppingReturnDay: String? = null
     private var previousTab = -1
     private var screen = "login"
     private var progress: Dial? = null
@@ -98,6 +99,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        previousTab = TABS.indexOf(savedInstanceState?.getString("previous_tab"))
+        shoppingReturnDay = savedInstanceState?.getString("shopping_return_day")
         WorkoutDraft.bindLegacy(this)
         test = prefs.getString("jump_test", "cmj") ?: "cmj"
         formChoice = FormChoice(prefs.getString("exercise", "squat") ?: "squat", prefs.getString("exercise_side", null))
@@ -199,6 +202,8 @@ class MainActivity : Activity() {
         outState.putString("form_side", formChoice.side)
         outState.putBoolean("form_from_workout", formFromWorkout)
         outState.putString("screen", screen)
+        outState.putString("previous_tab", TABS.getOrNull(previousTab))
+        if (screen == "starter_shopping") outState.putString("shopping_return_day", shoppingReturnDay)
         pendingPhoto?.save(outState)
         pendingTrial?.let {
             outState.putInt("phone_trial", it.number)
@@ -1648,11 +1653,14 @@ class MainActivity : Activity() {
 
     /** After the activity is rebuilt from scratch (process death, a theme or language change), return to the
      *  bottom-nav tab the athlete was on instead of always dropping to Today. The result, frames, form-result,
-     *  diagnostics and profile screens are restored earlier; a tab root reloads its own data. Sub-screens still
-     *  fall back to Today. */
+     *  diagnostics and profile screens are restored earlier. Each restored screen reloads its own data. */
     private fun restoreSection(screen: String?) = when (screen) {
         "starter_workout" -> starterWorkout()
         "starter_food" -> starterFood()
+        "starter_shopping" -> starterShopping()
+        "interval_timer" -> intervalTimer()
+        "calculators" -> calculators()
+        "cardio" -> cardioHome()
         "setup" -> gettingStarted()
         "login" -> login()
         "form" -> formHome()
@@ -1670,19 +1678,35 @@ class MainActivity : Activity() {
             "setup" -> if (setupDone()) profile() else home()
             "guide" -> guideBack()
             "frames" -> { cancelWork(); edits = null; result() }
-            "login" -> if (analysis != null) result() else home()
+            "login" -> when {
+                analysis != null -> result()
+                token().isEmpty() && TABS.getOrNull(previousTab) == "nutrition" -> guestFood()
+                token().isEmpty() && TABS.getOrNull(previousTab) == "gym" -> guestTraining()
+                else -> home()
+            }
+            "starter_food" -> if (token().isEmpty() && TABS.getOrNull(previousTab) == "nutrition") guestFood() else home()
+            "starter_workout" -> if (token().isEmpty() && TABS.getOrNull(previousTab) == "gym") guestTraining() else home()
+            "starter_shopping" -> shoppingReturnDay?.let { day ->
+                if (token().isEmpty()) guestFood() else nutritionHome(day)
+            } ?: starterFood()
             "checkin", "feedback", "body", "assistant" -> profile()
             "history_detail" -> history()
             "technique_history" -> formHome()
             "technique_detail" -> techniqueHistory()
             "form_video", "form_detail", "form_result" -> leaveFormExercise()
             "nutrition", "gym" -> home()
-            "jump", "history", "field_rom", "field_balance", "field_speed", "field_result" -> formHome()
+            "jump", "history", "field_rom", "field_balance", "field_speed" -> formHome()
+            "field_result" -> if (token().isEmpty() && lastField?.body?.optString("kind") == "cardio") cardioHome() else formHome()
             "workout_pick" -> workoutActive()
             "exercise_library" -> workoutStart()
             "technique_library" -> formHome()
             "workout" -> workoutHome()
-            "workout_summary", "calculators", "interval_timer", "records", "training", "sessions", "cardio",
+            "calculators", "interval_timer", "cardio" -> when {
+                token().isNotEmpty() -> workoutStart()
+                TABS.getOrNull(previousTab) == "gym" -> guestTraining()
+                else -> home()
+            }
+            "workout_summary", "records", "training", "sessions",
             "programs" -> workoutStart()
             "leaderboard", "club" -> profile()
             "food_log" -> if (editingFoodLog) nutritionHome(diaryDay) else foods()

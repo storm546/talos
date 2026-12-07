@@ -105,6 +105,7 @@
     <string name="timer_stopwatch">Хронометър</string>
     <string name="timer_work_s">Работа (сек)</string>
     <string name="timer_rest_s">Почивка (сек)</string>
+    <string name="timer_completed_work">Завършени работни интервали</string>
     <string name="timer_rounds">Кръгове</string>
     <string name="timer_minutes">Минути</string>
     <string name="timer_intervals_note">Работа и почивка, повторени за избраните кръгове.</string>

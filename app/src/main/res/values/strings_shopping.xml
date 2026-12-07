@@ -1,0 +1,12 @@
+<resources>
+    <string name="shopping_title">Shopping list</string>
+    <string name="shopping_guest">This guest list stays on this phone. Anyone using Talos as a guest here can see and change it.</string>
+    <string name="shopping_local">This list stays on this phone in your Talos account.</string>
+    <string name="shopping_item">Item to buy</string>
+    <string name="shopping_add">Add item</string>
+    <string name="shopping_remove">Remove checked items</string>
+    <string name="shopping_empty">Your list is empty.</string>
+    <string name="shopping_enter">Enter an item name.</string>
+    <string name="shopping_duplicate">This item is already on your list.</string>
+    <string name="shopping_full">Your list can hold up to %1$d items.</string>
+</resources>

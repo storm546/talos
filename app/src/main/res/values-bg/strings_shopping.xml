@@ -1,0 +1,12 @@
+<resources>
+    <string name="shopping_title">Списък за пазаруване</string>
+    <string name="shopping_guest">Този списък за гости се пази на телефона. Всеки, който използва Talos като гост тук, може да го вижда и променя.</string>
+    <string name="shopping_local">Този списък се пази на този телефон във Вашия профил в Talos.</string>
+    <string name="shopping_item">Какво да купя</string>
+    <string name="shopping_add">Добавяне</string>
+    <string name="shopping_remove">Премахване на отметнатите</string>
+    <string name="shopping_empty">Списъкът е празен.</string>
+    <string name="shopping_enter">Въведете име на продукт.</string>
+    <string name="shopping_duplicate">Този продукт вече е в списъка.</string>
+    <string name="shopping_full">Списъкът побира до %1$d продукта.</string>
+</resources>
