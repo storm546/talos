@@ -21,5 +21,9 @@
     <string name="setup_done">Continue to Today</string>
     <string name="setup_open">Set up Talos</string>
     <string name="setup_skip">Skip</string>
-    <string name="workout_duration_limit">This draft started over 24 hours ago. Keep it open to review your sets.</string>
+    <string name="workout_duration_limit">This workout started over 24 hours ago. You can save the completed sets and notes with the original start date and leave the duration blank.</string>
+    <string name="workout_save_without_duration">Save sets without duration</string>
+    <string name="workout_keep_reviewing">Keep reviewing</string>
+    <string name="workout_duration_unknown">Duration not recorded</string>
+    <string name="workout_recovery_expired">This workout is outside the 30-day logging window. Your draft is still on this device for review.</string>
 </resources>

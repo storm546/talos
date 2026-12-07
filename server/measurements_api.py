@@ -13,6 +13,7 @@ from fastapi import Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from . import offline_receipts
 from .input_bounds import SQLITE_MAX
 
 KINDS = ("rom", "balance", "sprint", "reaction", "agility", "cardio", "body")
@@ -188,6 +189,7 @@ def install(app, h):
             h.require_role(athlete, "athlete")
             if not athlete["consent_recorded"]:
                 raise HTTPException(403, "Consent must be recorded by a coach or admin before uploading measurements")
+            offline_receipts.accept(db, athlete["id"], "measurements", body.client_id)
             previous = db.execute("SELECT id, created_at FROM measurements WHERE athlete_id = ? AND client_id = ?",
                                   (athlete["id"], body.client_id)).fetchone()
             if previous is not None:

@@ -1,11 +1,13 @@
 package jumpscan.app
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import org.json.JSONObject
+import java.io.IOException
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -53,22 +55,55 @@ internal fun Context.todayAccount(): TodayAccount? {
 }
 
 /** The last good answer for the signed-in account and server. Older, unverified cache entries are ignored. */
-internal fun Context.cachedToday(): Pair<JSONObject, Long>? {
-    val account = todayAccount() ?: return null
+internal fun Context.cachedToday(): Pair<JSONObject, Long>? = synchronized(todayCacheLock) {
+    val account = todayAccount() ?: return@synchronized null
     val prefs = todayPrefs()
-    if (prefs.getLong("user", -1) != account.id || prefs.getString("server", null) != account.server) return null
-    val body = prefs.getString("scoped_body", null) ?: return null
-    return runCatching { JSONObject(body) to prefs.getLong("at", 0) }.getOrNull()
+    if (prefs.getLong("user", -1) != account.id || prefs.getString("server", null) != account.server) return@synchronized null
+    val body = prefs.getString("scoped_body", null) ?: return@synchronized null
+    runCatching { JSONObject(body) to prefs.getLong("at", 0) }.getOrNull()
 }
 
-internal fun Context.clearTodayCache() {
+private val todayCacheLock = Any()
+private val todayRevisions = mutableMapOf<Pair<String, Long>, Long>()
+
+internal fun todayRevision(owner: TodayAccount?) = synchronized(todayCacheLock) {
+    owner?.let { todayRevisions[it.server to it.id] } ?: 0L
+}
+
+private fun SharedPreferences.removeBriefings(server: String, ownerId: Long): SharedPreferences.Editor {
+    val key = Regex(Regex.escape("$server-$ownerId-") + """\d{4}-\d{2}-\d{2}-(en|bg)""")
+    return edit().also { editor -> all.keys.filter(key::matches).forEach { editor.remove(it) } }
+}
+
+internal fun Context.invalidateErasedToday(server: String, ownerId: Long) {
+    synchronized(todayCacheLock) {
+        val scope = server to ownerId
+        todayRevisions[scope] = (todayRevisions[scope] ?: 0L) + 1
+        val today = todayPrefs()
+        val edit = today.edit()
+        if (today.getString("server", null) == server && today.getLong("user", -1) == ownerId) {
+            edit.remove("body").remove("scoped_body").remove("at").remove("user").remove("server")
+        }
+        val briefing = getSharedPreferences("briefing", Context.MODE_PRIVATE)
+        val briefingEdit = briefing.removeBriefings(server, ownerId)
+        // Run both commits even on retry: a failed disk write can already be visible in memory.
+        val todaySaved = edit.commit()
+        val briefingSaved = briefingEdit.commit()
+        if (!todaySaved || !briefingSaved) throw IOException("Could not erase the cached Today data")
+    }
+    TodayWidget.refresh(this)
+}
+
+internal fun Context.clearTodayCache() = synchronized(todayCacheLock) {
     todayPrefs().edit().remove("body").remove("scoped_body").remove("at").remove("user").remove("server").apply()
 }
 
-internal fun Context.saveToday(body: JSONObject, account: TodayAccount? = todayAccount()): Boolean {
-    if (account == null || account != todayAccount()) return false
-    todayPrefs().edit().remove("body").putString("scoped_body", body.toString())
-        .putLong("at", System.currentTimeMillis()).putLong("user", account.id).putString("server", account.server).apply()
+internal fun Context.saveToday(body: JSONObject, account: TodayAccount? = todayAccount(), revision: Long = todayRevision(account)): Boolean {
+    synchronized(todayCacheLock) {
+        if (account == null || account != todayAccount() || revision != todayRevision(account)) return false
+        todayPrefs().edit().remove("body").putString("scoped_body", body.toString())
+            .putLong("at", System.currentTimeMillis()).putLong("user", account.id).putString("server", account.server).apply()
+    }
     TodayWidget.refresh(this)
     return true
 }
@@ -166,15 +201,16 @@ internal fun MainActivity.refreshToday() {
     val status = page.findViewWithTag<android.widget.TextView>("today-status")
     val account = todayAccount() ?: return
     val api = FeatureApi(account.server, account.token)
+    val revision = todayRevision(account)
     later(cards, { api.obj("/api/me/today?day=${todayLocal()}&language=${language()}") }) { fresh ->
-        if (account != todayAccount()) return@later
+        if (account != todayAccount() || revision != todayRevision(account)) return@later
         if (fresh == null) {
             val cached = cachedToday()
             status?.text = stamp(if (cached == null) getString(R.string.today_offline_empty) else getString(R.string.today_offline, clockOf(cached.second)))
             if (cached == null && page.findViewWithTag<View>("phone-tools") == null) phoneTools()
             return@later
         }
-        if (!saveToday(fresh, account)) return@later
+        if (!saveToday(fresh, account, revision)) return@later
         status?.text = stamp(getString(R.string.today_updated, clockOf(System.currentTimeMillis())))
         drawToday(cards, fresh)
     }
@@ -325,11 +361,12 @@ private fun MainActivity.briefingCard(cards: LinearLayout) {
         ask.visibility = body.visibility
     }
     val cache = getSharedPreferences("briefing", Context.MODE_PRIVATE)
-    val account = getSharedPreferences("account", Context.MODE_PRIVATE)
-    val key = "${account.getString("server", null)}-${account.getLong("user_id", 0)}-${todayLocal()}-${language()}"
+    val owner = todayAccount() ?: return
+    val revision = todayRevision(owner)
+    val key = "${owner.server}-${owner.id}-${todayLocal()}-${language()}"
     val cached = cache.getString(key, null)
     showAdvice(cached)
-    val api = featureApi()
+    val api = FeatureApi(owner.server, owner.token)
     val host = page
     val path = "/api/me/briefing?day=${todayLocal()}&language=${language()}"
     briefingWork.submit {
@@ -339,7 +376,10 @@ private fun MainActivity.briefingCard(cards: LinearLayout) {
         val said = answer?.optString("text")?.takeIf { !answer.isNull("text") && it.isNotBlank() }
         runOnUiThread {
             if (isDestroyed || page !== host || !panel.isAttachedToWindow) return@runOnUiThread
-            if (said != null) cache.edit().clear().putString(key, said).apply()
+            synchronized(todayCacheLock) {
+                if (owner != todayAccount() || revision != todayRevision(owner)) return@runOnUiThread
+                if (said != null) cache.removeBriefings(owner.server, owner.id).putString(key, said).apply()
+            }
             val advice = if (answer == null && forbidden == null) cached else said
             showAdvice(advice)
             if (advice == null) status.text = getString(if (forbidden?.detail?.contains("under 18") == true) R.string.minor_cloud_blocked else R.string.today_briefing_unavailable)

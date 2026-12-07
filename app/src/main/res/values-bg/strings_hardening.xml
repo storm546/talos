@@ -21,5 +21,9 @@
     <string name="setup_done">Към „Днес“</string>
     <string name="setup_open">Настройване на Talos</string>
     <string name="setup_skip">Пропускане</string>
-    <string name="workout_duration_limit">Тренировката е започнала преди повече от 24 часа. Можете да прегледате сериите в черновата.</string>
+    <string name="workout_duration_limit">Тренировката е започнала преди повече от 24 часа. Можете да запазите изпълнените серии и бележките с първоначалната дата, без да посочвате продължителност.</string>
+    <string name="workout_save_without_duration">Запазете сериите без продължителност</string>
+    <string name="workout_keep_reviewing">Обратно към черновата</string>
+    <string name="workout_duration_unknown">Продължителността не е записана</string>
+    <string name="workout_recovery_expired">Минали са повече от 30 дни и записването вече не е възможно. Черновата остава на това устройство за преглед.</string>
 </resources>

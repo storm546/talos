@@ -47,7 +47,7 @@ class MainActivity : Activity() {
     private var resultSession: ClubSession? = null
     private var queueSending = false
     private val pendingRoot by lazy { java.io.File(filesDir, "pending") }
-    private fun pending() = PendingUploads(pendingRoot, base(), athleteId())
+    private fun pending() = PendingUploads(pendingRoot, base(), athleteId(), applicationContext::invalidateErasedToday)
     internal var formChoice = FormChoice("squat", null)
     internal var showExperimental = false
     internal var formFromWorkout = false
@@ -72,7 +72,17 @@ class MainActivity : Activity() {
     }
     internal lateinit var page: LinearLayout
         private set
-    internal var shoppingReturnDay: String? = null
+    internal var diaryDay = todayLocal()
+    private var shoppingOrigin: DiaryLocation? = null
+    internal var shoppingReturnDay: String?
+        get() = shoppingOrigin?.takeIf { it.scope != null && it.scope == diaryScope() }?.day
+        set(day) { shoppingOrigin = day?.let { DiaryLocation(it, diaryScope()) } }
+
+    internal fun diaryScope() = when {
+        token().isEmpty() -> "guest"
+        athleteId() > 0L -> bodyScope()
+        else -> null
+    }
     private var previousTab = -1
     private var screen = "login"
     private var progress: Dial? = null
@@ -100,7 +110,9 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         previousTab = TABS.indexOf(savedInstanceState?.getString("previous_tab"))
-        shoppingReturnDay = savedInstanceState?.getString("shopping_return_day")
+        val restoredDay = savedInstanceState?.getString("diary_scope")
+            ?.takeIf { it == diaryScope() }?.let { savedInstanceState.getString("diary_day") }
+        if (savedInstanceState?.getString("screen") == "starter_shopping") shoppingReturnDay = restoredDay
         WorkoutDraft.bindLegacy(this)
         test = prefs.getString("jump_test", "cmj") ?: "cmj"
         formChoice = FormChoice(prefs.getString("exercise", "squat") ?: "squat", prefs.getString("exercise_side", null))
@@ -118,7 +130,7 @@ class MainActivity : Activity() {
         else if (savedInstanceState?.getString("screen") == "profile") profile()
         else if (lastForm != null && retained?.screen == "form_result") formResult(lastForm!!.metrics, lastForm)
         else if (analysis != null && retained?.screen in listOf("frames", "result")) { if (edits != null) frameEditor() else result() } else if (intent.data?.scheme == "talos") home() else if (!openVideo(intent)) {
-            restoreSection(savedInstanceState?.getString("screen"))
+            restoreSection(savedInstanceState?.getString("screen"), restoredDay)
         }
         sendPending(automatic = true)
         scheduleReminder(this)
@@ -201,9 +213,13 @@ class MainActivity : Activity() {
         outState.putString("form_exercise", formChoice.exercise)
         outState.putString("form_side", formChoice.side)
         outState.putBoolean("form_from_workout", formFromWorkout)
-        outState.putString("screen", screen)
+        val diary = if (screen == "starter_shopping") shoppingOrigin else page.tag as? DiaryLocation
+        outState.putString("screen", if (screen == "busy" && diary != null) "nutrition" else screen)
         outState.putString("previous_tab", TABS.getOrNull(previousTab))
-        if (screen == "starter_shopping") outState.putString("shopping_return_day", shoppingReturnDay)
+        diary?.takeIf { it.scope != null }?.let {
+            outState.putString("diary_day", it.day)
+            outState.putString("diary_scope", it.scope)
+        }
         pendingPhoto?.save(outState)
         pendingTrial?.let {
             outState.putInt("phone_trial", it.number)
@@ -1077,7 +1093,13 @@ class MainActivity : Activity() {
                             JSONObject(api(savedBase, "/api/jumps", "POST", savedToken, body)).getLong("id")
                         }
                     }
-                }, { id -> if (id != null) { uploadedId = id; queuedId = null }; result() },
+                }, { id ->
+                    if (id != null) {
+                        uploadedId = id.takeIf { it > 0 }
+                        queuedId = null
+                    }
+                    result(if (id == ENTRY_ERASED) getString(R.string.pending_entry_erased) else null)
+                },
                     { result(it) })
             }
         }
@@ -1286,6 +1308,7 @@ class MainActivity : Activity() {
                 catch (error: ApiError) { if (error.status == 401) throw error }
                 catch (error: IOException) { if (error is AppError) throw error }
                 val status = when {
+                    names.any { sent[it] == ENTRY_ERASED } -> R.string.pending_entry_erased
                     sent[names.first()] == NOTHING_COPIED -> R.string.nutr_nothing_to_copy
                     names.all { sent.containsKey(it) } -> R.string.feature_saved
                     names.any(queue::featureFileRejected) -> R.string.feature_rejected
@@ -1314,13 +1337,16 @@ class MainActivity : Activity() {
     }
 
     private fun applyUploadReceipts(sent: Map<String, Long>) {
-        queuedId?.let { name -> sent[name]?.let { uploadedId = it; queuedId = null } }
+        if (ENTRY_ERASED in sent.values && screen == "home") home()
+        queuedId?.let { name -> sent[name]?.let { uploadedId = it.takeIf { id -> id > 0 }; queuedId = null } }
         lastField?.let { run ->
-            if (sent.keys.any { it.endsWith("-${run.clientId}.json") }) run.status = R.string.feature_saved
+            val receipt = sent.entries.firstOrNull { it.key.endsWith("-${run.clientId}.json") }?.value
+            if (receipt != null) run.status = if (receipt == ENTRY_ERASED) R.string.pending_entry_erased else R.string.feature_saved
             else if (run.status == R.string.saved_pending && pending().featureRejected(run.clientId)) run.status = R.string.feature_rejected
         }
         lastForm?.let { form ->
-            if (sent.keys.any { it.endsWith("-${form.clientId}.json") }) form.status = R.string.feature_saved
+            val receipt = sent.entries.firstOrNull { it.key.endsWith("-${form.clientId}.json") }?.value
+            if (receipt != null) form.status = if (receipt == ENTRY_ERASED) R.string.pending_entry_erased else R.string.feature_saved
             else if (form.status == R.string.saved_pending && pending().featureRejected(form.clientId))
                 form.status = R.string.feature_rejected
         }
@@ -1357,7 +1383,8 @@ class MainActivity : Activity() {
                         else if (screen == "field_result") lastField?.let { fieldResult(it) }
                         if (error != null && error !is InterruptedException) {
                             snack(errorMessage(error!!))
-                        } else if (!automatic) snack(getString(R.string.pending_sent))
+                        } else if (ENTRY_ERASED in sent.values) snack(getString(R.string.pending_entry_erased))
+                        else if (!automatic) snack(getString(R.string.pending_sent))
                     }
                 }
             }
@@ -1582,10 +1609,14 @@ class MainActivity : Activity() {
         }, { home(it) })
     }
 
+    private fun uiAccount() = TodayAccount(athleteId(), base(), token())
+
     internal fun <T> work(title: String, action: () -> T, success: (T) -> Unit, failure: (String) -> Unit,
         phoneTest: Boolean = false, scan: LiveFormPreview? = null) {
         task?.cancel(true)
         val currentGeneration = ++generation
+        val owner = uiAccount()
+        fun current() = !isDestroyed && currentGeneration == generation && uiAccount() == owner
         layout(title, "busy")
         guiding = phoneTest
         val stage = if (scan != null) page else card()
@@ -1596,13 +1627,13 @@ class MainActivity : Activity() {
         task = executor.submit {
             try {
                 val value = action()
-                runOnUiThread { if (!isDestroyed && currentGeneration == generation) {
+                runOnUiThread { if (current()) {
                     try { success(value) } catch (_: Exception) { failure(getString(R.string.unexpected_response)) }
                 } }
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
             } catch (e: Exception) {
-                runOnUiThread { if (!isDestroyed && currentGeneration == generation) {
+                runOnUiThread { if (current()) {
                     workFailure(e, failure)
                 } }
             }
@@ -1611,10 +1642,11 @@ class MainActivity : Activity() {
 
     internal fun <T> workInline(action: () -> T, success: (T) -> Unit, failure: (String) -> Unit) {
         val host = page
+        val owner = uiAccount()
         inlineExecutor.submit {
             val result = runCatching(action)
             runOnUiThread {
-                if (isDestroyed || page !== host) return@runOnUiThread
+                if (isDestroyed || page !== host || uiAccount() != owner) return@runOnUiThread
                 result.fold({ value ->
                     try { success(value) } catch (_: Exception) { failure(getString(R.string.unexpected_response)) }
                 }, { error -> if (error is Exception) workFailure(error, failure) else throw error })
@@ -1654,7 +1686,7 @@ class MainActivity : Activity() {
     /** After the activity is rebuilt from scratch (process death, a theme or language change), return to the
      *  bottom-nav tab the athlete was on instead of always dropping to Today. The result, frames, form-result,
      *  diagnostics and profile screens are restored earlier. Each restored screen reloads its own data. */
-    private fun restoreSection(screen: String?) = when (screen) {
+    private fun restoreSection(screen: String?, diaryDate: String?) = when (screen) {
         "starter_workout" -> starterWorkout()
         "starter_food" -> starterFood()
         "starter_shopping" -> starterShopping()
@@ -1664,7 +1696,7 @@ class MainActivity : Activity() {
         "setup" -> gettingStarted()
         "login" -> login()
         "form" -> formHome()
-        "nutrition" -> openTool("nutrition")
+        "nutrition" -> if (diaryDate != null && token().isNotEmpty()) nutritionHome(diaryDate) else openTool("nutrition")
         "gym" -> openTool("workout")
         else -> home()
     }

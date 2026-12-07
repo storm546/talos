@@ -22,6 +22,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import assistant_api, readiness as r
+from . import offline_receipts
 from .input_bounds import SQLITE_MAX, SqlitePath
 
 SESSION_KINDS = ("practice", "gym", "match", "conditioning", "other")
@@ -361,14 +362,15 @@ def install(app, h):
         h.require_role(user, "athlete")
         if not user["consent_recorded"]:
             raise HTTPException(403, "Consent must be recorded by a coach or admin before recording sessions")
-        day = parse_day(body.day, earliest=30)
-        if emit is None:
-            return
-        if body.client_id is not None:
+        if emit is not None and body.client_id is not None:
+            offline_receipts.accept(db, user["id"], "training_sessions", body.client_id)
             previous = db.execute("SELECT * FROM training_sessions WHERE athlete_id = ? AND client_id = ?",
                                   (user["id"], body.client_id)).fetchone()
             if previous is not None:
                 return JSONResponse(status_code=200, content=session_row(previous))
+        day = parse_day(body.day, earliest=30)
+        if emit is None:
+            return
         now = h.now_iso()
         cursor = db.execute(
             "INSERT INTO training_sessions(athlete_id, day, kind, minutes, rpe, source, notes, client_id, created_at) "

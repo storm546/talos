@@ -85,6 +85,9 @@ class AppChecks : Instrumentation() {
                 exerciseGuideChecks(this)
                 setupAndFigureChecks(this)
             }
+            else if (only == "council-workout") workoutRecoveryChecks(this)
+            else if (only == "council-diary") diaryRestoreChecks(this)
+            else if (only == "council-erasure") erasedReplayChecks(this, requireNotNull(fixtureServer))
             else if (only == "everyday") everydayChecks(this)
             else if (only == "starter") starterChecks(this, fixtureServer)
             else if (only == "health-scope") healthScopeCheck(this)

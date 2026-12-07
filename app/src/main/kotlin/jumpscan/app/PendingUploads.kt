@@ -52,9 +52,11 @@ internal enum class FeatureWrite(val method: String, val keys: Set<String>, val 
 
 /** The receipt of a copy the server answered with nothing_to_copy. */
 internal const val NOTHING_COPIED = -1L
+internal const val ENTRY_ERASED = -2L
 
 /** Directory identity binds saved numbers to one athlete on one server. Tokens, images and poses are excluded. */
-internal class PendingUploads(root: File, server: String, owner: Long) {
+internal class PendingUploads(root: File, private val server: String, private val owner: Long,
+                              private val onErasure: (String, Long) -> Unit = { _, _ -> }) {
     private val directory = File(root, MessageDigest.getInstance("SHA-256")
         .digest("$server\n$owner".toByteArray()).joinToString("") { "%02x".format(it) })
 
@@ -167,7 +169,11 @@ internal class PendingUploads(root: File, server: String, owner: Long) {
             post(body)
         } catch (e: ApiError) {
             // A jump rejected only for its session is retried once without it, same client_id.
-            if (e.status == 422 && e.code == "jump_session_unavailable" && body.has("session_id")) {
+            if (e.status == 409 && e.code == "erased_client_id") {
+                onErasure(server, owner)
+                ENTRY_ERASED
+            }
+            else if (e.status == 422 && e.code == "jump_session_unavailable" && body.has("session_id")) {
                 body.remove("session_id")
                 post(body)
             } else throw e
@@ -203,6 +209,11 @@ internal class PendingUploads(root: File, server: String, owner: Long) {
             } catch (e: ApiError) {
                 // An empty source day leaves nothing to keep or retry; the caller shows why (SPEC 7.4).
                 if (e.code == "nothing_to_copy") { remove(file); sent[file.name] = NOTHING_COPIED }
+                else if (e.status == 409 && e.code == "erased_client_id") {
+                    onErasure(server, owner)
+                    remove(file)
+                    sent[file.name] = ENTRY_ERASED
+                }
                 else if (e.status in 400..499 && e.status !in setOf(401, 408, 429)) quarantine(file) else throw e
             } catch (e: AppError) {
                 if (e.resource == R.string.pending_unreadable) quarantine(file) else throw e

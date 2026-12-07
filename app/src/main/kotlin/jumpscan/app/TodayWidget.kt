@@ -18,19 +18,22 @@ class TodayWidget : AppWidgetProvider() {
         val done = goAsync()
         Thread {
             try {
-                val account = context.todayAccount()
-                if (account != null) runCatching {
-                    val language = if (context.resources.configuration.locales[0].language == "bg") "bg" else "en"
-                    val body = api(account.server, "/api/me/today?day=${todayLocal()}&language=$language", token = account.token)
-                    context.saveToday(org.json.JSONObject(body), account)
-                }
+                runCatching { reload(context) }
                 refresh(context)
             } finally { done.finish() }
         }.start()
     }
 
     companion object {
-        fun refresh(context: Context) {
+        internal fun reload(context: Context): Boolean {
+            val account = context.todayAccount() ?: return false
+            val revision = todayRevision(account)
+            val language = if (context.resources.configuration.locales[0].language == "bg") "bg" else "en"
+            val body = api(account.server, "/api/me/today?day=${todayLocal()}&language=$language", token = account.token)
+            return context.saveToday(org.json.JSONObject(body), account, revision)
+        }
+
+        @Synchronized fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context) ?: return
             val ids = manager.getAppWidgetIds(ComponentName(context, TodayWidget::class.java))
             if (ids.isNotEmpty()) manager.updateAppWidget(ids, views(context))

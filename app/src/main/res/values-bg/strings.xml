@@ -394,4 +394,5 @@
     <string-array name="checkin_stress_words"><item>Много</item><item>Високо</item><item>Средно</item><item>Ниско</item><item>Няма</item></string-array>
     <string-array name="checkin_mood_words"><item>Много лошо</item><item>Лошо</item><item>Средно</item><item>Добро</item><item>Чудесно</item></string-array>
     <string-array name="effort_words"><item>0 · Почивка</item><item>1 · Много леко</item><item>2 · Леко</item><item>3 · Умерено</item><item>4 · Малко тежко</item><item>5 · Тежко</item><item>6 · Тежко</item><item>7 · Много тежко</item><item>8 · Много тежко</item><item>9 · Почти до краен предел</item><item>10 · До краен предел</item></string-array>
+    <string name="pending_entry_erased">Записът е изтрит от сървъра. Чакащото за изпращане копие е премахнато от този телефон.</string>
 </resources>

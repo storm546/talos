@@ -394,4 +394,5 @@
     <string-array name="checkin_stress_words"><item>Very high</item><item>High</item><item>Some</item><item>Low</item><item>None</item></string-array>
     <string-array name="checkin_mood_words"><item>Very low</item><item>Low</item><item>OK</item><item>Good</item><item>Great</item></string-array>
     <string-array name="effort_words"><item>0 · Rest</item><item>1 · Very easy</item><item>2 · Easy</item><item>3 · Moderate</item><item>4 · Somewhat hard</item><item>5 · Hard</item><item>6 · Hard</item><item>7 · Very hard</item><item>8 · Very hard</item><item>9 · Near max</item><item>10 · Max</item></string-array>
+    <string name="pending_entry_erased">This entry was erased on the server. Its pending copy was removed from this phone.</string>
 </resources>

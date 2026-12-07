@@ -30,7 +30,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from . import assistant_api, food_vision_api, measurements_api, programs_api, readiness_api, records_api, starter_conditions, today_api, training_nutrition_api, week_api
+from . import assistant_api, food_vision_api, measurements_api, offline_receipts, programs_api, readiness_api, records_api, starter_conditions, today_api, training_nutrition_api, week_api
 from .input_bounds import Offset, SQLITE_MAX, SqliteInt, SqlitePath
 from .response_data import complete_json, spooled_response
 
@@ -197,6 +197,7 @@ def init_db(path):
         measurements_api.init_schema(db)  # field-test measurements (SPEC 9.3)
         programs_api.init_schema(db)  # exercise library in every club (SPEC 10.8)
         week_api.init_schema(db)  # "not feeling 100%" day adjustments (SPEC 10.3)
+        offline_receipts.init_schema(db)
 
 
 def password_hash(password, salt):
@@ -1026,6 +1027,10 @@ def create_app(db_path=None):
                 "Referrer-Policy": "no-referrer", "Content-Security-Policy": policy,
                 "Strict-Transport-Security": "max-age=31536000"}
 
+    @app.exception_handler(offline_receipts.CodedWriteError)
+    async def coded_write_error(request, exc):
+        return JSONResponse(status_code=exc.status, content={"detail": exc.detail, "code": exc.code})
+
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request, exc):
         if request.url.path == starter_conditions.PATH:
@@ -1181,6 +1186,7 @@ def create_app(db_path=None):
         if not user["consent_recorded"]:
             raise HTTPException(403, "Consent must be recorded by a coach or admin before uploading jumps")
         if body.client_id is not None:
+            offline_receipts.accept(db, user["id"], "jumps", body.client_id)
             previous = db.execute(
                 "SELECT id, created_at FROM jumps WHERE athlete_id = ? AND client_id = ?",
                 (user["id"], body.client_id)).fetchone()
@@ -1196,7 +1202,7 @@ def create_app(db_path=None):
             else:
                 detail = None
             if detail is not None:
-                return JSONResponse(status_code=422, content={"detail": detail, "code": "jump_session_unavailable"})
+                raise offline_receipts.CodedWriteError(422, "jump_session_unavailable", detail)
         created_at = now_iso()
         metrics = {key: value for key, value in body.model_dump().items()
                    if key not in ("session_id", "client_id")}
@@ -1269,6 +1275,7 @@ def create_app(db_path=None):
             if not athlete["consent_recorded"]:
                 raise HTTPException(403, "Consent must be recorded by a coach or admin before uploading form sets")
             if body.client_id is not None:
+                offline_receipts.accept(db, athlete["id"], "form_sets", body.client_id)
                 previous = db.execute(
                     "SELECT id, created_at FROM form_sets WHERE athlete_id = ? AND client_id = ?",
                     (athlete["id"], body.client_id)).fetchone()
@@ -1319,22 +1326,23 @@ def create_app(db_path=None):
         if row is not None and row["email"].endswith("@demo.test"):
             raise HTTPException(403, "Demo accounts are shared, so this change is turned off on the demo server.")
 
-    @app.delete("/api/me/data", status_code=204)
-    def delete_data(user=Depends(current_user), db=Depends(get_db)):
-        require_role(user, "athlete")
-        refuse_demo(db, user["id"])
-        db.execute("DELETE FROM comments WHERE athlete_id = ?", (user["id"],))
-        db.execute("DELETE FROM checkins WHERE athlete_id = ?", (user["id"],))
-        training_nutrition_api.delete_data(db, user["id"])
-        readiness_api.delete_data(db, user["id"])
-        measurements_api.delete_data(db, user["id"])
-        assistant_api.delete_data(db, user["id"])
-        week_api.delete_data(db, user["id"])
-        db.execute("DELETE FROM jumps WHERE athlete_id = ?", (user["id"],))
-        db.execute("DELETE FROM form_sets WHERE athlete_id = ?", (user["id"],))
-        audit(db, user["id"], "data_deleted", user["id"])
-        app.state.briefings.forget(user["id"])
-        db.commit()
+    @app.delete("/api/me/data", status_code=204, dependencies=[Depends(current_user)])
+    def delete_data(request: Request, db=Depends(get_db)):
+        with authorized_write(db, request) as (user, _):
+            require_role(user, "athlete")
+            refuse_demo(db, user["id"])
+            db.execute("UPDATE offline_receipts SET erased = 1 WHERE athlete_id = ? AND erased = 0", (user["id"],))
+            db.execute("DELETE FROM comments WHERE athlete_id = ?", (user["id"],))
+            db.execute("DELETE FROM checkins WHERE athlete_id = ?", (user["id"],))
+            training_nutrition_api.delete_data(db, user["id"])
+            readiness_api.delete_data(db, user["id"])
+            measurements_api.delete_data(db, user["id"])
+            assistant_api.delete_data(db, user["id"])
+            week_api.delete_data(db, user["id"])
+            db.execute("DELETE FROM jumps WHERE athlete_id = ?", (user["id"],))
+            db.execute("DELETE FROM form_sets WHERE athlete_id = ?", (user["id"],))
+            audit(db, user["id"], "data_deleted", user["id"])
+            app.state.briefings.forget(user["id"])
 
     @app.patch("/api/users/{target_id}/consent")
     def set_consent(target_id: SqlitePath, body: Consent, user=Depends(current_user), db=Depends(get_db)):

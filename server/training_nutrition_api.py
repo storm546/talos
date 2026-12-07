@@ -27,6 +27,7 @@ from . import training_nutrition as tn
 from .exercise_guides import GUIDES
 from .exercise_catalogue import LIBRARY, DEFAULTS as EXERCISE_COLUMNS, Equipment, Measure, Muscle, db_values, exercise_json
 from .weight_trend import daily_trend
+from . import offline_receipts
 from .input_bounds import Offset, SQLITE_MAX, SqlitePath
 
 FOODS_CSV = Path(__file__).with_name("data") / "foods.csv"
@@ -928,6 +929,7 @@ def install(app, h):
         require_role(user, "athlete")
         need_consent(user, "training")
         if emit is not None and body.client_id is not None:
+            offline_receipts.accept(db, user["id"], "set_logs", body.client_id)
             previous = db.execute("SELECT * FROM set_logs WHERE athlete_id = ? AND client_id = ?",
                                   (user["id"], body.client_id)).fetchone()
             if previous is not None:
@@ -1071,6 +1073,7 @@ def install(app, h):
             require_role(user, "athlete")
             need_consent(user, "training")
             if body.client_id is not None:
+                offline_receipts.accept(db, user["id"], "workouts", body.client_id)
                 previous = db.execute("SELECT id FROM workouts WHERE athlete_id = ? AND client_id = ?",
                                       (user["id"], body.client_id)).fetchone()
                 if previous is not None:
@@ -1450,6 +1453,7 @@ def install(app, h):
         need_consent(user, "meals")
         entry = body if isinstance(body, FoodEntry) else FoodEntry.model_validate(body.model_dump())
         if emit is not None and entry.client_id is not None:
+            offline_receipts.accept(db, user["id"], "food_logs", entry.client_id)
             previous = db.execute("SELECT id FROM food_logs WHERE athlete_id = ? AND client_id = ?",
                                   (user["id"], entry.client_id)).fetchone()
             if previous is not None:
@@ -1491,6 +1495,7 @@ def install(app, h):
             require_role(user, "athlete")
             need_consent(user, "meals")
             if body.client_id is not None:
+                offline_receipts.accept(db, user["id"], "food_copy", body.client_id)
                 done = [r["id"] for r in db.execute(
                     "SELECT id FROM food_logs WHERE athlete_id = ? AND client_id >= ? AND client_id < ? ORDER BY id",
                     (user["id"], body.client_id + ":", body.client_id + ";"))]
@@ -1501,8 +1506,7 @@ def install(app, h):
                 "SELECT id FROM food_logs WHERE athlete_id = ? AND day = ? AND (? IS NULL OR meal = ?) ORDER BY id",
                 (user["id"], body.from_day, body.from_meal, body.from_meal))]
             if not sources:
-                return JSONResponse(status_code=422, content={"detail": "Nothing to copy from that day",
-                                                              "code": "nothing_to_copy"})
+                raise offline_receipts.CodedWriteError(422, "nothing_to_copy", "Nothing to copy from that day")
             created_at = h.now_iso()
             copied = [db.execute(
                 "INSERT INTO food_logs(athlete_id, day, meal, food_id, grams, client_id, created_at, serving_label, "

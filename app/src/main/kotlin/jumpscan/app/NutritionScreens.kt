@@ -30,8 +30,9 @@ internal val nutrients = linkedMapOf("kcal" to R.string.nutr_energy, "protein_g"
 private val meals = linkedMapOf("breakfast" to R.string.meal_breakfast, "lunch" to R.string.meal_lunch,
     "dinner" to R.string.meal_dinner, "snack" to R.string.meal_snack)
 
-/** The diary day and meal the add-food flow returns to. */
-internal var diaryDay = todayLocal()
+/** Only the date and account scope travel with a diary read across activity recreation. */
+internal data class DiaryLocation(val day: String, val scope: String?)
+
 internal var diaryMeal = "breakfast"
 /** The last food search query, kept across the search → log → back loop and cleared on the diary. */
 internal var foodSearchQuery = ""
@@ -102,8 +103,10 @@ internal fun MainActivity.nutritionHome(day: String = diaryDay, message: String?
     diaryDay = day
     foodSearchQuery = ""
     val api = featureApi()
+    val athlete = athleteId()
+    val location = DiaryLocation(day, diaryScope())
     work(getString(R.string.feature_loading), {
-        val summary = api.obj("/api/athletes/${athleteId()}/nutrition/summary?day=$day")
+        val summary = api.obj("/api/athletes/$athlete/nutrition/summary?day=$day")
         val foods = mutableListOf<JSONObject>()
         do {
             val batch = api.array("/api/food-logs?from=$day&to=$day&limit=100&offset=${foods.size}")
@@ -112,9 +115,10 @@ internal fun MainActivity.nutritionHome(day: String = diaryDay, message: String?
         // Recent foods per meal for one-tap re-logging; optional, so failures leave them out.
         val recent = meals.keys.associateWith { meal -> runCatching { api.array("/api/foods/recent?meal=$meal") }.getOrDefault(emptyList()) }
         Triple(summary, foods, recent)
-    }, { (summary, foods, recent) -> nutritionDay(day, message, summary, foods, recent, snack) }, {
-        nutritionDay(day, listOfNotNull(message, it).joinToString("\n"), null, emptyList())
+    }, { (summary, foods, recent) -> nutritionDay(location, message, summary, foods, recent, snack) }, {
+        nutritionDay(location, listOfNotNull(message, it).joinToString("\n"), null, emptyList())
     })
+    page.tag = location
 }
 
 private fun MainActivity.dayStepper(day: String, picked: (String) -> Unit) {
@@ -162,9 +166,13 @@ private fun MainActivity.macroLegend(label: String, value: Double, aim: Double?,
         14, getColor(R.color.ink), cell).apply { gravity = Gravity.CENTER; instrumentType(numeric = true); setPadding(0, dp(2), 0, 0) }
 }
 
-private fun MainActivity.nutritionDay(day: String, message: String?, summary: JSONObject?, foods: List<JSONObject>,
+private fun MainActivity.nutritionDay(location: DiaryLocation, message: String?, summary: JSONObject?, foods: List<JSONObject>,
                                       recent: Map<String, List<JSONObject>> = emptyMap(), snack: DiarySnack? = null) {
+    if (page.tag != location) return
+    if (location.scope != diaryScope()) { openTool("nutrition"); return }
+    val day = location.day
     layout(getString(R.string.nutrition_title), "nutrition")
+    page.tag = location
     shoppingListButton(day)
     if (hasStarterGuidance(movement = false)) button(getString(R.string.cg_my_guidance), look = ActionTone.TONAL) { starterFood() }
     if (message != null) notice(message, caution = summary == null)

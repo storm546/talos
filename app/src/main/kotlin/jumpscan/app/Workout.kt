@@ -458,21 +458,39 @@ private fun MainActivity.finishWorkout(draft: WorkoutDraft) {
     if (sets.isEmpty()) return snack(getString(R.string.workout_nothing_done))
     val started = OffsetDateTime.parse(draft.startedAt)
     val ended = maxOf(OffsetDateTime.now(ZoneOffset.UTC).withNano(0), started)
-    if (ended > started.plusHours(24)) return snack(getString(R.string.workout_duration_limit))
+    if (ended > started.plusHours(24)) {
+        // Both the workout's UTC start date and its sets' local log day must fit the server's 30-day window.
+        val earliest = ended.toLocalDate().minusDays(30)
+        if (started.withOffsetSameInstant(ZoneOffset.UTC).toLocalDate() < earliest || LocalDate.parse(draft.day) < earliest) {
+            return snack(getString(R.string.workout_recovery_expired))
+        }
+        bottomSheet(getString(R.string.workout_unfinished_title), footer = { dialog, actions ->
+            button(getString(R.string.workout_save_without_duration), primary = true, parent = actions) {
+                dialog.dismiss()
+                saveWorkoutResult(draft, sets, ended = null)
+            }
+            button(getString(R.string.workout_keep_reviewing), parent = actions, look = ActionTone.TEXT) { dialog.dismiss() }
+        }) { _, panel -> text(getString(R.string.workout_duration_limit), 16, parent = panel) }
+        return
+    }
+    saveWorkoutResult(draft, sets, ended)
+}
+
+private fun MainActivity.saveWorkoutResult(draft: WorkoutDraft, sets: List<JSONObject>, ended: OffsetDateTime?) {
     WorkoutDraft.save(this, draft)
-    val body = JSONObject().put("started_at", draft.startedAt).put("ended_at", ended.toString()).put("title", draft.title)
+    val body = JSONObject().put("started_at", draft.startedAt).put("ended_at", ended?.toString() ?: JSONObject.NULL).put("title", draft.title)
         .put("template_id", draft.templateId ?: JSONObject.NULL).put("notes", draft.notes)
     if (TimerState.kind == "rest") timerCommand(TimerService.STOP)
     saveFeature(FeatureWrite.WORKOUT, body, day = draft.day, clientId = draft.clientId,
         more = sets.map { FeatureWrite.SET to it }) { status, message ->
         if (status == R.string.feature_saved || status == R.string.saved_pending) {
             WorkoutDraft.clear(this)
-            workoutSummary(draft, Duration.between(started, ended).toMillis(), message)
+            workoutSummary(draft, ended?.let { Duration.between(OffsetDateTime.parse(draft.startedAt), it).toMillis() }, message)
         } else { workoutActive(); snack(message) }
     }
 }
 
-private fun MainActivity.workoutSummary(draft: WorkoutDraft, durationMs: Long, message: String) {
+private fun MainActivity.workoutSummary(draft: WorkoutDraft, durationMs: Long?, message: String) {
     layout(getString(R.string.workout_done_title), "workout_summary")
     val done = draft.exercises.map { ex -> ex to ex.sets.filter { it.done } }.filter { it.second.isNotEmpty() }
     fun load(set: LiftSet) = decimal(set.load)
@@ -480,11 +498,15 @@ private fun MainActivity.workoutSummary(draft: WorkoutDraft, durationMs: Long, m
     val records = done.count { (ex, sets) -> ex.best != null && (sets.mapNotNull(::load).maxOrNull() ?: 0.0) > ex.best }
     val hero = card(hero = true)
     text(draft.title, 14, getColor(R.color.on_hero), hero)
-    hero.addView(Measurement(this).apply {
-        text = clock(durationMs); textSize = 56f; setTextColor(getColor(R.color.signal)); instrumentType(numeric = true)
-        contentDescription = getString(R.string.workout_duration) + " " + clock(durationMs)
-    })
-    text(getString(R.string.workout_duration), 13, getColor(R.color.on_hero), hero)
+    if (durationMs == null) {
+        text(getString(R.string.workout_duration_unknown), 18, getColor(R.color.on_hero), hero)
+    } else {
+        hero.addView(Measurement(this).apply {
+            text = clock(durationMs); textSize = 56f; setTextColor(getColor(R.color.signal)); instrumentType(numeric = true)
+            contentDescription = getString(R.string.workout_duration) + " " + clock(durationMs)
+        })
+        text(getString(R.string.workout_duration), 13, getColor(R.color.on_hero), hero)
+    }
     statGrid(listOf(Triple(getString(R.string.workout_sets_done), done.sumOf { it.second.size }.toString(), ""),
         Triple(getString(R.string.workout_volume), metricNumber(volume, "load_kg", locale), getString(R.string.unit_kg)),
         Triple(getString(R.string.workout_records), records.toString(), ""),
