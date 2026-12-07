@@ -378,6 +378,10 @@ function refreshFor(event) {  // a test session sends one event per jump: reload
 function refreshNow(event) {
   const view = state.view;
   if (!relevant(event, view)) return;
+  if (foregroundLoad) {
+    foregroundLoad.then(() => refreshFor(event), () => {});
+    return;
+  }
   const active = document.activeElement;
   if (active && active.name === 'body' && active.value.trim()) return;  // keep typed, unsent comment
   if (active && active.id === 'assistant-input' && active.value.trim()) return;  // keep typed assistant message
@@ -388,8 +392,8 @@ function refreshNow(event) {
     api('/api/me/read', {method:'POST'}).catch(() => {});
   }
   const expectedLoad = loadVersion + 1;
-  load().then(() => {
-    if (expectedLoad !== loadVersion || state.view !== view) return;
+  loadView(view, true).then(rendered => {
+    if (!rendered || expectedLoad !== loadVersion || state.view !== view) return;
     if (event.type === 'jump' && ['team','today','history'].includes(view)) {
       const jump = (view === 'team' ? state.teamFlights : state.jumps)?.find(row => row.id === event.id);
       if (jump) {
@@ -492,7 +496,13 @@ function athleteTarget() {
   return state.user && state.user.role === 'athlete' ? state.user : state.selected;
 }
 let loadVersion = 0;
-async function load(view=state.view) {
+let foregroundLoad = null;
+function load(view=state.view) {
+  const request = loadView(view, false);
+  foregroundLoad = request;
+  return request.finally(() => { if (foregroundLoad === request) foregroundLoad = null; });
+}
+async function loadView(view, liveRefresh) {
   const version = ++loadVersion;
   message('loading'); state.consent=null; state.reset=null; state.deleting=false;
   let data;
@@ -572,7 +582,7 @@ async function load(view=state.view) {
       const nutrition = '/api/athletes/' + id + '/nutrition/';
       const [nutSummary, weightsData, foodLogs] = await Promise.all([
         api(nutrition + 'summary?day=' + day), api('/api/athletes/' + id + '/weights'),
-        api('/api/food-logs?athlete_id=' + id + '&limit=500')]);
+        allPages('/api/food-logs?athlete_id=' + id + '&from=' + day + '&to=' + day)]);
       const expenditure = await api(nutrition + 'expenditure');
       const program = await api(nutrition + 'program');
       const nutTarget = await api(nutrition + 'target');
@@ -593,7 +603,19 @@ async function load(view=state.view) {
   if (view === 'fieldtests') data = await fieldtestsData();
   if (view === 'catalogue') data = await catalogueData();
   if (version !== loadVersion || !state.user) return;
-  Object.assign(state, data, {view}); message(''); render('h1'); commitRoute();
+  Object.assign(state, data, {view}); message('');
+  // Keep the list current behind an open session editor without replacing the coach's draft or focus.
+  if (liveRefresh && view === 'sessions' && state.sessionEdit) return;
+  if (liveRefresh && view === 'nutrition') {
+    const pane = $('content').querySelector('.view');
+    if (pane?.dataset.nutritionScope === athleteTarget()?.id + '/' + data.nutritionDay &&
+        pane.querySelector('.nutrition-editor[open]')) {
+      pane.dataset.nutritionUpdated = 'true';
+      return;
+    }
+  }
+  render('h1'); commitRoute();
+  return true;
 }
 function heading(title, subtitle) {
   const wrap = node('div',null,'section-head'); const text = node('div');
@@ -1691,9 +1713,30 @@ function goalForm(athlete, g) {
   });
   return form;
 }
+function nutritionEditor(key, makeForm) {
+  const panel = node('details', null, 'nutrition-editor');
+  const summary = node('summary', t(key));
+  summary.id = 'nutrition-' + key;
+  panel.append(summary);
+  panel.addEventListener('toggle', () => {
+    if (!panel.isConnected) return;
+    panel.querySelector('form')?.remove();
+    if (panel.open) {
+      const form = makeForm();
+      form.append(button('cancel', () => { panel.open = false; summary.focus(); }));
+      panel.append(form);
+    } else {
+      const pane = panel.closest('.view');
+      if (!foregroundLoad && pane.dataset.nutritionUpdated && !pane.querySelector('.nutrition-editor[open]')) {
+        render('#' + summary.id);
+      }
+    }
+  });
+  return panel;
+}
 function goalView(g, athlete) {
   const section = node('section', null, 'inline-panel goal-progress'); section.append(node('h2', t('goalProgress')));
-  const form = details('setGoal', goalForm(athlete, g));
+  const form = nutritionEditor('setGoal', () => goalForm(athlete, state.goal));
   if (!g || !g.goal) { section.append(node('p', t('noGoal'), 'muted'), form); return section; }
   const kg = (v, key) => v == null ? '—' : format(v, key) + ' ' + t('kgUnit');
   const meta = node('p'); meta.append(node('span', t(g.goal.phase), 'badge'));
@@ -1732,11 +1775,10 @@ function nutritionSummaryView(s) {
 }
 function foodLogView(logs, day) {
   const section = node('section'); section.append(node('h2', t('foodLog') + ' · ' + date(day)));
-  const dayLogs = logs.filter(l => l.day === day);
-  if (!dayLogs.length) { section.append(node('p', t('noNutrition'), 'empty')); return section; }
+  if (!logs.length) { section.append(node('p', t('noNutrition'), 'empty')); return section; }
   const grid = table(['meal', 'food', 'grams', 'kcal', 'protein', 'carbs', 'fat'], t('foodLog'));
   grid.wrap.classList.add('club-table');
-  for (const m of MEAL_ORDER) for (const l of dayLogs.filter(x => x.meal === m)) {
+  for (const m of MEAL_ORDER) for (const l of logs.filter(x => x.meal === m)) {
     const tr = node('tr');
     tr.append(node('td', t(l.meal)), node('td', state.language === 'bg' ? l.name_bg : (l.name_en || l.name_bg)),
       node('td', formatNumber(l.grams), 'num'), node('td', formatNumber(l.kcal), 'num'),
@@ -1782,7 +1824,7 @@ function programView(prog, athlete) {
     section.append(line);
     if (!prog.applied && prog.guardrail) section.append(node('p', t('guardrailNote'), 'warning'));
   }
-  section.append(details('setProgram', programForm(athlete, prog)));
+  section.append(nutritionEditor('setProgram', () => programForm(athlete, state.program)));
   return section;
 }
 function targetView(tgt, athlete) {
@@ -1793,8 +1835,11 @@ function targetView(tgt, athlete) {
     if (tgt.protein_range_g) section.append(node('p', t('proteinRange') + ': ' +
       formatNumber(tgt.protein_range_g.min) + '–' + formatNumber(tgt.protein_range_g.max) + ' ' + t('grams'), 'muted'));
   }
+  section.append(nutritionEditor('setTarget', () => targetForm(athlete, state.nutTarget?.target)));
+  return section;
+}
+function targetForm(athlete, cur) {
   const form = node('form');
-  const cur = tgt && tgt.target ? tgt.target : null;
   inputField(form, 'kcal', 'kcal', 'number', cur ? String(cur.kcal) : '', {min:1, max:10000, step:'1'}).id = 'target-kcal';
   inputField(form, 'protein', 'protein_g', 'number', cur && cur.protein_g != null ? String(cur.protein_g) : '', {min:0, max:1000, step:'1', required:false});
   inputField(form, 'carbs', 'carbs_g', 'number', cur && cur.carbs_g != null ? String(cur.carbs_g) : '', {min:0, max:2000, step:'1', required:false});
@@ -1805,8 +1850,7 @@ function targetView(tgt, athlete) {
     await api('/api/athletes/' + athlete.id + '/nutrition/target', {method:'PUT', body:JSON.stringify(body)});
     await load(); message('saved');
   });
-  section.append(details('setTarget', form));
-  return section;
+  return form;
 }
 function nutrition(content) {
   const athlete = beginAthleteView(content, 'nutrition', t('nutrition'));
@@ -1814,6 +1858,7 @@ function nutrition(content) {
   content.append(node('p', t('nutritionNote'), 'muted'));
   const own = state.user.role === 'athlete';
   const day = state.nutritionDay || apiDay();
+  content.dataset.nutritionScope = athlete.id + '/' + day;
   dayPickerInto(content, day, d => { state.nutritionDay = d; return load('nutrition'); }, 'nutrition-day');
   const dayGrid = node('div', null, 'nutrition-grid');
   if (state.nutSummary) dayGrid.append(nutritionSummaryView(state.nutSummary));

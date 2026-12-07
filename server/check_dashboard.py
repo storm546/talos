@@ -254,6 +254,19 @@ def check():
         assert page.locator('.report-panel th').first.bounding_box()['width'] >= 60
         assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
         page.set_viewport_size({'width': 1440, 'height': 1000})
+        # A session event refreshes the list behind the coach's open editor.
+        page.locator('[data-action="addSession"]').click()
+        title = page.locator('#session-title')
+        title.fill('Unsaved session draft')
+        expect(page.locator('#live')).to_have_class('live on')
+        created = page.evaluate("""() => api('/api/sessions', {method:'POST', body:JSON.stringify({
+            title:'Concurrent session', starts_at:new Date().toISOString(), test:'cmj', trials:3
+        })})""")
+        page.wait_for_function('id => state.sessions.some(s => s.id === id)', arg=created['id'])
+        expect(title).to_have_value('Unsaved session draft')
+        expect(title).to_be_focused()
+        page.locator('.inline-panel [data-action="cancel"]').click()
+        expect(page.get_by_role('cell', name='Concurrent session', exact=True)).to_be_visible()
         page.get_by_role('button', name='Самочувствие', exact=True).click()
         page.get_by_role('heading', name='Самочувствие', exact=True).wait_for()
         page.locator('table tbody tr').first.wait_for()
@@ -512,6 +525,41 @@ def check():
         assert page.locator('.rd-table').get_by_text('Напомнено днес', exact=True).count() == 1
         page.locator('#nudge-all').wait_for()
         screenshot('coach-board-nudged-bg-1280-light', full_page=True)
+        # This seeded athlete has more than 500 diary entries. An older day must still show every meal.
+        page.get_by_role('button', name='Отбор', exact=True).click()
+        page.locator('.roster-link', has_text='Елена Димитрова').click()
+        page.locator('.subnav').get_by_role('button', name='Хранене', exact=True).click()
+        page.locator('#nutrition-day').wait_for()
+        # A meal logged from the athlete's client must leave the coach's open goal editor intact.
+        page.locator('#nutrition-setGoal').click()
+        protein = page.locator('.goal-progress input[name=protein_g]')
+        protein.fill('177')
+        athlete_login = page.request.post(url.rstrip('/') + '/api/auth/login',
+                                          data={'email': 'athlete6@demo.test', 'password': 'demo1234'})
+        assert athlete_login.ok
+        meal = page.request.post(url.rstrip('/') + '/api/food-logs',
+                                 headers={'Authorization': 'Bearer ' + athlete_login.json()['token']},
+                                 data={'day': page.locator('#nutrition-day').input_value(), 'meal': 'snack',
+                                       'label': 'Browser test snack', 'kcal': 23})
+        assert meal.ok
+        page.wait_for_function('id => state.foodLogs.some(row => row.id === id)', arg=meal.json()['id'])
+        expect(protein).to_have_value('177')
+        expect(protein).to_be_focused()
+        day, count = page.evaluate("""async () => {
+            const path = '/api/food-logs?athlete_id=' + state.selected.id;
+            const [older] = await api(path + '&offset=500&limit=1');
+            const rows = await allPages(path + '&from=' + older.day + '&to=' + older.day);
+            return [older.day, rows.length];
+        }""")
+        page.locator('#nutrition-day').fill(day)
+        page.wait_for_function('day => state.nutSummary.day === day', arg=day)
+        expect(protein).to_have_count(0)
+        page.locator('.daily-food summary').click()
+        expect(page.locator('.daily-food tbody tr')).to_have_count(count)
+        page.set_viewport_size({'width': 390, 'height': 844})
+        assert page.locator('.daily-food .table-scroll').evaluate('el => el.scrollWidth > el.clientWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+        page.set_viewport_size({'width': 1280, 'height': 960})
         page.get_by_role('button', name='Изход', exact=True).click()
         page.locator('#login-form').wait_for()
 
