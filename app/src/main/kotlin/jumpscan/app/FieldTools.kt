@@ -205,7 +205,7 @@ internal fun MainActivity.fieldResult(run: FieldRun, error: String? = null) {
             text(getString(R.string.ft_balance_limits), 13)
             text(getString(R.string.ft_balance_other_leg), 14, getColor(R.color.ink))
         }
-        "cardio" -> cardioSummary(body, panel)
+        "cardio" -> cardioSummary(run, panel)
         else -> {
             val title = when (kind) {
                 "sprint" -> getString(R.string.ft_sprint_named, String.format(locale, "%.0f", body.getDouble("distance_m")))
@@ -226,6 +226,9 @@ internal fun MainActivity.fieldResult(run: FieldRun, error: String? = null) {
     if (run.status !in listOf(R.string.feature_saved, R.string.saved_pending)) {
         button(getString(if (token().isEmpty()) R.string.sign_in_upload else R.string.ft_save), primary = true) {
             saveFeature(FeatureWrite.MEASUREMENT, JSONObject(body.toString()), clientId = run.clientId) { status, message ->
+                if (kind == "cardio" && status in listOf(R.string.feature_saved, R.string.saved_pending)) {
+                    CardioState.clearResult(this, bodyScope(), run.clientId)
+                }
                 run.status = status
                 fieldResult(run, if (status == null) message else null)
             }

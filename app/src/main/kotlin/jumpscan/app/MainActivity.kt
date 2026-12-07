@@ -62,7 +62,14 @@ class MainActivity : Activity() {
     private var readinessRun = false // the current result is a morning readiness check (SPEC 9)
     private var nudges: NudgeStream? = null
     internal var healthResult: ((Set<String>) -> Unit)? = null
-    internal var healthSteps: Long? = null // today's steps from Health Connect, shown on the readiness card only
+    internal var healthSteps: Long? = null
+    internal var resumed = false
+        private set
+    private val dateChanged = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context, intent: Intent) {
+            if (screen == "home") home()
+        }
+    }
     internal lateinit var page: LinearLayout
         private set
     private var previousTab = -1
@@ -119,12 +126,21 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        resumed = true
+        registerReceiver(dateChanged, android.content.IntentFilter(Intent.ACTION_DATE_CHANGED).apply {
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        })
+        page.findViewWithTag<LinearLayout>("today-cards")?.let { healthToday(it) }
         if (token().isNotEmpty() && nudges == null) nudges = NudgeStream(applicationContext, base(), token()) { type ->
             runOnUiThread { if (!isDestroyed && screen == "home" && type in TODAY_EVENTS) refreshToday() }
         }
     }
 
     override fun onPause() {
+        resumed = false
+        unregisterReceiver(dateChanged)
+        page.findViewWithTag<LinearLayout>("today-cards")?.let { clearHealthToday(it) }
         nudges?.close(); nudges = null
         super.onPause()
     }
@@ -387,6 +403,7 @@ class MainActivity : Activity() {
                 gymData = null
                 val prior = prefs.getLong("user_id", 0)
                 if (prior != id || base() != address) {
+                    releaseCardio()
                     clearFlightMemory()
                     clearAccountScreenState()
                     selectedSession = null
@@ -528,7 +545,17 @@ class MainActivity : Activity() {
         })
     }
 
+    private fun releaseCardio() {
+        if (CardioState.running) {
+            CardioState.stop(this)
+            stopService(Intent(this, CardioService::class.java))
+        }
+        CardioState.release()
+        lastField = null
+    }
+
     private fun signOutLocal() {
+        releaseCardio()
         clearFlightMemory(); showExperimental = false
         gymData = null
         prefs.edit().remove("token").remove("name").remove("email").remove("user_id").apply()
@@ -892,6 +919,8 @@ class MainActivity : Activity() {
     }
 
     private fun clearAccountScreenState() {
+        healthSteps = null
+        healthResult = null
         pendingPhoto = null
         cookState = CookState()
         clearTodayCache()

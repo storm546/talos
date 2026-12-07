@@ -24,17 +24,60 @@ import android.view.View
 import android.widget.LinearLayout
 import jumpscan.core.GpsTrack
 import org.json.JSONObject
+import java.util.UUID
 
-/** Outdoor cardio (SPEC 9.3). The service is the only writer; the route lives only in [recorder], in memory. */
+/** UI and service callbacks share the main thread. The raw route lives only in [recorder]. */
 internal object CardioState {
     var recorder: GpsTrack.Recorder? = null
+        private set
     var running = false
-    var endedAt = 0L
+        private set
     var lastAccuracy: Float? = null
-    var provider = ""
+    var clientId: String? = null
+        private set
+    private var scope = ""
 
-    fun elapsedMs(now: Long = SystemClock.elapsedRealtime()) = recorder?.let { (if (running) now else endedAt) - it.startMs } ?: 0L
+    fun start(owner: String, track: GpsTrack.Recorder) {
+        scope = owner
+        recorder = track
+        clientId = UUID.randomUUID().toString()
+        running = true
+        lastAccuracy = null
+    }
+
+    private fun store(context: Context) = context.getSharedPreferences("cardio_results", Context.MODE_PRIVATE)
+
+    fun stop(context: Context, now: Long = SystemClock.elapsedRealtime()) {
+        val track = recorder ?: return
+        if (!running) return
+        running = false
+        // Keep only the summary and its upload identity across process death. GPS fixes stay in memory.
+        val result = JSONObject().put("client_id", clientId).put("body", JSONObject(track.summary(now).toJson()))
+        store(context).edit().putString(scope, result.toString()).apply()
+    }
+
+    fun result(context: Context, owner: String): FieldRun? {
+        val encoded = store(context).getString(owner, null) ?: return null
+        val result = JSONObject(encoded)
+        return FieldRun(result.getJSONObject("body"), result.getString("client_id"))
+    }
+
+    fun clearResult(context: Context, owner: String, id: String) {
+        if (result(context, owner)?.clientId == id) store(context).edit().remove(owner).apply()
+    }
+
+    fun release() {
+        running = false
+        recorder = null
+        clientId = null
+        lastAccuracy = null
+        scope = ""
+    }
 }
+
+// Android can deny a service start, revoke location access or remove the provider between checks.
+private fun recordingUnavailable(e: RuntimeException) =
+    e is IllegalStateException || e is SecurityException || e is IllegalArgumentException
 
 class CardioService : Service(), LocationListener {
     companion object {
@@ -43,42 +86,58 @@ class CardioService : Service(), LocationListener {
         private const val ID = 43
     }
 
+    private var recordingId: String? = null
+
     override fun onBind(intent: Intent?) = null
 
-    @SuppressLint("MissingPermission") // checked before the service is started and again here
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             START -> {
-                if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) { stopSelf(); return START_NOT_STICKY }
-                val manager = getSystemService(LocationManager::class.java)
-                val provider = if (Build.VERSION.SDK_INT >= 31 && manager.hasProvider(LocationManager.FUSED_PROVIDER))
-                    LocationManager.FUSED_PROVIDER else LocationManager.GPS_PROVIDER
-                CardioState.recorder = GpsTrack.Recorder(intent.getStringExtra("activity") ?: "run", SystemClock.elapsedRealtime())
-                CardioState.running = true
-                CardioState.lastAccuracy = null
-                CardioState.provider = provider
-                getSystemService(NotificationManager::class.java).createNotificationChannel(
-                    NotificationChannel("cardio", getString(R.string.ft_cardio), NotificationManager.IMPORTANCE_LOW))
-                val notification = Notification.Builder(this, "cardio").setSmallIcon(R.drawable.ic_conditioning).setOngoing(true)
-                    .setContentTitle(getString(R.string.ft_cardio_recording)).setUsesChronometer(true)
-                    .setWhen(System.currentTimeMillis()).setCategory(Notification.CATEGORY_SERVICE)
-                    .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE))
-                    .addAction(Notification.Action.Builder(null, getString(R.string.timer_stop), PendingIntent.getService(this, 1,
-                        Intent(this, CardioService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)).build())
-                    .build()
-                if (Build.VERSION.SDK_INT >= 29) startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
-                else startForeground(ID, notification)
-                manager.removeUpdates(this)
-                manager.requestLocationUpdates(provider, 1000L, 0f, this, Looper.getMainLooper())
+                recordingId = CardioState.clientId
+                if (!CardioState.running) { stopSelf(); return START_NOT_STICKY }
+                if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                    CardioState.release()
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                try {
+                    registerLocationUpdates()
+                } catch (e: RuntimeException) {
+                    if (!recordingUnavailable(e)) throw e
+                    CardioState.release()
+                    stopSelf()
+                }
             }
-            STOP -> finish()
+            STOP -> if (intent.getStringExtra("recording") == CardioState.clientId || !CardioState.running) finish()
             else -> if (!CardioState.running) stopSelf()
         }
         return START_NOT_STICKY
     }
 
+    @SuppressLint("MissingPermission") // Checked on the main thread immediately before registration.
+    private fun registerLocationUpdates() {
+        val manager = getSystemService(LocationManager::class.java)
+        val provider = if (Build.VERSION.SDK_INT >= 31 && manager.hasProvider(LocationManager.FUSED_PROVIDER))
+            LocationManager.FUSED_PROVIDER else LocationManager.GPS_PROVIDER
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel("cardio", getString(R.string.ft_cardio), NotificationManager.IMPORTANCE_LOW))
+        val notification = Notification.Builder(this, "cardio").setSmallIcon(R.drawable.ic_conditioning).setOngoing(true)
+            .setContentTitle(getString(R.string.ft_cardio_recording)).setUsesChronometer(true)
+            .setWhen(System.currentTimeMillis()).setCategory(Notification.CATEGORY_SERVICE)
+            .setContentIntent(PendingIntent.getActivity(this, 0, Intent(Intent.ACTION_VIEW, android.net.Uri.parse("talos://tool/cardio"), this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE))
+            .addAction(Notification.Action.Builder(null, getString(R.string.timer_stop), PendingIntent.getService(this, 1,
+                Intent(this, CardioService::class.java).setAction(STOP).putExtra("recording", recordingId),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build())
+            .build()
+        if (Build.VERSION.SDK_INT >= 29) startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+        else startForeground(ID, notification)
+        manager.removeUpdates(this)
+        manager.requestLocationUpdates(provider, 1000L, 0f, this, Looper.getMainLooper())
+    }
+
     override fun onLocationChanged(location: Location) {
+        if (!CardioState.running || recordingId != CardioState.clientId) return
         val recorder = CardioState.recorder ?: return
         CardioState.lastAccuracy = if (location.hasAccuracy()) location.accuracy else null
         recorder.add(GpsTrack.Fix(location.elapsedRealtimeNanos / 1_000_000, location.latitude, location.longitude,
@@ -91,8 +150,7 @@ class CardioService : Service(), LocationListener {
     override fun onProviderDisabled(provider: String) = Unit
 
     private fun finish() {
-        if (CardioState.running) CardioState.endedAt = SystemClock.elapsedRealtime()
-        CardioState.running = false
+        CardioState.stop(this)
         getSystemService(LocationManager::class.java).removeUpdates(this)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -100,7 +158,7 @@ class CardioService : Service(), LocationListener {
 
     override fun onDestroy() {
         getSystemService(LocationManager::class.java).removeUpdates(this)
-        if (CardioState.running) { CardioState.endedAt = SystemClock.elapsedRealtime(); CardioState.running = false }
+        if (recordingId == CardioState.clientId) CardioState.stop(this)
         super.onDestroy()
     }
 }
@@ -130,7 +188,8 @@ internal class RouteSketch(context: Context, private val route: List<GpsTrack.Fi
 
 private fun MainActivity.pace(seconds: Double?) = seconds?.let { "%d:%02d".format((it / 60).toInt(), (it % 60).toInt()) } ?: "—"
 
-internal fun MainActivity.cardioSummary(body: JSONObject, panel: LinearLayout) {
+internal fun MainActivity.cardioSummary(run: FieldRun, panel: LinearLayout) {
+    val body = run.body
     val activity = body.getString("activity")
     text(getString(R.string.ft_cardio_named, getString(activityLabel(activity))), 20, getColor(R.color.on_hero), panel).instrumentType(display = true)
     val line = row(panel, center = true)
@@ -141,7 +200,7 @@ internal fun MainActivity.cardioSummary(body: JSONObject, panel: LinearLayout) {
     text(getString(R.string.ft_km), 18, getColor(R.color.on_hero), line).setPadding(dp(8), dp(14), 0, 0)
     val pace = if (body.isNull("avg_pace_s_per_km")) null else body.getDouble("avg_pace_s_per_km")
     text(getString(R.string.ft_cardio_line, clock(body.getLong("duration_s") * 1000), pace(pace)), 14, getColor(R.color.on_hero), panel)
-    CardioState.recorder?.route?.takeIf { it.size >= 2 && kotlin.math.abs(body.getDouble("distance_m") - CardioState.recorder!!.distanceM) < 0.01 }?.let {
+    CardioState.recorder?.route?.takeIf { it.size >= 2 && run.clientId == CardioState.clientId }?.let {
         panel.addView(RouteSketch(this, it.toList()), LinearLayout.LayoutParams(-1, dp(160)).apply { topMargin = dp(10) })
     }
     val splits = body.getJSONArray("splits_s")
@@ -168,11 +227,15 @@ internal fun MainActivity.cardioHome() {
     segments(ACTIVITIES.map { getString(activityLabel(it)) }, ACTIVITIES.indexOf(activity)) {
         prefs.edit().putString("activity", ACTIVITIES[it]).apply(); cardioHome()
     }
+    val lastSession = CardioState.result(this, bodyScope())
+    lastSession?.let { result ->
+        button(getString(R.string.ft_cardio_last)) { fieldResult(result) }
+    }
     val panel = card(hero = true)
     panel.addView(Measurement(this).apply { text = String.format(resources.configuration.locales[0], "%.2f", 0.0); textSize = 56f; setTextColor(getColor(R.color.signal)); instrumentType(numeric = true) })
     text(getString(R.string.ft_cardio_setup), 14, getColor(R.color.on_hero), panel)
     notice(getString(R.string.ft_cardio_limits))
-    button(getString(R.string.ft_cardio_start), primary = true) {
+    button(getString(if (lastSession == null) R.string.ft_cardio_start else R.string.ft_cardio_replace), primary = true) {
         val needed = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION) +
             (if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList())
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
@@ -180,9 +243,14 @@ internal fun MainActivity.cardioHome() {
             snack(getString(R.string.ft_location_needed))
             return@button
         }
-        startForegroundService(Intent(this, CardioService::class.java).setAction(CardioService.START).putExtra("activity", activity))
-        CardioState.running = true // the service confirms; avoids a setup flash before it starts
-        CardioState.recorder = GpsTrack.Recorder(activity, SystemClock.elapsedRealtime())
+        try {
+            startForegroundService(Intent(this, CardioService::class.java).setAction(CardioService.START))
+        } catch (e: RuntimeException) {
+            if (!recordingUnavailable(e)) throw e
+            snack(getString(R.string.ft_cardio_unavailable))
+            return@button
+        }
+        CardioState.start(bodyScope(), GpsTrack.Recorder(activity, SystemClock.elapsedRealtime()))
         cardioLive()
     }.apply { minHeight = dp(56); textSize = 17f }
     text(getString(R.string.ft_route_stays), 13)
@@ -199,25 +267,28 @@ internal fun MainActivity.cardioLive() {
     val paceLine = text("", 14, getColor(R.color.on_hero), panel)
     val gps = text("", 13)
     ticker(distance) {
-        val recorder = CardioState.recorder ?: return@ticker
+        val recorder = CardioState.recorder ?: run {
+            cardioHome()
+            snack(getString(R.string.ft_cardio_unavailable))
+            return@ticker
+        }
         if (!CardioState.running) return@ticker cardioStopped()
         val summary = recorder.summary(SystemClock.elapsedRealtime())
         distance.text = String.format(locale, "%.2f", recorder.distanceM / 1000)
-        time.text = clock(CardioState.elapsedMs())
+        time.text = clock(SystemClock.elapsedRealtime() - recorder.startMs)
         paceLine.text = getString(R.string.ft_pace_line, pace(summary.paceSPerKm), summary.splitsS.size)
         gps.text = CardioState.lastAccuracy?.let { getString(R.string.ft_gps_accuracy, String.format(locale, "%.0f", it)) }
             ?: getString(R.string.ft_gps_waiting)
     }
     button(getString(R.string.ft_cardio_stop), primary = true) {
-        startService(Intent(this, CardioService::class.java).setAction(CardioService.STOP))
-        CardioState.endedAt = SystemClock.elapsedRealtime(); CardioState.running = false
+        startService(Intent(this, CardioService::class.java).setAction(CardioService.STOP).putExtra("recording", CardioState.clientId))
+        CardioState.stop(this)
         cardioStopped()
     }.apply { minHeight = dp(56); textSize = 17f }
     text(getString(R.string.ft_cardio_background), 13)
 }
 
 private fun MainActivity.cardioStopped() {
-    val recorder = CardioState.recorder ?: return cardioHome()
-    val end = if (CardioState.endedAt > recorder.startMs) CardioState.endedAt else SystemClock.elapsedRealtime()
-    fieldResult(FieldRun(JSONObject(recorder.summary(end).toJson())))
+    val result = CardioState.result(this, bodyScope()) ?: return cardioHome()
+    fieldResult(result)
 }

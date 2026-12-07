@@ -85,6 +85,8 @@ class AppChecks : Instrumentation() {
                 exerciseGuideChecks(this)
                 setupAndFigureChecks(this)
             }
+            else if (only == "health-scope") healthScopeCheck(this)
+            else if (only == "cardio-recovery") cardioRecoveryCheck(this)
             else if (only == "exercise-guides") exerciseGuideChecks(this)
             else if (only == "capture-parity") output.putString("parity", capture.parity())
             else if (only == "capture-visual") capture.visual()

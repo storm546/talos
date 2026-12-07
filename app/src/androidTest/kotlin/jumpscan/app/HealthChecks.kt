@@ -208,6 +208,60 @@ internal fun healthChecks(test: Instrumentation) {
     }
 }
 
+/** Local account and date regression checks, including the Today row shown for an actual read result. */
+internal fun healthScopeCheck(test: Instrumentation) {
+    val context = test.targetContext
+    val account = context.getSharedPreferences("account", 0)
+    val health = context.getSharedPreferences("health", 0)
+    check(listOf("token", "user_id", "server").none(account::contains) && health.all.isEmpty()) { "Use a clean test profile" }
+    val host = test.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+    try {
+        test.runOnMainSync {
+            val today = LocalDate.now()
+            val session = Instant.ofEpochSecond(1_700_000_000L)
+            val server = "http://127.0.0.1:9"
+            fun signIn(id: Long, address: String = server): TodayAccount {
+                account.edit().putString("server", address).putLong("user_id", id).putString("token", "test-token").apply()
+                return checkNotNull(context.todayAccount())
+            }
+            val first = signIn(41)
+            health.edit().putString("handled", session.epochSecond.toString()).apply()
+            check(context.handledSessions().isEmpty())
+            context.handleSession(session)
+            host.home()
+            var cards = checkNotNull(host.page.findViewWithTag<LinearLayout>("today-cards"))
+            check(host.applyHealthSteps(cards, first, today, 4412L))
+            val tile = checkNotNull(cards.findViewWithTag<View>("card-steps"))
+            check(tile.contentDescription?.contains(String.format(host.locale, "%,d", 4412)) == true)
+            val refused = HealthReader(context).steps(emptySet())
+            check(refused == null && host.applyHealthSteps(cards, first, today, refused))
+            check(cards.findViewWithTag<View>("card-steps") == null)
+
+            val second = signIn(42)
+            host.home()
+            cards = checkNotNull(host.page.findViewWithTag<LinearLayout>("today-cards"))
+            check(context.handledSessions().isEmpty() && cards.findViewWithTag<View>("card-steps") == null)
+            check(!host.applyHealthSteps(cards, first, today, 9900L))
+            check(!host.applyHealthSteps(cards, second, today.minusDays(1), 4412L))
+            check(cards.findViewWithTag<View>("card-steps") == null)
+            check(host.applyHealthSteps(cards, second, today, 0L))
+            check(cards.findViewWithTag<View>("card-steps") != null)
+            host.clearHealthToday(cards)
+            check(cards.findViewWithTag<View>("card-steps") == null)
+            signIn(41, "http://127.0.0.1:10")
+            check(context.handledSessions().isEmpty())
+            signIn(41)
+            check(context.handledSessions() == listOf(session))
+        }
+    } finally {
+        test.runOnMainSync {
+            account.edit().remove("server").remove("user_id").remove("token").apply()
+            health.edit().clear().apply()
+            host.finish()
+        }
+    }
+}
+
 /** Health Connect screens against a seeded server, saved as files/health-<language>-<name>.png. */
 internal class HealthStudio(private val test: Instrumentation, private val server: String) {
     fun screens() {

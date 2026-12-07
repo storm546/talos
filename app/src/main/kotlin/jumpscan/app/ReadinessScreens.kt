@@ -146,8 +146,8 @@ internal fun MainActivity.sessionsScreen(day: String = todayLocal(), message: St
     button(getString(R.string.rd_save_session), primary = true, parent = form) {
         val m = minutesField.value().toIntOrNull(); val r = rpe.value().toIntOrNull()
         if (m == null || m !in 0..600 || r == null || r !in 0..10) { snack(getString(R.string.rd_session_invalid)); return@button }
-        healthStart?.let { handleSession(it) }
-        saveFeature(FeatureWrite.SESSION, JSONObject().put("day", day).put("kind", kind).put("minutes", m).put("rpe", r), day) { _, note ->
+        saveFeature(FeatureWrite.SESSION, JSONObject().put("day", day).put("kind", kind).put("minutes", m).put("rpe", r), day) { status, note ->
+            if (status == R.string.feature_saved || status == R.string.saved_pending) healthStart?.let { handleSession(it) }
             sessionsScreen(day, note)
         }
     }

@@ -102,6 +102,9 @@
     <string name="ft_split_km">Kilometre %1$d</string>
     <string name="ft_cardio_setup">Distance, pace and splits from the phone\'s location. Recording continues with the screen off.</string>
     <string name="ft_cardio_limits">GPS readings drift by a few metres: fixes worse than 25 m are skipped and standing still adds nothing, so short distances read slightly low. Needs a real phone outdoors.</string>
+    <string name="ft_cardio_last">Review last unsaved session</string>
+    <string name="ft_cardio_unavailable">Recording could not start. Check location access and try again.</string>
+    <string name="ft_cardio_replace">Start recording to replace this summary</string>
     <string name="ft_cardio_start">Start recording</string>
     <string name="ft_cardio_stop">Stop and see summary</string>
     <string name="ft_cardio_recording">Recording</string>

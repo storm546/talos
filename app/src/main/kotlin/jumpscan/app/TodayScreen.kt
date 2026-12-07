@@ -79,6 +79,7 @@ private fun clockOf(at: Long) = java.time.Instant.ofEpochMilli(at).atZone(java.t
     .format(DateTimeFormatter.ofPattern("HH:mm"))
 
 internal fun MainActivity.home(message: String? = null) {
+    healthSteps = null
     val signedIn = token().isNotEmpty()
     layout(getString(R.string.ui_today), "home", headline = false, menu = if (!signedIn) null else { anchor ->
         android.widget.PopupMenu(this, anchor).apply {
@@ -124,7 +125,7 @@ internal fun MainActivity.home(message: String? = null) {
             settingRow(cardIcon(key), getString(cardTitle(key)), getString(R.string.today_show), group) { hideCard(key, false); home() }
         }
     }
-    healthToday(cards)
+    if (resumed) healthToday(cards)
     pendingControls()
     refreshToday()
     // Pull down at the top of the page to reload; the system overscroll stretch is the visual, the status line the answer.
@@ -147,6 +148,7 @@ internal fun MainActivity.home(message: String? = null) {
 private fun MainActivity.pullRefresh() {
     page.findViewWithTag<android.widget.TextView>("today-status")?.text = stamp(getString(R.string.today_loading))
     page.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+    page.findViewWithTag<LinearLayout>("today-cards")?.let { healthToday(it) }
     refreshToday()
 }
 

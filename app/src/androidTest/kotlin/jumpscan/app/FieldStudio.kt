@@ -53,6 +53,49 @@ internal fun fieldChecks(test: Instrumentation): String {
     return cueToneCheck()
 }
 
+/** Stop through the notification service action, then recover the summary without a GPS or server fixture. */
+internal fun cardioRecoveryCheck(test: Instrumentation) {
+    val context = test.targetContext
+    val host = test.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+    val owner = host.bodyScope()
+    var id = ""
+    try {
+        check(CardioState.result(context, owner) == null && !CardioState.running) { "Use a clean test profile" }
+        val track = sampleRun(SystemClock.elapsedRealtime() - 864_000)
+        test.runOnMainSync {
+            CardioState.start(owner, track)
+            id = CardioState.clientId!!
+            context.startService(Intent(context, CardioService::class.java).setAction(CardioService.STOP).putExtra("recording", id))
+        }
+        val deadline = SystemClock.elapsedRealtime() + 5_000
+        while (CardioState.result(context, owner) == null && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(50)
+        val stopped = checkNotNull(CardioState.result(context, owner))
+        check(stopped.clientId == id && stopped.body.getLong("duration_s") >= 864)
+        check(stopped.body.getDouble("distance_m") == JSONObject(track.summary(track.startMs + 864_000).toJson()).getDouble("distance_m"))
+        check(!stopped.body.has("route") && CardioState.result(context, "$owner-other") == null)
+        test.runOnMainSync {
+            CardioState.stop(context, track.startMs + 999_000)
+            CardioState.release() // Simulate losing the in-memory route and activity result.
+            CardioState.clearResult(context, owner, UUID.randomUUID().toString())
+            host.openTool("cardio")
+            val matches = arrayListOf<View>()
+            host.page.findViewsWithText(matches, host.getString(R.string.ft_cardio_last), View.FIND_VIEWS_WITH_TEXT)
+            check(matches.filterIsInstance<Button>().single().performClick())
+            val opened = checkNotNull(host.lastField)
+            check(opened.clientId == id && opened.body.toString() == stopped.body.toString())
+        }
+    } finally {
+        test.runOnMainSync {
+            if (id.isNotEmpty()) {
+                CardioState.clearResult(context, owner, id)
+                CardioState.release()
+            }
+            host.finish()
+        }
+    }
+    check(CardioState.result(context, owner) == null)
+}
+
 /** A clip captured at 120 fps but stored with 30 fps timestamps is refused before any pose work. */
 private fun slowMotionCheck(test: Instrumentation) {
     check(!captureRateMismatch(null, 30.0) && !captureRateMismatch(Double.NaN, 30.0) && !captureRateMismatch(30.0, 29.2) &&
@@ -143,21 +186,22 @@ internal class FieldStudio(private val test: Instrumentation, private val server
             test.runOnMainSync { host.speedSetup("reaction") }; shot("reaction-setup", "field_speed")
             live("reaction-live", "reaction")
             result("reaction-result", FIELD_SAMPLES[4], JSONObject().put("cue_clock", "audio"))
-            test.runOnMainSync { CardioState.running = false; CardioState.recorder = null; host.cardioHome() }; shot("cardio-setup", "cardio")
+            test.runOnMainSync { CardioState.release(); host.cardioHome() }; shot("cardio-setup", "cardio")
             // A recorded run injected into the service state (GPS needs a real phone outdoors).
             val start = SystemClock.elapsedRealtime() - 217 * 4_000L
-            test.runOnMainSync { CardioState.recorder = sampleRun(start); CardioState.running = true; CardioState.lastAccuracy = 6f; host.cardioLive() }
+            test.runOnMainSync { CardioState.start(host.bodyScope(), sampleRun(start)); CardioState.lastAccuracy = 6f; host.cardioLive() }
             shot("cardio-live", "cardio")
             test.runOnMainSync {
-                CardioState.running = false; CardioState.endedAt = start + 216 * 4_000L
-                host.fieldResult(FieldRun(JSONObject(CardioState.recorder!!.summary(CardioState.endedAt).toJson())))
+                CardioState.stop(context, start + 216 * 4_000L)
+                host.cardioHome()
+                views(host.page).filterIsInstance<android.widget.TextView>().single { it.text == host.getString(R.string.ft_cardio_last) }.performClick()
             }
             shot("cardio-result", "field_result")
             scrollDown(); shot("cardio-result-end", "field_result")
             test.runOnMainSync { host.records() }; shot("records", "records")
             scrollDown(); shot("records-end", "records")
         } finally {
-            test.runOnMainSync { CardioState.running = false; CardioState.recorder = null; host.finish() }
+            test.runOnMainSync { CardioState.clientId?.let { CardioState.clearResult(context, host.bodyScope(), it) }; CardioState.release(); host.finish() }
         }
     }
 }

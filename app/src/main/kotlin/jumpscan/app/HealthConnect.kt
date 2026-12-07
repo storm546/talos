@@ -121,7 +121,7 @@ internal class HealthReader(context: Context, private val zone: ZoneId = ZoneId.
     fun steps(granted: Set<String>, now: Instant = Instant.now()): Long? =
         if (HealthPermission.getReadPermission(StepsRecord::class) !in granted) null
         else runBlocking { client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL),
-            TimeRangeFilter.between(startOf(LocalDate.now(zone)), now)))[StepsRecord.COUNT_TOTAL] }
+            TimeRangeFilter.between(startOf(now.atZone(zone).toLocalDate()), now)))[StepsRecord.COUNT_TOTAL] }
 
     /** Exercise sessions of today and yesterday that fit a training session (1 to 600 minutes). */
     fun sessions(granted: Set<String>, now: Instant = Instant.now()): List<HealthSession> =
@@ -131,13 +131,19 @@ internal class HealthReader(context: Context, private val zone: ZoneId = ZoneId.
         }.filter { it.minutes in 1..600 }
 }
 
-/** Starts of Health Connect sessions the athlete already added or turned down, kept on the phone. */
-internal fun Context.handledSessions(): List<Instant> = getSharedPreferences("health", Context.MODE_PRIVATE)
-    .getString("handled", "").orEmpty().split(',').mapNotNull { it.toLongOrNull()?.let(Instant::ofEpochSecond) }
+/** The previous device-wide "handled" list had no owner. Each signed-in athlete starts with a fresh list. */
+private fun Context.handledKey() = todayAccount()?.takeIf { it.id > 0 }?.let { "handled:${it.id}:${it.server}" }
+
+internal fun Context.handledSessions(): List<Instant> {
+    val key = handledKey() ?: return emptyList()
+    return getSharedPreferences("health", Context.MODE_PRIVATE).getString(key, "").orEmpty()
+        .split(',').mapNotNull { it.toLongOrNull()?.let(Instant::ofEpochSecond) }
+}
 
 internal fun Context.handleSession(start: Instant) {
-    val kept = (handledSessions() + start).takeLast(50).joinToString(",") { it.epochSecond.toString() }
-    getSharedPreferences("health", Context.MODE_PRIVATE).edit().putString("handled", kept).apply()
+    val key = handledKey() ?: return
+    val kept = (handledSessions() + start).map { it.epochSecond }.distinct().takeLast(50).joinToString(",")
+    getSharedPreferences("health", Context.MODE_PRIVATE).edit().putString(key, kept).apply()
 }
 
 internal fun MainActivity.requestHealth(then: (Set<String>) -> Unit) {
@@ -262,14 +268,31 @@ internal fun MainActivity.sessionName(session: HealthSession): String = session.
     else -> R.string.hc_workout
 })
 
-/** Today: steps on the readiness card and workouts Talos does not know yet, offered as training sessions. */
+internal fun MainActivity.clearHealthToday(cards: LinearLayout) {
+    page.findViewWithTag<LinearLayout>("health-sessions")?.let { page.removeView(it) }
+    if (healthSteps != null) {
+        healthSteps = null
+        redrawCard(cards, "steps")
+    }
+}
+
+/** Ignore a late read from a previous account or day. A missing or revoked reading clears the count. */
+internal fun MainActivity.applyHealthSteps(cards: LinearLayout, owner: TodayAccount, day: LocalDate, steps: Long?): Boolean {
+    if (owner != todayAccount() || day != LocalDate.now()) return false
+    if (steps != healthSteps) { healthSteps = steps; redrawCard(cards, "steps") }
+    return true
+}
+
+/** Today shows the current step count and offers workouts the athlete has not handled yet. */
 internal fun MainActivity.healthToday(cards: LinearLayout) {
+    clearHealthToday(cards)
+    val owner = todayAccount() ?: return
     if (healthStatus() != HealthConnectClient.SDK_AVAILABLE) return
     val slot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = "health-sessions" }
     page.addView(slot, page.indexOfChild(cards)) // above the cards: it asks for a decision
     val reader = HealthReader(applicationContext); val api = featureApi(); val handled = handledSessions()
     val today = LocalDate.now()
-    later(cards, {
+    later(slot, {
         val granted = reader.granted()
         val sessions = reader.sessions(granted)
         // Workouts logged in Talos count as known; offline, only the phone's own list is used.
@@ -279,8 +302,8 @@ internal fun MainActivity.healthToday(cards: LinearLayout) {
         }.getOrDefault(emptyList())
         reader.steps(granted) to unknownSessions(sessions, handled + workouts)
     }) { found ->
-        val (steps, sessions) = found ?: return@later
-        if (steps != null && steps != healthSteps) { healthSteps = steps; redrawCard(cards, "readiness") }
+        if (!applyHealthSteps(cards, owner, today, found?.first)) return@later
+        val sessions = found?.second.orEmpty()
         if (sessions.isEmpty()) return@later
         eyebrow(getString(R.string.hc_title), slot).setPadding(0, dp(18), 0, 0)
         sessions.sortedByDescending { it.start }.take(3).forEach { session ->

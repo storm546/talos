@@ -102,6 +102,9 @@
     <string name="ft_split_km">Километър %1$d</string>
     <string name="ft_cardio_setup">Разстояние, темпо и километри от местоположението на телефона. Записът продължава при изключен екран.</string>
     <string name="ft_cardio_limits">GPS отклонява с няколко метра: точки с грешка над 25 м се пропускат, а стоенето на място не добавя нищо, затова къси разстояния излизат леко по-малки. Нужен е истински телефон навън.</string>
+    <string name="ft_cardio_last">Преглед на последната незапазена тренировка</string>
+    <string name="ft_cardio_unavailable">Записът не започна. Проверете достъпа до местоположението и опитайте отново.</string>
+    <string name="ft_cardio_replace">Нов запис, който ще замени това обобщение</string>
     <string name="ft_cardio_start">Започнете записа</string>
     <string name="ft_cardio_stop">Спрете и вижте обобщението</string>
     <string name="ft_cardio_recording">Записва се</string>
