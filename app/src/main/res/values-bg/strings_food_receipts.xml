@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="food_photo_saved_review">Провери записаното хранене</string>
+    <string name="food_photo_saved_differs">Сравни запазените записи с последния си преглед. Отвори дневника и докосни запис, за да го редактираш.</string>
+    <string name="food_photo_saved_unconfirmed">Talos не успя да потвърди всички записи. Провери дневника, преди да запишеш храненето отново.</string>
+    <string name="food_photo_saved_values">Записани храни</string>
+    <string name="food_photo_open_diary">Отвори дневника</string>
+</resources>

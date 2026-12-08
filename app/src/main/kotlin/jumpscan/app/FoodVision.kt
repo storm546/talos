@@ -225,7 +225,8 @@ private fun photoSource(item: JSONObject): Int? = when (item.optString("source")
     else -> null
 }
 
-private fun MainActivity.photoReviewForm(day: String, items: MutableList<PhotoReviewItem>, message: String? = null) {
+private fun MainActivity.photoReviewForm(day: String, items: MutableList<PhotoReviewItem>, message: String? = null,
+                                         earlierSources: Map<String, Set<String>> = emptyMap()) {
     layout(getString(R.string.food_photo_review), "food_photo_review")
     featureError(message)
     text(localDate(day, locale) + " · " + getString(R.string.food_photo_estimates), 13)
@@ -267,7 +268,7 @@ private fun MainActivity.photoReviewForm(day: String, items: MutableList<PhotoRe
                     .put("name_bg", replacement.opt("name_bg")).put("name_en", replacement.opt("name_en")).put("grams", 100.0)
                 for (key in nutrients.keys) match.put(key, replacement.optDouble(key, 0.0))
                 items[index] = review.copy(food = match, selected = review.selected || !hasValues(item), chosenSource = sourceLabel(replacement))
-                photoReviewForm(day, items)
+                photoReviewForm(day, items, earlierSources = earlierSources)
                 val scroll = page.parent as ScrollView
                 scroll.post { scroll.scrollTo(0, scrollY) }
             }
@@ -323,12 +324,87 @@ private fun MainActivity.photoReviewForm(day: String, items: MutableList<PhotoRe
         }
         if (entries.length() == 0) return@button
         val api = featureApi()
-        // The batch route answers with a JSON array, so the body is not parsed as an object here.
-        work(getString(R.string.feature_saving), { api.send("POST", "/api/food-logs/batch", JSONObject().put("entries", entries)) },
-            { nutritionHome(day, getString(R.string.ai_entry_logged, entries.length())) }, { photoReviewForm(day, items, it) })
+        val requested = entries.objects().associateBy { it.getString("client_id") }
+        val sources = earlierSources + requested.mapValues { (id, entry) -> earlierSources[id].orEmpty() + entry.photoSourceRef() }
+        val omitted = earlierSources.keys - requested.keys
+        work(getString(R.string.feature_saving), {
+            val response = api.send("POST", "/api/food-logs/batch", JSONObject().put("entries", entries))
+            val received = runCatching { JSONArray(response).objects() }.getOrDefault(emptyList())
+            val saved = received.filter { it.optLong("id") > 0 && it.optString("client_id") in requested }
+            val complete = saved.size == requested.size && received.size == saved.size &&
+                saved.map { it.getString("client_id") }.toSet() == requested.keys
+            // After a lost reply, omitted rows may already be in the diary.
+            val extras = if (omitted.isEmpty()) emptyList() else runCatching { api.savedPhotoRows(day, omitted) }.getOrNull()
+            val matches = complete && extras?.isEmpty() == true && saved.all { row ->
+                val id = row.getString("client_id")
+                row.matchesPhotoRequest(requested.getValue(id), sources.getValue(id))
+            }
+            PhotoBatchReceipt(saved + extras.orEmpty(), matches, complete && extras != null)
+        }, { receipt ->
+            if (receipt.matches) nutritionHome(day, getString(R.string.ai_entry_logged, receipt.rows.size))
+            else photoReceiptReview(day, receipt)
+        }, { photoReviewForm(day, items, it, sources) })
     }.apply { tag = "food-photo-confirm" }
     refresh()
     button(getString(R.string.food_photo_add_manually), look = ActionTone.TEXT) { foods(day) }
+}
+
+private data class PhotoBatchReceipt(val rows: List<JSONObject>, val matches: Boolean, val complete: Boolean)
+
+private fun JSONObject.photoSourceRef() = when {
+    !isNull("food_id") -> "food:${getLong("food_id")}"
+    !isNull("catalog_id") -> "catalogue:${getString("catalog_id")}"
+    else -> "quick"
+}
+
+private fun JSONObject.matchesPhotoRequest(entry: JSONObject, possibleSources: Set<String>): Boolean {
+    if (optString("day") != entry.optString("day") || optString("meal") != entry.optString("meal")) return false
+    if (!entry.isNull("food_id")) return optLong("food_id") == entry.getLong("food_id") &&
+        optDouble("grams") == entry.getDouble("grams")
+    if (!entry.isNull("catalog_id")) {
+        // Existing servers return the materialised food id. If the catalogue choice changed, the id alone is ambiguous.
+        val catalogMatches = if (isNull("catalog_id")) possibleSources.size == 1
+            else optString("catalog_id") == entry.getString("catalog_id")
+        return optLong("food_id") > 0 && optDouble("grams") == entry.getDouble("grams") && catalogMatches
+    }
+    return isNull("food_id") && isNull("grams") && optString("label") == entry.getString("label") &&
+        listOf("kcal", "protein_g", "carbs_g", "fat_g").all { optDouble(it) == entry.getDouble(it) }
+}
+
+private fun FeatureApi.savedPhotoRows(day: String, ids: Set<String>): List<JSONObject> = buildList {
+    var offset = 0
+    while (size < ids.size) {
+        val rows = array("/api/food-logs?from=$day&to=$day&limit=100&offset=$offset")
+        addAll(rows.filter { it.optLong("id") > 0 && it.optString("client_id") in ids })
+        if (rows.size < 100) break
+        offset += rows.size
+    }
+}
+
+private fun MainActivity.photoReceiptReview(day: String, receipt: PhotoBatchReceipt) {
+    layout(getString(R.string.food_photo_saved_review), "food_photo_review")
+    notice(getString(if (receipt.complete) R.string.food_photo_saved_differs else R.string.food_photo_saved_unconfirmed),
+        caution = true)
+    if (receipt.rows.isNotEmpty()) section(R.string.food_photo_saved_values)
+    for (row in receipt.rows) {
+        val grams = row.optDouble("grams").takeIf { it.isFinite() && it > 0 }
+        val energy = row.optDouble("kcal").takeIf { it.isFinite() }?.let { kcalText(it) }
+        val macros = if (grams != null) emptyList() else listOf(
+            "protein_g" to R.string.macro_p, "carbs_g" to R.string.macro_c, "fat_g" to R.string.macro_f
+        ).mapNotNull { (key, label) ->
+            row.optDouble(key).takeIf { it.isFinite() }?.let { "${getString(label)} ${gramText(it)}" }
+        }
+        val date = row.optString("day").takeIf { it.isNotBlank() }?.let { localDate(it, locale) }
+        val meal = runCatching { mealName(row.getString("meal")) }.getOrNull()
+        val details = listOfNotNull(date, meal, grams?.let { gramText(it) }, energy) + macros
+        val panel = card()
+        text(foodName(row), 16, parent = panel)
+        text(details.joinToString(" · "), 14, parent = panel)
+    }
+    val actualDay = receipt.rows.map { it.optString("day") }.distinct().singleOrNull()
+        ?.takeIf { runCatching { java.time.LocalDate.parse(it) }.isSuccess }
+    button(getString(R.string.food_photo_open_diary), primary = true) { nutritionHome(actualDay ?: day) }
+        .tag = "food-photo-open-diary"
 }
 
 private fun MainActivity.photoMatchSearch(name: String, selected: (JSONObject) -> Unit) {

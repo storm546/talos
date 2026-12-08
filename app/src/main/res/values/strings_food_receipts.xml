@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="food_photo_saved_review">Check your saved meal</string>
+    <string name="food_photo_saved_differs">Check the saved entries against your latest review. Open the diary and tap an entry to edit it.</string>
+    <string name="food_photo_saved_unconfirmed">Talos could not verify every saved entry. Check the diary before logging this meal again.</string>
+    <string name="food_photo_saved_values">Saved entries</string>
+    <string name="food_photo_open_diary">Open food diary</string>
+</resources>

@@ -34,6 +34,7 @@ internal class NutritionStudio(private val test: Instrumentation) {
     private val sourceDay = today.minusDays(3).toString()
     private val copies = ConcurrentLinkedQueue<JSONObject>()
     private val photoBatches = ConcurrentLinkedQueue<JSONObject>()
+    private val savedPhotoRows = mutableMapOf<String, JSONObject>()
 
     private fun food(id: Long?, bg: String, en: String, kcal: Double, p: Double, c: Double, f: Double, servings: String = "[]",
                      extra: String = "") = JSONObject("""{"id":${id ?: "null"},"name_bg":"$bg","name_en":"$en","kcal":$kcal,"protein_g":$p,
@@ -124,7 +125,7 @@ internal class NutritionStudio(private val test: Instrumentation) {
             base == "/api/food-logs" && method == "GET" -> {
                 val from = path.substringAfter("from=").substringBefore('&')
                 val to = path.substringAfter("&to=").substringBefore('&')
-                val rows = if (from == to) logs else if (sourceDay in from..to)
+                val rows = if (from == to) savedPhotoRows.values.filter { it.getString("day") == from } + logs else if (sourceDay in from..to)
                     listOf(log(7, "dinner", bread, 64.0, "1 филия", 2.0), log(6, "dinner", chicken, 172.0, "1 филе", 1.0))
                         .map { it.put("day", sourceDay) }
                 else emptyList()
@@ -135,8 +136,17 @@ internal class NutritionStudio(private val test: Instrumentation) {
                 201 to "[]"
             }
             base == "/api/food-logs/batch" && method == "POST" -> {
-                photoBatches.add(JSONObject(body))
-                if (photoBatches.size == 1) 503 to """{"detail":"Test retry"}""" else 201 to "[]"
+                val batch = JSONObject(body)
+                photoBatches.add(batch)
+                val saved = batch.getJSONArray("entries").objects().map { entry ->
+                    val id = entry.getString("client_id")
+                    savedPhotoRows.getOrPut(id) {
+                        val food = listOf(oats, yoghurt, chicken, bread).single { it.getLong("id") == entry.getLong("food_id") }
+                        log(101L + savedPhotoRows.size, entry.getString("meal"), food, entry.getDouble("grams"), null, null)
+                            .put("client_id", id).put("day", entry.getString("day"))
+                    }
+                }
+                if (photoBatches.size == 1) 503 to """{"detail":"Test retry"}""" else 201 to JSONArray(saved).toString()
             }
             base == "/api/foods/recent" -> 200 to JSONArray(listOf(oats, yoghurt, chicken, bread, shake)).toString()
             base == "/api/foods" && path.startsWith("/api/foods?q=nomatch&") -> 200 to "[]"
@@ -316,14 +326,39 @@ internal class NutritionStudio(private val test: Instrumentation) {
             test.runOnMainSync {
                 check(photoBatches.size == 1)
                 check(photoGrams(0).value() == "111.5" && photoGrams(1).value() == "72.5" && !photoIncluded(2))
+                host.page.findViewWithTag<Switch>("food-photo-include-0").isChecked = false
+                photoGrams(1).setText("84.5")
             }
             click("food-photo-confirm")
-            shot("photo-match-saved", "nutrition")
-            check(photoBatches.size == 2 && photoBatches.first().toString() == photoBatches.last().toString())
-            val entries = photoBatches.last().getJSONArray("entries").objects()
+            shot("photo-match-receipt", "food_photo_review")
+            check(photoBatches.size == 2)
+            val entries = photoBatches.first().getJSONArray("entries").objects()
             check(entries.map { it.getLong("food_id") } == listOf(11L, 12L))
             check(entries.map { it.getDouble("grams") } == listOf(111.5, 72.5))
             check(entries.all { it.getString("day") == destination && it.getString("meal") == "snack" })
+            val retry = photoBatches.last().getJSONArray("entries").objects().single()
+            check(retry.getString("client_id") == entries.last().getString("client_id") && retry.getDouble("grams") == 84.5)
+            test.runOnMainSync {
+                val shown = texts(host.page)
+                check(host.getString(R.string.food_photo_saved_differs) in shown)
+                check(shown.any { it.contains(host.gramText(111.5)) } && shown.any { it.contains(host.gramText(72.5)) })
+                check(shown.none { it.contains(host.gramText(84.5)) })
+            }
+            click("food-photo-open-diary")
+            shot("photo-match-saved", "nutrition")
+            test.runOnMainSync {
+                val description = "${host.foodName(yoghurt)}, ${host.gramText(72.5)},"
+                val entry = views(host.page).single { it.contentDescription?.startsWith(description) == true }
+                check(entry.performClick())
+            }
+            check(test.screenOf(host, "food_log") == "food_log")
+
+            test.runOnMainSync { host.photoReview(day, listOf(photo[0])) }
+            click("food-photo-confirm")
+            check(test.screenOf(host, "nutrition") == "nutrition")
+            test.runOnMainSync {
+                check(photoBatches.size == 3 && host.getString(R.string.ai_entry_logged, 1) in texts(host.page))
+            }
 
             test.runOnMainSync { host.foodLog(day, oats) }; shot("serving", "food_log")
             scroll("serving-meal", "food_log", 1f)
