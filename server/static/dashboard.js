@@ -266,9 +266,7 @@ function sessionWhen(iso) {
   return cell;
 }
 function apiDay() {
-  const now = new Date();
-  const parts = new Intl.DateTimeFormat('en-CA', {timeZone:'UTC', year:'numeric', month:'2-digit', day:'2-digit'}).format(now);
-  return parts.replace(/\//g, '-');
+  return apiDayOf(new Date());
 }
 function node(tag, text, className) {const result = document.createElement(tag); if (text != null) result.textContent = text; if (className) result.className = className; return result;}
 function message(key) {$('message').textContent = key ? t(key) : '';}
@@ -508,12 +506,13 @@ async function loadView(view, liveRefresh) {
   let data;
   const staff = state.user.role !== 'athlete';
   if (view === 'team') {
+    const teamDay = apiDay();
     const [athletes, todayCheckins, sessions, teamFlights] = await Promise.all([
-      allPages('/api/athletes'), api('/api/checkins/team?day=' + apiDay()), allPages('/api/sessions'), api('/api/jumps?limit=100')]);
+      allPages('/api/athletes'), api('/api/checkins/team?day=' + teamDay), allPages('/api/sessions'), api('/api/jumps?limit=100')]);
     const lastSession = sessions.filter(session => !session.cancelled && Date.parse(session.starts_at) <= Date.now())
       .sort((first, second) => Date.parse(second.starts_at) - Date.parse(first.starts_at))[0];
     const lastReport = lastSession ? await api('/api/sessions/' + lastSession.id + '/report') : null;
-    data = {athletes, todayCheckins, lastSession, lastReport, teamFlights};
+    data = {athletes, todayCheckins, lastSession, lastReport, teamFlights, teamDay};
   }
   if (view === 'today') {
     const id = state.user.id;
@@ -642,6 +641,74 @@ function athleteLink(athlete, name) {
   link.textContent = name || athlete.name;
   return link;
 }
+Object.assign(dictionary.en, {
+  teamFollowup:'Follow-up', teamMissingCheckins:'Missing check-ins', teamUnfinishedTests:'Unfinished tests',
+  teamEveryoneChecked:'Everyone checked in today.', teamAthleteHistory:'Athlete history', teamMore:'More'
+});
+Object.assign(dictionary.bg, {
+  teamFollowup:'За проследяване', teamMissingCheckins:'Липсващи отбелязвания', teamUnfinishedTests:'Незавършени тестове',
+  teamEveryoneChecked:'Днес всички са се отбелязали.', teamAthleteHistory:'Дневник на спортиста', teamMore:'Още'
+});
+function teamDisclosure(id, title, count) {
+  const wrap = node('details', null, 'team-disclosure');
+  wrap.id = id;
+  wrap.dataset.keepOpen = '';
+  const control = node('summary');
+  control.id = id + '-control';
+  control.append(node('span', title));
+  if (count != null) control.append(node('strong', format(count), 'team-disclosure-count'));
+  wrap.append(control);
+  return wrap;
+}
+function teamFollowup() {
+  const panel = node('section', null, 'team-followup');
+  const title = node('h2', t('teamFollowup'));
+  title.id = 'team-followup-title';
+  panel.setAttribute('aria-labelledby', title.id);
+  const roster = new Map(state.athletes.map(athlete => [athlete.id, athlete]));
+  const missing = state.todayCheckins.filter(row => !row.checkin);
+  const incomplete = (state.lastReport?.athletes || []).filter(row => row.trials_done < row.trials);
+  const checkins = teamDisclosure('team-missing-checkins', t('teamMissingCheckins'), missing.length);
+  const tests = teamDisclosure('team-unfinished-tests', t('teamUnfinishedTests'), state.lastReport ? incomplete.length : null);
+  const missingRows = node('ul', null, 'team-action-list');
+  for (const row of missing) {
+    const item = node('li');
+    const athlete = roster.get(row.athlete_id);
+    if (athlete) {
+      const link = athleteLink(athlete, row.name);
+      link.id = 'team-checkin-' + row.athlete_id;
+      item.append(link);
+    } else item.append(node('span', row.name));
+    missingRows.append(item);
+  }
+  checkins.append(missing.length ? missingRows : node('p', t(state.todayCheckins.length ? 'teamEveryoneChecked' : 'noAthletes'), 'muted'));
+  if (state.lastReport && state.lastSession) {
+    tests.append(node('p', state.lastSession.title + ' · ' + dateTime(state.lastSession.starts_at), 'muted'));
+    if (incomplete.length) {
+      const pendingRows = node('ul', null, 'team-action-list');
+      for (const row of incomplete) {
+        const item = node('li');
+        const athlete = roster.get(row.athlete_id);
+        const attempts = format(row.trials_done) + t('attemptsOf') + format(row.trials) + ' ' + t('trials').toLocaleLowerCase(locale());
+        const link = athlete ? athleteLink(athlete, row.name) : node('span', row.name);
+        if (athlete) link.id = 'team-unfinished-' + row.athlete_id;
+        link.append(node('small', attempts));
+        item.append(link);
+        pendingRows.append(item);
+      }
+      tests.append(pendingRows);
+    } else tests.append(node('p', t(state.lastReport.athletes.length ? 'noneDue' : 'noAthletes'), 'muted'));
+    const report = button('report', async () => {
+      state.sessionEdit = null;
+      state.sessionReport = state.lastReport;
+      if (await load('sessions')) $('session-report-title')?.focus();
+    });
+    report.id = 'team-last-report';
+    tests.append(report);
+  } else tests.append(node('p', t('noCompletedSession'), 'muted'));
+  panel.append(title, checkins, tests);
+  return panel;
+}
 function teamOverview(content) {
   const records = state.todayCheckins;
   const checked = records.filter(record => record.checkin);
@@ -684,9 +751,9 @@ function teamOverview(content) {
 }
 // The same cards as the phone's Today screen, from the same /api/me/today aggregate (SPEC 10.2).
 function today(content) {
-  content.append(overviewHero(t('athleteDesk'), t('today'), state.user.name + '  ·  ' + date(apiDay())));
-  athleteSubnav(content, 'today');
   const data = state.todayData || {};
+  content.append(overviewHero(t('athleteDesk'), t('today'), state.user.name + '  ·  ' + date(data.day || apiDay())));
+  athleteSubnav(content, 'today');
   const grid = node('div', null, 'overview-grid today-grid');
   const empty = text => node('p', text, 'muted');
   const line = (label, value) => { const row = node('div', null, 'stat-line'); row.append(node('span', label), node('strong', value)); return row; };
@@ -726,10 +793,16 @@ function today(content) {
     food.append(row);
   }
   const tr = data.training;
-  const training = overviewCard(t('tdLoad'), tr ? formatNumber(tr.total_load) : null, tr ? t('tdLoadUnit') + ' · ' + t('tdSessions') + tr.sessions.length : t('tdNoData'), 'training');
-  if (tr) training.append(line(t('rdLoad'), formatNumber(tr.acute_load.load) + ' / ' +
-    (tr.chronic_load.weekly_load == null ? t('rdLoadLearning') : formatNumber(tr.chronic_load.weekly_load) +
-      (tr.acute_chronic.band == null ? '' : ' · ' + t('rd_' + tr.acute_chronic.band)))));
+  const todayLoad = tr && Object.hasOwn(tr, 'logged_load') ? tr.logged_load : tr?.total_load;
+  const training = overviewCard(t('tdLoad'), todayLoad == null ? null : formatNumber(todayLoad),
+    todayLoad == null ? t('tdNoData') : t('tdLoadUnit') + ' · ' + t('tdSessions') + tr.sessions.length, 'training');
+  if (tr) {
+    const coverage = tr.acute_load.logged_days;
+    const recent = coverage === 0 ? '—' : formatNumber(tr.acute_load.load);
+    const usual = tr.chronic_load.weekly_load == null ? '—' : formatNumber(tr.chronic_load.weekly_load);
+    training.append(line(t('rdLoad'), recent + ' / ' + usual));
+    if (coverage != null) training.append(node('small', formatNumber(coverage) + t('rdOf') + '7' + t('rdDays'), 'muted'));
+  }
   const w = data.weight;
   const weight = overviewCard(t('tdWeight'), w ? format(w.kg) : null, w ? t('recKg') + ' · ' + date(w.day) +
     (w.trend_kg == null ? '' : ' · ' + t('tdTrend') + format(w.trend_kg) + ' ' + t('recKg')) : t('tdWeightEmpty'), 'profile');
@@ -822,7 +895,7 @@ function consentEditor(athlete) {
     if(!form.reportValidity())return;
     await api('/api/users/'+athlete.id+'/consent',{method:'PATCH',body:JSON.stringify({consent_recorded:false,consent_by:new FormData(form).get('consent_by')})});await load();message('saved');
   }));
-  form.append(button('cancel',()=>{state.consent=null;render('#consent-'+athlete.id);}));wrap.append(form);return wrap;
+  form.append(button('cancel',()=>{state.consent=null;render('#consent-'+athlete.id+',#compact-consent-'+athlete.id);}));wrap.append(form);return wrap;
 }
 function measuredFlight(jump) {
   return jump && jump.flight_time_ms > 0 && Number.isFinite(jump.jump_height_cm) && !jump.warnings?.includes('no_flight_detected');
@@ -843,8 +916,10 @@ function flightGlyph(jump, scale = 60) {
   return glyph;
 }
 function team(content) {
-  content.append(overviewHero(t(state.user.role === 'admin' ? 'adminDesk' : 'coachDesk'), t('team'), date(apiDay())));
+  content.classList.add('team-view');
+  content.append(overviewHero(t(state.user.role === 'admin' ? 'adminDesk' : 'coachDesk'), t('team'), date(state.teamDay || apiDay())));
   const hero = content.querySelector('.overview-hero');
+  hero.classList.add('team-hero');
   if (state.todayCheckins.length) {
     hero.append(node('p',t('checkedToday')+' · '+state.todayCheckins.filter(row => row.checkin).length+' / '+state.todayCheckins.length,'team-count'));
     const strip = node('div', null, 'attendance-strip');
@@ -852,6 +927,7 @@ function team(content) {
     for (const row of state.todayCheckins.slice(0, 32)) strip.append(node('i', null, row.checkin ? 'present' : 'absent'));
     hero.append(strip);
   }
+  content.append(teamFollowup());
   teamOverview(content);
   if (state.athletes.length) {
     const latest = new Map(); for (const jump of state.teamFlights) if (!latest.has(jump.athlete_id)) latest.set(jump.athlete_id,jump);
@@ -871,7 +947,7 @@ function team(content) {
       }
     }
   }
-  content.append(node('h2', t('roster')), node('p', t('changeNote'), 'muted'));
+  content.append(node('h2', t('roster')), node('p', t('changeNote'), 'muted roster-change-note'));
   if(state.consent)content.append(consentEditor(state.consent));
   const columns=['name','jumps','lastJump','ratio','peakMean','asymmetry','consent'];
   const keys=['name','jump_count','last_jump_at','knee_ankle_ratio','knee_flexion_peak_mean','flexion_asymmetry_pct','consent_recorded'];
@@ -894,10 +970,44 @@ function team(content) {
     const row=node('tr');const name=node('td');name.append(athleteLink(athlete));
     if(!athlete.active)name.append(node('small',t('inactive')));row.append(name,node('td',format(athlete.jump_count),'num'),node('td',date(athlete.last_jump_at)));
     for(const key of metricKeys)row.append(node('td',change(athlete.changes[key].change_absolute,key),'num'));
-    const consent=node('td');const actions=node('div',null,'cell-actions');actions.append(node('span',t(athlete.consent_recorded?'recorded':'missing'),'badge'+(athlete.consent_recorded?'':' pending')),
-      button(athlete.consent_recorded?'consent':'record',()=>{state.consent=athlete;render('#consent-by');}));actions.lastElementChild.id='consent-'+athlete.id;consent.append(actions);row.append(consent);grid.body.append(row);
+    const consent=node('td');consent.append(teamConsentActions(athlete, 'consent-'));row.append(consent);grid.body.append(row);
   }
-  content.append(rows.length?grid.wrap:node('p',t('noAthletes'),'empty'),details('addAthlete',userForm(true)));
+  if (rows.length) content.append(grid.wrap, compactTeamRoster(rows, metricKeys, columns.slice(3,6)));
+  else content.append(node('p', t('noAthletes'), 'empty'));
+  content.append(details('addAthlete',userForm(true)));
+}
+function teamConsentActions(athlete, prefix) {
+  const actions = node('div', null, 'cell-actions');
+  const edit = button(athlete.consent_recorded ? 'consent' : 'record', () => {
+    state.consent = athlete;
+    render('#consent-by');
+  });
+  edit.id = prefix + athlete.id;
+  actions.append(node('span', t(athlete.consent_recorded ? 'recorded' : 'missing'),
+    'badge' + (athlete.consent_recorded ? '' : ' pending')), edit);
+  return actions;
+}
+function compactTeamRoster(rows, metricKeys, metricLabels) {
+  const list = node('ul', null, 'compact-team-roster');
+  const checkins = new Map(state.todayCheckins.map(row => [row.athlete_id, row]));
+  for (const athlete of rows) {
+    const item = node('li');
+    const disclosure = teamDisclosure('team-athlete-' + athlete.id, athlete.name);
+    const checkin = checkins.get(athlete.id);
+    const status = !athlete.active ? 'inactive' : checkin?.checkin ? 'todayDone' : checkin ? 'uncheckedToday' : 'tdNoData';
+    disclosure.firstElementChild.firstElementChild.append(node('small', t(status)));
+    const metrics = node('dl', null, 'team-roster-metrics');
+    const add = (label, value) => metrics.append(node('dt', t(label)), node('dd', value));
+    add('jumps', format(athlete.jump_count));
+    add('lastJump', date(athlete.last_jump_at));
+    metricKeys.forEach((key, index) => add(metricLabels[index], change(athlete.changes[key].change_absolute, key)));
+    const history = athleteLink(athlete, t('teamAthleteHistory'));
+    history.id = 'team-history-' + athlete.id;
+    disclosure.append(metrics, history, teamConsentActions(athlete, 'compact-consent-'));
+    item.append(disclosure);
+    list.append(item);
+  }
+  return list;
 }
 const historyColumns=[['created_at','date'],['test','test'],['fps','fps'],['flight_time_ms','flight'],['jump_height_cm','height'],['knee_flexion_contact_l','contactL'],['knee_flexion_contact_r','contactR'],['knee_flexion_peak_l','peakL'],['knee_flexion_peak_r','peakR'],['fppa_peak_l','fppaL'],['fppa_peak_r','fppaR'],['knee_ankle_ratio','ratio'],['flexion_asymmetry_pct','asymmetry'],['quality','quality'],['warnings','warnings']];
 function svgNode(tag,attributes,text) {
@@ -981,8 +1091,8 @@ function history(content) {
 }
 // --- club platform (section 5.4) ---
 function apiDayOf(d) {
-  const parts = new Intl.DateTimeFormat('en-CA', {timeZone:'UTC', year:'numeric', month:'2-digit', day:'2-digit'}).format(d);
-  return parts.replace(/\//g, '-');
+  const twoDigits = value => String(value).padStart(2, '0');
+  return d.getFullYear() + '-' + twoDigits(d.getMonth() + 1) + '-' + twoDigits(d.getDate());
 }
 function inputField(form, key, name, type='text', value='', extra={}) {
   const label = node('label', t(key)); const input = node('input'); input.name = name; input.type = type; input.value = value;
@@ -1214,7 +1324,7 @@ function wellbeing(content) {
   content.append(picker);
   const week = node('div', null, 'week');
   for (let i = 0; i < 7; i++) {
-    const d = new Date(); d.setUTCDate(d.getUTCDate() - i);
+    const d = new Date(); d.setDate(d.getDate() - i);
     const dayStr = apiDayOf(d);
     const b = button(null, () => { state.wellbeingDay = dayStr; load('wellbeing'); });
     b.textContent = new Intl.DateTimeFormat(locale(), {weekday:'short', day:'numeric', month:'numeric'}).format(d);
@@ -1638,7 +1748,7 @@ function dayPickerInto(content, day, onPick, id) {
   picker.append(label, input); content.append(picker);
   const week = node('div', null, 'week');
   for (let i = 0; i < 7; i++) {
-    const d = new Date(); d.setUTCDate(d.getUTCDate() - i); const ds = apiDayOf(d);
+    const d = new Date(); d.setDate(d.getDate() - i); const ds = apiDayOf(d);
     const b = button(null, () => onPick(ds));
     b.textContent = new Intl.DateTimeFormat(locale(), {weekday:'short', day:'numeric', month:'numeric'}).format(d);
     b.setAttribute('aria-pressed', String(ds === day)); b.classList.add('secondary'); week.append(b);
@@ -1996,7 +2106,10 @@ function render(focusSelector=null) {
   updateThemeLabel();
   $('accent').setAttribute('aria-label', t('accent'));
   for (const option of $('accent').options) option.textContent = t(option.value);
-  const content=$('content');content.replaceChildren();$('session').replaceChildren();const jumpView=Boolean(state.user)&&['today','team','history','sessions','sessionsMine'].includes(state.view);$('guide').hidden=!jumpView;$('guide').replaceChildren(...(jumpView?[node('h2',t('guideTitle')),node('p',t('guide'))]:[]));
+  const content=$('content');
+  const openDisclosures = content.dataset.previousView === state.view
+    ? [...content.querySelectorAll('details[data-keep-open][open]')].map(element => element.id) : [];
+  content.replaceChildren();$('session').replaceChildren();const jumpView=Boolean(state.user)&&['today','team','history','sessions','sessionsMine'].includes(state.view);$('guide').hidden=!jumpView;$('guide').replaceChildren(...(jumpView?[node('h2',t('guideTitle')),node('p',t('guide'))]:[]));
   $('workspace').hidden = !state.user;
   document.body.classList.toggle('authenticated', Boolean(state.user));
   $('assistant')?.replaceChildren();
@@ -2013,22 +2126,47 @@ function render(focusSelector=null) {
     ['team','team','index'],['board','rdBoard','checkin'],['plans','plans','training'],['catalogue','catTitle','training'],['groups','groups','home'],['sessions','sessions','club'],['wellbeing','wellbeingView','profile'],['leaderboard','recBoard','history'],
     ['users','users','profile'],...(state.user.role==='admin'?[['clubs','clubs','club'],['audit','audit','more']]:[])];
   const athleteTab = ['history','training','nutrition','form','records','fieldtests'].includes(state.view);
-  for (const [view,key,icon] of views) {
+  const navControl = ([view,key,icon]) => {
     const control = button(key, () => load(view));
     const glyph = node('span', null, 'nav-glyph icon-' + icon); glyph.setAttribute('aria-hidden', 'true'); control.prepend(glyph);
     if (state.view === view) control.setAttribute('aria-current', 'page');
     else if (athleteTab && view === (own ? 'today' : 'team')) control.setAttribute('aria-current', 'true');
-    nav.append(control);
-  }
+    return control;
+  };
+  nav.append(...views.map(navControl));
+  if (!own) nav.classList.add('staff-wide-nav');
   content.append(nav);
+  if (!own) {
+    const compact = node('nav', null, 'main-nav staff-compact-nav');
+    compact.setAttribute('aria-label', t('overview'));
+    const direct = ['team','board','sessions'];
+    const overflow = teamDisclosure('staff-more-nav', t('teamMore'));
+    const links = node('div', null, 'staff-overflow-links');
+    const rest = views.filter(([key]) => !direct.includes(key));
+    overflow.firstElementChild.classList.toggle('active', rest.some(([key]) => key === state.view));
+    links.append(...rest.map(navControl));
+    overflow.append(links);
+    overflow.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && overflow.open) {
+        overflow.open = false;
+        overflow.firstElementChild.focus();
+      }
+    });
+    compact.append(...direct.map(key => navControl(views.find(([view]) => view === key))), overflow);
+    content.append(compact);
+  }
   const view = node('div', null, 'view');
   if (content.dataset.previousView !== state.view) view.classList.add('enter');
   content.dataset.previousView = state.view;
   content.append(view);
   ({today,team,history,users,clubs,audit,groups,sessions,sessionsMine,wellbeing,checkins,training,nutrition,form,plans,records,leaderboard,board,fieldtests,catalogue})[state.view](view);
+  for (const id of openDisclosures) {
+    const disclosure = $(id);
+    if (disclosure) disclosure.open = true;
+  }
   setLive(state.live);
   renderAssistant();
-  if(focusSelector)content.querySelector(focusSelector)?.focus();
+  if(focusSelector)[...content.querySelectorAll(focusSelector)].find(element => element.getClientRects().length)?.focus();
 }
 try {
   const saved = localStorage.getItem('jumpscan-appearance');

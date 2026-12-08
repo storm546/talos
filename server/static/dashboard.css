@@ -294,3 +294,67 @@ input:focus,select:focus,textarea:focus {border-color:var(--accent)}
 .main-nav button[aria-current] .nav-glyph {background:#111111;color:var(--signal)}
 /* A very long unbroken name wraps instead of widening the page on a phone. */
 #identity,.section-head>div {min-width:0;overflow-wrap:anywhere}
+
+/* Follow-up takes priority on a coach's phone. The wide Team view keeps its shared-scale gallery and sortable table. */
+.staff-compact-nav,.team-followup,.compact-team-roster {display:none}
+@media (max-width:640px) {
+  .staff-wide-nav,.team-view .team-overview,.team-view .roster-table,.team-hero .flight-board,
+  .team-hero .attendance-strip,.team-hero .eyebrow,.team-view .roster-change-note {display:none}
+
+  .staff-compact-nav {
+    display:grid;position:relative;top:auto;z-index:1;grid-template-columns:repeat(4,minmax(0,1fr));
+    gap:2px;align-items:stretch;
+  }
+  .staff-compact-nav > button,.staff-compact-nav > details > summary {
+    min-height:44px;justify-content:center;text-align:center;padding:6px 3px;
+    font-size:.8rem;text-transform:none;overflow-wrap:anywhere;
+  }
+  .staff-compact-nav > button .nav-glyph {display:none}
+  .staff-compact-nav > details > summary {height:100%;border-radius:3px;color:var(--muted)}
+  .staff-compact-nav > details > summary.active {background:var(--signal);color:#111}
+  .staff-overflow-links {
+    position:absolute;inset-inline:0;top:calc(100% + 6px);display:grid;gap:3px;
+    background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:6px;
+    max-height:min(65vh,28rem);overflow:auto;box-shadow:0 6px 16px var(--surface-shadow);
+  }
+  .staff-overflow-links button {min-height:44px}
+  .staff-compact-nav > details:not([open]) .staff-overflow-links {display:none}
+
+  .team-hero {min-height:0;padding:16px 18px}
+  .team-hero .team-count {margin:9px 0 0}
+  .team-followup,.compact-team-roster {display:block;background:var(--surface);border:1px solid var(--line);border-radius:4px}
+  .team-followup h2 {margin:0;padding:12px 14px;border-bottom:1px solid var(--line)}
+  .team-disclosure {margin:0;padding:0;border:0;border-radius:0;background:transparent}
+  .team-disclosure > summary {
+    display:flex;align-items:center;gap:8px;list-style:none;min-height:48px;
+    margin:0;padding:8px 14px;overflow-wrap:anywhere;
+  }
+  .team-disclosure > summary::-webkit-details-marker {display:none}
+  .team-disclosure > summary::after {
+    content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;
+    transform:rotate(45deg);margin:0 2px 3px auto;flex:none;
+  }
+  .team-disclosure[open] > summary {margin-bottom:0}
+  .team-disclosure[open] > summary::after {transform:rotate(225deg);margin-bottom:0}
+  .staff-compact-nav > details > summary::after {margin-inline-start:0}
+  .team-disclosure > summary small {font-weight:500;line-height:1.35}
+  .team-disclosure-count {font-family:Timing,monospace;font-variant-numeric:tabular-nums;margin-inline-start:auto}
+  .team-disclosure:has(.team-disclosure-count) > summary::after {margin-inline-start:2px}
+  .team-followup .team-disclosure + .team-disclosure,.compact-team-roster > li + li {border-top:1px solid var(--line)}
+  .team-followup .team-disclosure > p {margin:0;padding:2px 14px 12px}
+  .team-followup .team-disclosure > button {min-height:44px;margin:0 14px 12px}
+  .team-action-list,.compact-team-roster {list-style:none;padding:0;margin:0 0 18px}
+  .team-action-list {padding:0 14px 8px;margin:0}
+  .team-action-list li + li {border-top:1px solid var(--line)}
+  .team-action-list button {
+    display:block;width:100%;min-height:44px;padding:6px 0;text-align:start;font-size:1rem;overflow-wrap:anywhere;
+  }
+  .team-action-list li > span {display:block;padding:8px 0;overflow-wrap:anywhere}
+  .team-roster-metrics {
+    display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 10px;
+    margin:0;padding:6px 14px;font-size:.92rem;overflow-wrap:anywhere;border-top:1px solid var(--line);
+  }
+  .team-roster-metrics dd {margin:0;text-align:end;font-family:Timing,monospace}
+  .compact-team-roster .overview-link,.compact-team-roster .cell-actions {margin:0 14px 10px}
+  .compact-team-roster .overview-link,.compact-team-roster .cell-actions button {min-height:44px}
+}

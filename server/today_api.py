@@ -12,7 +12,7 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, HTTPException, Query
 
-from . import assistant_api, insights, week_api
+from . import assistant_api, insights, training_nutrition_api, week_api
 from .readiness_api import wellbeing_sum
 
 MAX_PLAN_ITEMS, MAX_SESSIONS, MAX_RECORDS = 20, 10, 10
@@ -39,14 +39,10 @@ def effective_plans(c, mode):
     """Full prescriptions for this athlete on this day, in their original order."""
     if mode == "rest":
         return []
-    weekday, plans = c.date.weekday(), []
-    for p in c.get("/api/plans")(club_id=None, user=c.user, db=c.db):
-        start = date.fromisoformat(p["starts_on"])
-        if not start <= c.date < start + timedelta(weeks=p["weeks"]):
-            continue
-        items = [week_api.lighter(i) if mode == "lighter" else i for i in p["items"] if i["weekday"] == weekday]
-        if items:
-            plans.append({"id": p["id"], "title": p["title"], "notes": p["notes"], "items": items})
+    plans = training_nutrition_api.plans_for_day(c.db, c.user, c.date)
+    if mode == "lighter":
+        for plan in plans:
+            plan["items"] = [week_api.lighter(item) for item in plan["items"]]
     return plans
 
 

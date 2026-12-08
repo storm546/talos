@@ -1,8 +1,10 @@
 """Today: the scoped aggregate behind the phone's home screen and the athlete's dashboard page (SPEC 10.2)."""
 
+from contextlib import contextmanager
 from datetime import date
 
 from server import main, today_api
+from server.test_club_v2 import group_id
 from server.test_readiness import put_checkin
 from server.test_records import jump
 from server.test_server import api, auth, template, user_id  # noqa: F401 (fixtures)
@@ -142,6 +144,71 @@ def test_effective_day_plan_has_full_prescription_and_matches_today(api, auth):
             assert all(item["exercise_id"] == squat and item["sets"] == 2 and item["load_kg"] == 57.5 for item in items)
             assert preview["items"][0]["load_kg"] == items[0]["load_kg"]
             assert [row["load_kg"] for row in effective["recent_sets"]] == [60]
+
+
+def test_effective_day_plan_filters_history_scope_and_weekday_in_one_read(api, auth, monkeypatch):
+    client, path = api
+    athlete, headers = make_athlete(client, auth, email="plan-history@demo.test")
+    other_athlete = user_id(path, "athlete5")
+    coach = auth("coach")
+    group = client.post("/api/groups", json={"name": "Day plan test"}, headers=coach).json()["id"]
+    assert client.put(f"/api/groups/{group}/members", json={"athlete_ids": [athlete]}, headers=coach).status_code == 200
+    squat = exercise_id(client, coach)
+    other_exercise = exercise_id(client, auth("coach2"))
+    wanted_day = day()
+    weekday = date.fromisoformat(wanted_day).weekday()
+    with main.database(path) as db:
+        club = db.execute("SELECT club_id FROM exercises WHERE id = ?", (squat,)).fetchone()[0]
+        other_club = db.execute("SELECT club_id FROM exercises WHERE id = ?", (other_exercise,)).fetchone()[0]
+
+        def add(title, start=wanted_day, weeks=1, member=None, team=None, exercise=squat,
+                club_id=club, days=(weekday,), reps=(5,)):
+            plan = db.execute(
+                "INSERT INTO plans(club_id, title, starts_on, weeks, athlete_id, group_id) VALUES (?, ?, ?, ?, ?, ?)",
+                (club_id, title, start, weeks, member, team)).lastrowid
+            db.executemany(
+                "INSERT INTO plan_items(plan_id, weekday, exercise_id, sets, reps, reps_max, position) "
+                "VALUES (?, ?, ?, 3, ?, ?, ?)",
+                [(plan, wd, exercise, count, count, pos) for pos, (wd, count) in enumerate(zip(days, reps))])
+            return plan
+
+        for n in range(80):
+            add(f"History {n}", start=day(-400 - n), team=group)
+        club_plan = add("Club")
+        group_plan = add("Group", team=group, days=(weekday, (weekday + 1) % 7, weekday), reps=(8, 12, 6))
+        personal_plan = add("Individual", member=athlete)
+        longest_plan = add("Last day of year plan", start=day(-363), weeks=52)
+        add("Other athlete", member=other_athlete)
+        add("Other group", team=group_id(path))
+        add("Other club", exercise=other_exercise, club_id=other_club)
+        add("Ends today", start=day(-7))
+        add("Oldest possible expired plan", start=day(-364), weeks=52)
+        add("Begins tomorrow", start=day(1))
+        add("Wrong weekday", days=((weekday + 1) % 7,))
+
+    full = client.get("/api/plans", headers=headers).json()
+    assert sum(plan["title"].startswith("History ") for plan in full) == 80
+    full_by_id = {plan["id"]: plan for plan in full}
+    expected_ids = [personal_plan, group_plan, club_plan, longest_plan]
+    original_database = main.database
+    statements = []
+
+    @contextmanager
+    def traced_database(db_path):
+        with original_database(db_path) as db:
+            db.set_trace_callback(statements.append)
+            yield db
+
+    monkeypatch.setattr(main, "database", traced_database)
+    response = client.get("/api/me/day-plan", headers=headers, params={"day": wanted_day})
+    assert response.status_code == 200, response.text
+    active = response.json()["plans"]
+    assert [plan["id"] for plan in active] == expected_ids
+    assert [i["reps"] for i in active[1]["items"]] == [8, 6]
+    assert active == [{**{key: full_by_id[pid][key] for key in ("id", "title", "notes")},
+                       "items": [i for i in full_by_id[pid]["items"] if i["weekday"] == weekday]}
+                      for pid in expected_ids]
+    assert sum("from plans" in sql.lower() or "from plan_items" in sql.lower() for sql in statements) == 1
 
 
 def test_an_athlete_sees_only_their_own_data(api, auth):

@@ -31,7 +31,7 @@ def check():
                 page.screenshot(path=str(output / 'login-failure.png'), full_page=True)
                 print('Login state:', page.locator('#message').inner_text(), 'page errors:', errors, flush=True)
                 raise
-            page.locator('main nav').first.wait_for()
+            page.locator('main nav:visible').first.wait_for()
 
         def screenshot(name, full_page=False):
             page.screenshot(path=str(output / f'{name}.png'), full_page=full_page)
@@ -44,6 +44,10 @@ def check():
 
         page.emulate_media(color_scheme='light')
         page.goto(url)
+        sofia = browser.new_page(timezone_id='Europe/Sofia')
+        sofia.goto(url)
+        assert sofia.evaluate("apiDayOf(new Date('2026-12-08T22:30:00Z'))") == '2026-12-09'
+        sofia.close()
         # Every dashboard string exists in both languages (records.js, week.js and the other modules add their own).
         assert page.evaluate("[Object.keys(dictionary.bg).filter(k => !(k in dictionary.en)), "
                              "Object.keys(dictionary.en).filter(k => !(k in dictionary.bg))]") == [[], []]
@@ -210,9 +214,39 @@ def check():
         assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
         page.get_by_role('button', name='Back to team', exact=True).click()
         page.get_by_role('heading', name='Team', exact=True).wait_for()
+        compact_nav = page.locator('.staff-compact-nav')
+        expect(compact_nav.get_by_role('button', name='Team', exact=True)).to_be_visible()
+        expect(compact_nav.get_by_role('button', name='Readiness', exact=True)).to_be_visible()
+        expect(compact_nav.get_by_role('button', name='Sessions', exact=True)).to_be_visible()
+        more = compact_nav.locator('summary')
+        more.press('Enter')
+        expect(compact_nav.get_by_role('button', name='Groups', exact=True)).to_be_visible()
+        more.press('Escape')
+        expect(compact_nav.get_by_role('button', name='Groups', exact=True)).to_be_hidden()
+        expect(more).to_be_focused()
+        roster = page.locator('.compact-team-roster details').first
+        roster.locator('summary').click()
+        expect(roster.get_by_role('button', name='Athlete history', exact=True)).to_be_visible()
+        expect(page.locator('.roster-table')).to_be_hidden()
+        expect(page.locator('.team-hero .flight-board')).to_be_hidden()
+        missing = page.locator('#team-missing-checkins')
+        missing.locator('summary').click()
+        assert missing.locator('li').count() == page.evaluate('state.todayCheckins.filter(row => !row.checkin).length')
+        unfinished = page.locator('#team-unfinished-tests')
+        unfinished.locator('summary').click()
+        assert unfinished.locator('li').count() == page.evaluate(
+            '(state.lastReport?.athletes || []).filter(row => row.trials_done < row.trials).length'
+        )
         page.screenshot(path=str(output / 'team-phone.png'), full_page=True)
         assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+        unfinished.get_by_role('button', name='Report', exact=True).click()
+        expect(page.locator('#session-report-title')).to_be_focused()
+        page.locator('.report-panel').get_by_role('button', name='Cancel', exact=True).click()
+        compact_nav.get_by_role('button', name='Team', exact=True).click()
+        page.get_by_role('heading', name='Team', exact=True).wait_for()
         page.set_viewport_size({'width': 1440, 'height': 1000})
+        expect(page.locator('.team-hero .flight-board')).to_be_visible()
+        expect(page.locator('.roster-table')).to_be_visible()
         page.locator('#language').select_option('bg')
         page.locator('tbody').get_by_role('button', name='Съгласие', exact=True).first.click()
         assert page.evaluate('document.activeElement.id') == 'consent-by'

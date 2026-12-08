@@ -298,8 +298,13 @@ def test_readiness_camera_uses_original_local_day_and_keeps_receipt_order(api, a
     assert (history[-1]["created_at"], history[-1]["observed_at"], history[-1]["observed_local_day"]) == (
         receipt, observed, local_day.isoformat())
     assert client.get("/api/me/export", headers=headers).json()["jumps"][0] == history[-1]
-    coach_history = client.get(f"/api/jumps?athlete_id={athlete}", headers=auth("coach")).json()
+    coach = auth("coach")
+    coach_history = client.get(f"/api/jumps?athlete_id={athlete}", headers=coach).json()
     assert len(coach_history) == len(history) and all("observed_at" not in row for row in coach_history)
+    roster = client.get("/api/athletes", headers=coach)
+    assert roster.status_code == 200 and any(row["id"] == athlete for row in roster.json())
+    csv = client.get(f"/api/athletes/{athlete}/export.csv", headers=coach)
+    assert csv.status_code == 200 and "observed_at" not in csv.text.splitlines()[0]
 
 
 def test_readiness_camera_timestamp_validation_allows_long_offline_queue(api, auth, monkeypatch):

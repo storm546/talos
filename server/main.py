@@ -414,6 +414,10 @@ class Jump(StrictModel):
         return self
 
 
+JUMP_METRIC_FIELDS = tuple(key for key, field in Jump.model_fields.items()
+                           if not field.exclude and key not in ("session_id", "client_id"))
+
+
 def jump_observation_day(observed_at, created_at):
     if observed_at is None:
         return None
@@ -789,8 +793,8 @@ def jump_json(row, *, include_observation=False):
     return result
 
 
-def jump_rows(db, athlete_id):
-    return (jump_json(row, include_observation=True) for row in db.execute(
+def jump_rows(db, athlete_id, *, include_observation=False):
+    return (jump_json(row, include_observation=include_observation) for row in db.execute(
         "SELECT * FROM jumps WHERE athlete_id = ? ORDER BY created_at, id", (athlete_id,)))
 
 
@@ -817,7 +821,7 @@ def jump_edge_rows(db, athlete_ids):
 
 def summary(rows, jump_count=None):
     jump_count = len(rows) if jump_count is None else jump_count
-    numeric = [key for key in Jump.model_fields if key not in ("test", "warnings", "session_id", "client_id")]
+    numeric = [key for key in JUMP_METRIC_FIELDS if key not in ("test", "warnings")]
     def peak_mean(row):  # side-view jumps measure one leg; the other is null
         peaks = [v for v in (row["knee_flexion_peak_l"], row["knee_flexion_peak_r"]) if v is not None]
         return sum(peaks) / len(peaks) if peaks else None
@@ -1410,7 +1414,7 @@ def create_app(db_path=None):
             "SELECT id, author_id, jump_id, session_id, body, created_at, read_at FROM comments "
             "WHERE athlete_id = ? ORDER BY created_at, id", (user["id"],)))
         profile.update(records_api.leaderboard_state(user))
-        result = {"user": profile, "jumps": jump_rows(db, user["id"]), "checkins": checkins,
+        result = {"user": profile, "jumps": jump_rows(db, user["id"], include_observation=True), "checkins": checkins,
                   "comments": comments, "form_sets": athlete_form_sets(db, user["id"]),
                   "records": records_api.compute_records(db, user["id"], FORM_EXERCISES)["records"],
                   **training_nutrition_api.export_data(db, user["id"]),
@@ -1430,8 +1434,7 @@ def create_app(db_path=None):
     def export_csv(athlete_id: SqlitePath, user=Depends(current_user), db=Depends(get_db)):
         require_role(user, "admin", "coach")
         athlete = athlete_access(db, user, athlete_id)
-        metric_fields = [key for key in Jump.model_fields if key not in ("session_id", "client_id")]
-        fields = ["id", "athlete_id", "athlete_name", "created_at", "session_id", *metric_fields]
+        fields = ["id", "athlete_id", "athlete_name", "created_at", "session_id", *JUMP_METRIC_FIELDS]
         rows = ({**row, "athlete_name": athlete["name"]} for row in jump_rows(db, athlete_id))
         return csv_export(db, user, athlete_id, f"athlete-{athlete_id}.csv", fields, rows)
 
@@ -1691,8 +1694,7 @@ def create_app(db_path=None):
         athletes = session_athletes(db, session)
         if user["role"] == "athlete":
             athletes = [user["id"]]
-        numeric = [key for key in Jump.model_fields
-                   if key not in ("test", "warnings", "session_id", "client_id")]
+        numeric = [key for key in JUMP_METRIC_FIELDS if key not in ("test", "warnings")]
         rows = []
         for athlete_id in athletes:
             athlete = db.execute("SELECT id, name, active FROM users WHERE id = ?", (athlete_id,)).fetchone()

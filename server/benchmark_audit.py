@@ -33,8 +33,7 @@ def populate(path):
                        [(n, club, f"bench-{n}@example.test", f"Person {n:03}", role) for n, club, role in users])
         db.executemany("INSERT INTO tokens VALUES (?, ?, 253402300799)",
                        [(main.token_hash(f"bench-{n}"), n) for n in (1, 301, 302, 303, 304)])
-        fields = set(main.Jump.model_fields) - {"session_id", "client_id"}
-        metrics = {**dict.fromkeys(fields, 1.25), "test": "cmj", "warnings": []}
+        metrics = {**dict.fromkeys(main.JUMP_METRIC_FIELDS, 1.25), "test": "cmj", "warnings": []}
         payloads = [json.dumps({**metrics, "knee_ankle_ratio": step / 100}) for step in range(10, 120)]
         db.executemany("INSERT INTO jumps(athlete_id, created_at, metrics) VALUES (?, ?, ?)",
                        ((n % 300 + 1, days[n % 365] + NOW[10:], payloads[n % len(payloads)]) for n in range(50_000)))

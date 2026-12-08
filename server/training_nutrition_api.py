@@ -34,6 +34,9 @@ FOODS_CSV = Path(__file__).with_name("data") / "foods.csv"
 MEALS = ("breakfast", "lunch", "dinner", "snack")
 KINDS = ("strength", "plyometric", "mobility", "conditioning")
 LOG_DAYS_BACK = 30
+MAX_PLAN_WEEKS = 52
+PLAN_ITEM_COLUMNS = ("plan_items.id, weekday, exercise_id, exercises.name AS exercise, sets, reps, reps_max, "
+                     "load_kg, rpe_target")
 # kcal of one diary row: a food entry from its food, a quick add as typed (food_logs LEFT JOIN foods).
 LOG_KCAL = "COALESCE(food_logs.grams * foods.kcal / 100, food_logs.kcal)"
 
@@ -57,6 +60,7 @@ SCHEMA = EXERCISES_TABLE.format(table='exercises') + """
         notes TEXT NOT NULL DEFAULT '',
         created_by INTEGER REFERENCES users(id)
     );
+    CREATE INDEX IF NOT EXISTS plans_club_start ON plans(club_id, starts_on DESC, id DESC);
     CREATE TABLE IF NOT EXISTS plan_items (
         id INTEGER PRIMARY KEY,
         plan_id INTEGER NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
@@ -357,7 +361,7 @@ class PlanBody(StrictModel):
     group_id: int | None = Field(default=None, gt=0, le=SQLITE_MAX)
     athlete_id: int | None = Field(default=None, gt=0, le=SQLITE_MAX)
     starts_on: str = Field(min_length=10, max_length=10)
-    weeks: int = Field(default=4, ge=1, le=52)
+    weeks: int = Field(default=4, ge=1, le=MAX_PLAN_WEEKS)
     notes: str = Field(default="", max_length=1000)
     items: list[PlanItem] = Field(max_length=60)
     _title = field_validator("title")(stripped)
@@ -642,6 +646,40 @@ def food_macros(food, grams, *, digits=1):
     return values if digits is None else {key: round(value, digits) for key, value in values.items()}
 
 
+def visible_plan_scope(user, club_id=None):
+    """The club, individual and group predicates shared by plan listings."""
+    if user["role"] != "admin":
+        club_id = user["club_id"]
+    clauses, values = (["plans.club_id = ?"], [club_id]) if club_id is not None else ([], [])
+    if user["role"] == "athlete":
+        clauses.append("(plans.athlete_id = ? OR (plans.athlete_id IS NULL AND (plans.group_id IS NULL OR EXISTS "
+                       "(SELECT 1 FROM group_members WHERE group_id = plans.group_id AND user_id = ?))))")
+        values.extend((user["id"], user["id"]))
+    return " AND ".join(clauses) or "1", values
+
+
+def plans_for_day(db, user, day):
+    """Visible prescriptions with items for this weekday, ordered as in the full plan list."""
+    scope, values = visible_plan_scope(user)
+    first = (day - timedelta(days=MAX_PLAN_WEEKS * 7 - 1)).isoformat()
+    selected = day.isoformat()
+    rows = db.execute(
+        f"SELECT plans.id AS plan_id, plans.title, plans.notes, {PLAN_ITEM_COLUMNS} FROM plans "
+        "JOIN plan_items ON plan_items.plan_id = plans.id AND plan_items.weekday = ? "
+        "JOIN exercises ON exercises.id = plan_items.exercise_id "
+        f"WHERE {scope} AND plans.starts_on BETWEEN ? AND ? "
+        "AND julianday(?) - julianday(plans.starts_on) < plans.weeks * 7 "
+        "ORDER BY plans.starts_on DESC, plans.id DESC, plan_items.position",
+        (day.weekday(), *values, first, selected, selected))
+    plans = {}
+    for row in rows:
+        item = dict(row)
+        plan_id, title, notes = item.pop("plan_id"), item.pop("title"), item.pop("notes")
+        plan = plans.setdefault(plan_id, {"id": plan_id, "title": title, "notes": notes, "items": []})
+        plan["items"].append(item)
+    return list(plans.values())
+
+
 def install(app, h):
     current_user, get_db, require_role, audit = h.current_user, h.get_db, h.require_role, h.audit
 
@@ -699,8 +737,7 @@ def install(app, h):
 
     def plan_json(db, plan):
         items = [dict(r) for r in db.execute(
-            "SELECT plan_items.id, weekday, exercise_id, exercises.name AS exercise, sets, reps, reps_max, "
-            "load_kg, rpe_target FROM plan_items JOIN exercises ON exercises.id = plan_items.exercise_id "
+            f"SELECT {PLAN_ITEM_COLUMNS} FROM plan_items JOIN exercises ON exercises.id = plan_items.exercise_id "
             "WHERE plan_id = ? ORDER BY position", (plan["id"],))]
         return {**dict(plan), "items": items}
 
@@ -856,11 +893,9 @@ def install(app, h):
     @app.get("/api/plans")
     def list_plans(club_id: Annotated[int | None, Query(gt=0, le=SQLITE_MAX)] = None,
                    user=Depends(current_user), db=Depends(get_db)):
-        if user["role"] != "admin":
-            club_id = user["club_id"]
-        rows = db.execute("SELECT * FROM plans WHERE (? IS NULL OR club_id = ?) ORDER BY starts_on DESC, id DESC",
-                          (club_id, club_id)).fetchall()
-        return [plan_json(db, row) for row in rows if plan_visible(db, user, row)]
+        scope, values = visible_plan_scope(user, club_id)
+        rows = db.execute(f"SELECT * FROM plans WHERE {scope} ORDER BY starts_on DESC, id DESC", values)
+        return [plan_json(db, row) for row in rows]
 
     @app.post("/api/plans", status_code=201, dependencies=[Depends(current_user)])
     def add_plan(body: PlanBody, request: Request, db=Depends(get_db)):
