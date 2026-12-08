@@ -446,7 +446,7 @@ internal fun MainActivity.foods(day: String = diaryDay, query: String? = null, r
     toolRow(UiTile(R.string.scan_short, "scan") { scanBarcode() }, UiTile(R.string.food_photo_short, "camera") { foodPhoto(day) })
     section(if (query.isNullOrBlank()) R.string.nutr_recent else R.string.nutr_results).setPadding(0, dp(20), 0, dp(4))
     if (rows.isEmpty()) text(getString(if (query.isNullOrBlank()) R.string.nutr_no_recent else R.string.nutr_no_foods), 14)
-    for (food in rows) foodRow(food, sourceLabel(food)) { foodLog(day, food) }
+    for (food in rows) foodRow(food) { foodLog(day, food) }
     if (offset > 0) button(getString(R.string.feature_previous)) { searchFoods(day, query.orEmpty(), offset - 20) }
     if (rows.size == 20 && !query.isNullOrBlank()) button(getString(R.string.feature_more)) { searchFoods(day, query, offset + 20) }
     toolRow(UiTile(R.string.nutr_quick_add, "plus") { quickAdd(day) }, UiTile(R.string.recipes_title, "recipe") { recipes(day) },
@@ -458,15 +458,19 @@ private fun MainActivity.searchFoods(day: String, query: String, offset: Int) {
     foodSearchQuery = query
     val api = featureApi()
     val meal = diaryMeal
-    val encoded = URLEncoder.encode(query, "UTF-8").replace("+", "%20")
     work(getString(R.string.nutr_searching), {
         // Recipes are foods too, so one search covers recent, own, club, catalogue foods and recipes.
         if (query.isBlank()) runCatching { api.array("/api/foods/recent?meal=$meal") }.getOrDefault(emptyList())
-        else api.array("/api/foods?q=$encoded&limit=20&offset=$offset")
+        else api.searchDiaryFoods(query, offset)
     }, { found -> foods(day, query, found, offset) }, { foods(day, query, emptyList(), message = it) })
 }
 
-private fun MainActivity.sourceLabel(food: JSONObject): String = getString(when {
+internal fun FeatureApi.searchDiaryFoods(query: String, offset: Int = 0): List<JSONObject> {
+    val encoded = URLEncoder.encode(query, "UTF-8").replace("+", "%20")
+    return array("/api/foods?q=$encoded&limit=20&offset=$offset")
+}
+
+internal fun MainActivity.sourceLabel(food: JSONObject): String = getString(when {
     food.optString("source") == "recipe" -> R.string.source_recipe
     !food.has("id") || food.isNull("id") -> R.string.source_catalogue
     !food.isNull("owner_id") && food.optLong("owner_id") == athleteId() -> R.string.source_mine
@@ -474,9 +478,11 @@ private fun MainActivity.sourceLabel(food: JSONObject): String = getString(when 
     else -> R.string.source_catalogue
 })
 
-private fun MainActivity.foodRow(food: JSONObject, source: String, open: () -> Unit) {
-    val line = row(center = true).apply {
+internal fun MainActivity.foodRow(food: JSONObject, parent: LinearLayout = page, open: () -> Unit) {
+    val source = sourceLabel(food)
+    val line = row(parent, center = true).apply {
         setPadding(0, dp(10), 0, dp(10))
+        minimumHeight = dp(48)
         isClickable = true; isFocusable = true
         background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(getColor(R.color.hover)), null, shape(Color.WHITE, 8))
         setOnClickListener { open() }
@@ -489,7 +495,7 @@ private fun MainActivity.foodRow(food: JSONObject, source: String, open: () -> U
         .setPadding(0, dp(2), 0, 0)
     statusChip(source, R.color.hover, R.color.accent, line)
     line.contentDescription = "${foodName(food)}, $source"
-    divider(page, inset = false)
+    divider(parent, inset = false)
 }
 
 /** The food backing a recipe, logged per serving or in grams. */

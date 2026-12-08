@@ -4,12 +4,15 @@ import android.app.Instrumentation
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Rect
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
+import android.widget.EditText
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -30,6 +33,7 @@ internal class NutritionStudio(private val test: Instrumentation) {
     private val today = LocalDate.now()
     private val sourceDay = today.minusDays(3).toString()
     private val copies = ConcurrentLinkedQueue<JSONObject>()
+    private val photoBatches = ConcurrentLinkedQueue<JSONObject>()
 
     private fun food(id: Long?, bg: String, en: String, kcal: Double, p: Double, c: Double, f: Double, servings: String = "[]",
                      extra: String = "") = JSONObject("""{"id":${id ?: "null"},"name_bg":"$bg","name_en":"$en","kcal":$kcal,"protein_g":$p,
@@ -130,7 +134,12 @@ internal class NutritionStudio(private val test: Instrumentation) {
                 copies.add(JSONObject(body))
                 201 to "[]"
             }
+            base == "/api/food-logs/batch" && method == "POST" -> {
+                photoBatches.add(JSONObject(body))
+                if (photoBatches.size == 1) 503 to """{"detail":"Test retry"}""" else 201 to "[]"
+            }
             base == "/api/foods/recent" -> 200 to JSONArray(listOf(oats, yoghurt, chicken, bread, shake)).toString()
+            base == "/api/foods" && path.startsWith("/api/foods?q=nomatch&") -> 200 to "[]"
             base == "/api/foods" -> 200 to JSONArray(listOf(yoghurt, shake, bread, milk, milkPowder)).toString()
             base == "/api/recipes" -> 200 to JSONArray().put(recipe).toString()
             base.endsWith("/nutrition/analytics") -> 200 to analytics(path.substringAfter("days=").take(2).trimEnd('&').toIntOrNull() ?: 7).toString()
@@ -205,7 +214,8 @@ internal class NutritionStudio(private val test: Instrumentation) {
         fun dialogNode(label: String): AccessibilityNodeInfo {
             repeat(50) {
                 val node = test.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(label)
-                    ?.firstOrNull { it.text?.toString()?.equals(label, ignoreCase = true) == true }
+                    ?.firstOrNull { it.text?.toString()?.equals(label, ignoreCase = true) == true ||
+                        it.contentDescription?.toString() == label }
                 if (node != null) return node
                 SystemClock.sleep(100)
             }
@@ -254,6 +264,67 @@ internal class NutritionStudio(private val test: Instrumentation) {
             test.runOnMainSync { check(host.page.findViewWithTag<TextView>("diary-energy").text.toString() != energyWithTarget) }
             click("diary-toggle-targets")
             test.runOnMainSync { host.foods(day, if (language == "bg") "мляко" else "milk") }; shot("search", "food_search")
+
+            val originalName = "Wrong match"
+            val photo = listOf(
+                JSONObject("""{"food_id":11,"name_bg":"Овесени ядки","name_en":"Oats","grams":80,"kcal":303,"protein_g":10.6}"""),
+                JSONObject("""{"label":"$originalName","grams":70,"kcal":110,"confidence":0.2,"source":"estimate"}"""),
+                JSONObject("""{"food_id":14,"name_bg":"Хляб","name_en":"Bread","grams":40,"kcal":101}"""))
+            fun photoGrams(index: Int) = host.page.findViewWithTag<EditText>("food-photo-grams-$index")
+            fun photoIncluded(index: Int) = host.page.findViewWithTag<Switch>("food-photo-include-$index").isChecked
+            fun setMatchSearch(current: String, replacement: String) {
+                val input = dialogNode(current)
+                check(input.isEditable)
+                check(input.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, replacement)
+                }))
+            }
+            test.runOnMainSync {
+                diaryMeal = "snack"
+                host.photoReview(destination, photo)
+                photoGrams(0).setText("111.5")
+                photoGrams(1).setText("72.5")
+                host.page.findViewWithTag<Switch>("food-photo-include-2").isChecked = false
+            }
+            click("food-photo-match-1")
+            dialogNode(originalName)
+            check(test.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
+            test.waitForIdleSync()
+            test.runOnMainSync { check(photoGrams(0).value() == "111.5" && !photoIncluded(2) && photoBatches.isEmpty()) }
+            click("food-photo-match-1")
+            setMatchSearch(originalName, "nomatch")
+            check(dialogNode(host.getString(R.string.nutr_search)).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            dialogNode(host.getString(R.string.nutr_no_foods))
+            setMatchSearch("nomatch", "yoghurt")
+            check(dialogNode(host.getString(R.string.nutr_search)).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            val result = "${host.foodName(yoghurt)}, ${host.sourceLabel(yoghurt)}"
+            check(dialogNode(result).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            shot("photo-match", "food_photo_review")
+            test.runOnMainSync {
+                check(photoGrams(0).value() == "111.5" && photoGrams(1).value() == "72.5" && !photoIncluded(2))
+                check(texts(host.page).none { it == originalName })
+                check(texts(host.page).any { it.contains(host.getString(R.string.food_photo_selected_source, host.sourceLabel(yoghurt))) })
+                photoGrams(1).setText("")
+            }
+            click("food-photo-confirm")
+            test.runOnMainSync {
+                check(photoBatches.isEmpty() && photoGrams(1).error != null)
+                photoGrams(1).setText("72.5")
+            }
+            click("food-photo-confirm")
+            check(test.screenOf(host, "food_photo_review") == "food_photo_review")
+            test.runOnMainSync {
+                check(photoBatches.size == 1)
+                check(photoGrams(0).value() == "111.5" && photoGrams(1).value() == "72.5" && !photoIncluded(2))
+            }
+            click("food-photo-confirm")
+            shot("photo-match-saved", "nutrition")
+            check(photoBatches.size == 2 && photoBatches.first().toString() == photoBatches.last().toString())
+            val entries = photoBatches.last().getJSONArray("entries").objects()
+            check(entries.map { it.getLong("food_id") } == listOf(11L, 12L))
+            check(entries.map { it.getDouble("grams") } == listOf(111.5, 72.5))
+            check(entries.all { it.getString("day") == destination && it.getString("meal") == "snack" })
+
             test.runOnMainSync { host.foodLog(day, oats) }; shot("serving", "food_log")
             scroll("serving-meal", "food_log", 1f)
             test.runOnMainSync { host.foodLog(day, bread, logs[3]) }; shot("edit-entry", "food_log")

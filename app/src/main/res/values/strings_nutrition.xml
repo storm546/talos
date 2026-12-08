@@ -156,7 +156,12 @@
     <string name="food_photo_working">Looking at the photo… this can take up to a minute.</string>
     <string name="food_photo_review">Review the foods</string>
     <string name="food_photo_estimates">Estimates from the photo. Amounts are guesses; nutrition comes from the label, the food database or an AI estimate. Check each one.</string>
-    <string name="food_photo_not_found">Not found, add it manually</string>
+    <string name="food_photo_not_found">No match found</string>
+    <string name="food_photo_find">Find a match</string>
+    <string name="food_photo_replace">Replace food</string>
+    <string name="food_photo_find_named">Choose a match for %1$s</string>
+    <string name="food_photo_selected_source">Selected by you · %1$s</string>
+    <string name="food_photo_search_required">Enter a food name.</string>
     <string name="food_photo_uncertain">uncertain</string>
     <string name="food_photo_from_label">from label</string>
     <string name="food_photo_ai_estimate">AI estimate</string>

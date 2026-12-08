@@ -11,15 +11,15 @@ import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
-import android.text.Editable
 import android.text.InputFilter
-import android.text.TextWatcher
 import android.util.Base64
 import android.view.Gravity
 import android.view.View
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.FileProvider
 import org.json.JSONArray
@@ -208,7 +208,24 @@ private fun MainActivity.photoLabel(item: JSONObject): String = if (matched(item
 
 /** Review: each recognised food with editable grams. Chosen catalogue foods go to the batch route by id; label
  *  and estimated values go as quick adds scaled to the grams. */
-internal fun MainActivity.photoReview(day: String, items: List<JSONObject>, message: String? = null) {
+internal fun MainActivity.photoReview(day: String, items: List<JSONObject>) {
+    val review = items.map { item ->
+        val amount = item.optDouble("grams").takeIf { it.isFinite() && it > 0 }
+        PhotoReviewItem(item, amount?.let { short(it).replace(',', '.') }.orEmpty(), hasValues(item))
+    }.toMutableList()
+    photoReviewForm(day, review)
+}
+
+private data class PhotoReviewItem(val food: JSONObject, var grams: String, var selected: Boolean,
+                                  val chosenSource: String? = null, val clientId: String = UUID.randomUUID().toString())
+
+private fun photoSource(item: JSONObject): Int? = when (item.optString("source")) {
+    "label" -> R.string.food_photo_from_label
+    "estimate" -> R.string.food_photo_ai_estimate
+    else -> null
+}
+
+private fun MainActivity.photoReviewForm(day: String, items: MutableList<PhotoReviewItem>, message: String? = null) {
     layout(getString(R.string.food_photo_review), "food_photo_review")
     featureError(message)
     text(localDate(day, locale) + " · " + getString(R.string.food_photo_estimates), 13)
@@ -219,65 +236,86 @@ internal fun MainActivity.photoReview(day: String, items: List<JSONObject>, mess
         return
     }
     mealGrid(diaryMeal) { diaryMeal = it }
-    val chosen = items.map { hasValues(it) }.toMutableList()
     val fields = arrayOfNulls<EditText>(items.size)
     lateinit var total: TextView
-    fun grams(index: Int) = fields[index]?.let { decimal(it.value()) } ?: items[index].optDouble("grams", 0.0)
-    fun scaled(index: Int, key: String) = items[index].optDouble(key, 0.0) * grams(index) / items[index].optDouble("grams", 1.0).coerceAtLeast(1.0)
+    lateinit var confirm: Button
+    fun grams(index: Int) = decimal(items[index].grams) ?: 0.0
+    fun scaled(index: Int, key: String): Double {
+        val food = items[index].food
+        val reference = food.optDouble("grams", 1.0).coerceAtLeast(1.0)
+        return food.optDouble(key, 0.0) * grams(index) / reference
+    }
     fun kcal(index: Int) = scaled(index, "kcal")
-    fun refresh() { total.text = getString(R.string.food_photo_total, kcalText(items.indices.filter { chosen[it] }.sumOf { kcal(it) })) }
+    fun refresh() {
+        val selected = items.indices.filter { items[it].selected }
+        total.text = getString(R.string.food_photo_total, kcalText(selected.sumOf { kcal(it) }))
+        confirm.isEnabled = selected.isNotEmpty()
+    }
     eyebrow(getString(R.string.ai_entry_proposal))
-    items.forEachIndexed { index, item ->
+    items.forEachIndexed { index, review ->
+        val item = review.food
+        val name = photoLabel(item)
         val line = row(center = true).apply { setPadding(0, dp(6), 0, dp(6)) }
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         line.addView(column, LinearLayout.LayoutParams(0, -2, 1f))
-        text(photoLabel(item), 15, getColor(R.color.ink), column).setPadding(0, 0, 0, 0)
+        text(name, 15, getColor(R.color.ink), column).setPadding(0, 0, 0, 0)
         val detail = text("", 13, parent = column).apply { setPadding(0, dp(2), 0, 0) }
+        button(getString(if (hasValues(item)) R.string.food_photo_replace else R.string.food_photo_find), look = ActionTone.TEXT) {
+            photoMatchSearch(name) { replacement ->
+                val scrollY = (page.parent as ScrollView).scrollY
+                val match = JSONObject().put("food_id", replacement.opt("id")).put("catalog_id", replacement.opt("catalog_id"))
+                    .put("name_bg", replacement.opt("name_bg")).put("name_en", replacement.opt("name_en")).put("grams", 100.0)
+                for (key in nutrients.keys) match.put(key, replacement.optDouble(key, 0.0))
+                items[index] = review.copy(food = match, selected = review.selected || !hasValues(item), chosenSource = sourceLabel(replacement))
+                photoReviewForm(day, items)
+                val scroll = page.parent as ScrollView
+                scroll.post { scroll.scrollTo(0, scrollY) }
+            }
+        }.apply {
+            tag = "food-photo-match-$index"
+            contentDescription = getString(R.string.food_photo_find_named, name)
+        }
         if (!hasValues(item)) {
-            detail.text = "${gramText(item.optDouble("grams", 0.0))} · ${getString(R.string.food_photo_not_found)}"
+            detail.text = listOfNotNull(decimal(review.grams)?.let { gramText(it) }, getString(R.string.food_photo_not_found)).joinToString(" · ")
             detail.setTextColor(getColor(R.color.warning))
             divider(page, inset = false)
             return@forEachIndexed
         }
         val confidence = item.optDouble("confidence", 1.0)
-        val origin = when (item.optString("source")) {
-            "label" -> getString(R.string.food_photo_from_label)
-            "estimate" -> getString(R.string.food_photo_ai_estimate)
-            else -> null
-        }
+        val origin = review.chosenSource?.let { getString(R.string.food_photo_selected_source, it) }
+            ?: photoSource(item)?.let { getString(it) }
         fun describe() { detail.text = listOfNotNull(kcalText(kcal(index)), "${getString(R.string.macro_p)} ${gramText(scaled(index, "protein_g"))}",
             origin, if (confidence < 0.5) getString(R.string.food_photo_uncertain) else null).joinToString(" · ") }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         line.addView(box, LinearLayout.LayoutParams(dp(92), -2).apply { marginStart = dp(8) })
-        fields[index] = decimalField(R.string.unit_grams, short(item.optDouble("grams", 0.0)).replace(',', '.'), box).apply {
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-                override fun afterTextChanged(s: Editable?) { describe(); refresh() }
-            })
+        fields[index] = decimalField(R.string.unit_grams, review.grams, box).apply {
+            tag = "food-photo-grams-$index"
+            onChange { review.grams = value(); describe(); refresh() }
         }
         line.addView(android.widget.Switch(this).apply {
-            instrumentSwitch(); isChecked = true; contentDescription = photoLabel(item)
-            setOnCheckedChangeListener { _, on -> chosen[index] = on; refresh() }
+            instrumentSwitch(); isChecked = review.selected; contentDescription = name
+            tag = "food-photo-include-$index"
+            setOnCheckedChangeListener { _, on -> review.selected = on; refresh() }
         }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
         describe()
         divider(page, inset = false)
     }
     total = text("", 17, getColor(R.color.ink)).apply { instrumentType(numeric = true) }
-    refresh()
-    if (chosen.any { it }) button(getString(R.string.ai_entry_confirm), primary = true) {
+    confirm = button(getString(R.string.ai_entry_confirm), primary = true) {
         val entries = JSONArray()
         for (index in items.indices) {
-            if (!chosen[index]) continue
+            if (!items[index].selected) continue
             val amount = grams(index)
             if (amount <= 0 || amount > 5000) { fields[index]?.error = getString(R.string.nutr_invalid_grams); return@button }
-            val item = items[index]
-            val entry = JSONObject().put("day", day).put("meal", diaryMeal).put("client_id", UUID.randomUUID().toString())
+            val item = items[index].food
+            val entry = JSONObject().put("day", day).put("meal", diaryMeal).put("client_id", items[index].clientId)
             when {
                 !item.isNull("food_id") -> entry.put("food_id", item.getLong("food_id")).put("grams", amount)
                 !item.isNull("catalog_id") -> entry.put("catalog_id", item.getString("catalog_id")).put("grams", amount)
                 else -> {
-                    entry.put("label", "${photoLabel(item)} (${gramText(amount)})".take(100))
+                    val origin = photoSource(item)?.let { " · ${getString(it)}" }.orEmpty()
+                    val suffix = " (${gramText(amount)})$origin"
+                    entry.put("label", photoLabel(item).take((100 - suffix.length).coerceAtLeast(1)) + suffix)
                     for (key in listOf("kcal", "protein_g", "carbs_g", "fat_g")) entry.put(key, Math.round(scaled(index, key) * 10) / 10.0)
                 }
             }
@@ -287,9 +325,57 @@ internal fun MainActivity.photoReview(day: String, items: List<JSONObject>, mess
         val api = featureApi()
         // The batch route answers with a JSON array, so the body is not parsed as an object here.
         work(getString(R.string.feature_saving), { api.send("POST", "/api/food-logs/batch", JSONObject().put("entries", entries)) },
-            { nutritionHome(day, getString(R.string.ai_entry_logged, entries.length())) }, { photoReview(day, items, it) })
-    }
+            { nutritionHome(day, getString(R.string.ai_entry_logged, entries.length())) }, { photoReviewForm(day, items, it) })
+    }.apply { tag = "food-photo-confirm" }
+    refresh()
     button(getString(R.string.food_photo_add_manually), look = ActionTone.TEXT) { foods(day) }
+}
+
+private fun MainActivity.photoMatchSearch(name: String, selected: (JSONObject) -> Unit) {
+    val host = page
+    val owner = todayAccount()
+    val api = featureApi()
+    bottomSheet(getString(R.string.food_photo_replace)) { dialog, panel ->
+        val query = field(getString(R.string.nutr_search_label), name.take(100), parent = panel).apply {
+            filters = arrayOf(InputFilter.LengthFilter(100))
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+        }
+        lateinit var status: TextView
+        val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        var revision = 0
+        fun search() {
+            val key = query.value()
+            if (key.isBlank()) {
+                query.error = getString(R.string.food_photo_search_required)
+                return
+            }
+            val request = ++revision
+            results.removeAllViews()
+            status.text = getString(R.string.nutr_searching)
+            workInline({ api.searchDiaryFoods(key) }, { found ->
+                if (!dialog.isShowing || request != revision) return@workInline
+                val available = found.filter { !it.isNull("id") || !it.isNull("catalog_id") }
+                status.text = if (available.isEmpty()) getString(R.string.nutr_no_foods) else ""
+                available.forEach { food ->
+                    foodRow(food, results) {
+                        dialog.dismiss()
+                        if (page === host && todayAccount() == owner) selected(food)
+                    }
+                }
+            }, { if (dialog.isShowing && request == revision) status.text = it })
+        }
+        button(getString(R.string.nutr_search), primary = true, parent = panel) { search() }
+        status = text("", 14, parent = panel).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        panel.addView(results)
+        query.setOnEditorActionListener { _, action, _ ->
+            (action == EditorInfo.IME_ACTION_SEARCH).also { if (it) search() }
+        }
+        query.onChange {
+            revision++
+            results.removeAllViews()
+            status.text = ""
+        }
+    }
 }
 
 private fun MainActivity.addIngredient(name: String) {

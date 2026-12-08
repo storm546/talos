@@ -156,7 +156,12 @@
     <string name="food_photo_working">Разпознаване на снимката… може да отнеме до минута.</string>
     <string name="food_photo_review">Прегледайте храните</string>
     <string name="food_photo_estimates">Оценки по снимката. Количествата са приблизителни; хранителните стойности са от етикета, базата с храни или оценка на AI. Проверете всяка.</string>
-    <string name="food_photo_not_found">Не е намерена, добавете я ръчно</string>
+    <string name="food_photo_not_found">Няма съвпадение</string>
+    <string name="food_photo_find">Намери съвпадение</string>
+    <string name="food_photo_replace">Смени храната</string>
+    <string name="food_photo_find_named">Избери съвпадение за %1$s</string>
+    <string name="food_photo_selected_source">Твой избор · %1$s</string>
+    <string name="food_photo_search_required">Въведи име на храна.</string>
     <string name="food_photo_uncertain">несигурно</string>
     <string name="food_photo_from_label">от етикета</string>
     <string name="food_photo_ai_estimate">оценка на AI</string>
