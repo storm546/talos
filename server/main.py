@@ -185,11 +185,17 @@ def init_db(path):
             if name not in columns:
                 db.execute(f"ALTER TABLE users ADD COLUMN {name} {declaration}")
         columns = {row["name"] for row in db.execute("PRAGMA table_info(jumps)")}
-        for name, declaration in {"session_id": "INTEGER REFERENCES sessions(id)", "client_id": "TEXT"}.items():
+        for name, declaration in {
+            "session_id": "INTEGER REFERENCES sessions(id)", "client_id": "TEXT",
+            "observed_at": "TEXT", "observed_local_day": "TEXT",
+            "observation_source": "TEXT CHECK(observation_source IN ('camera', 'unknown'))",
+        }.items():
             if name not in columns:
                 db.execute(f"ALTER TABLE jumps ADD COLUMN {name} {declaration}")
         db.execute("CREATE UNIQUE INDEX IF NOT EXISTS jumps_client ON jumps(athlete_id, client_id) "
                    "WHERE client_id IS NOT NULL")
+        db.execute(f"CREATE INDEX IF NOT EXISTS jumps_readiness_day ON jumps(athlete_id, {readiness_api.JUMP_DAY}) "
+                   "WHERE json_extract(metrics, '$.test') = 'readiness'")
         training_nutrition_api.init_schema(db)  # training and nutrition tables (SPEC 6.2, 6.3)
         assistant_api.init_schema(db)
         records_api.init_schema(db)  # leaderboard opt-in columns (SPEC 8)
@@ -382,9 +388,14 @@ class Jump(StrictModel):
     warnings: list[Literal["low_fps", "low_visibility", "no_flight_detected", "uncertain_timing", "single_leg_view", "manual_edges"]] = Field(max_length=6)
     session_id: int | None = Field(default=None, gt=0, le=SQLITE_MAX)
     client_id: str | None = Field(default=None, min_length=1, max_length=128)
+    observed_at: str | None = Field(default=None, exclude=True, max_length=40, pattern=(
+        r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]{1,9})?)?(Z|[+-][0-9]{2}:[0-5][0-9])$"))
+    observation_source: Literal["camera", "unknown"] | None = Field(default=None, exclude=True)
 
     @model_validator(mode="after")
     def consistent(self):
+        if (self.observation_source == "camera") != (self.observed_at is not None):
+            raise ValueError("observed_at is required for camera observations only")
         # Combinations core's JumpAnalyzer can never produce (SPEC 2) are rejected rather than stored.
         warnings = set(self.warnings)
         if len(warnings) != len(self.warnings):
@@ -401,6 +412,20 @@ class Jump(StrictModel):
                                                        self.flexion_asymmetry_pct))):
             raise ValueError("single_leg_view measures one leg from the side only")
         return self
+
+
+def jump_observation_day(observed_at, created_at):
+    if observed_at is None:
+        return None
+    try:
+        observed = datetime.fromisoformat(observed_at)
+    except ValueError:
+        raise HTTPException(422, "Invalid jump observation timestamp") from None
+    if (observed_at.endswith("-00:00") or
+            not timedelta(hours=-12) <= observed.utcoffset() <= timedelta(hours=14) or
+            observed.year < 2000 or observed > datetime.fromisoformat(created_at) + timedelta(minutes=5)):
+        raise HTTPException(422, "Jump observation timestamp is out of range")
+    return observed.date().isoformat()
 
 
 MAX_FORM_REPETITIONS = 100
@@ -755,12 +780,18 @@ class EventBus:
             queue.publish(event)
 
 
+def jump_json(row, *, include_observation=False):
+    result = {**json.loads(row["metrics"]), "id": row["id"], "athlete_id": row["athlete_id"],
+              "created_at": row["created_at"], "session_id": row["session_id"], "client_id": row["client_id"]}
+    if include_observation and row["observation_source"] is not None:
+        result.update(observation_source=row["observation_source"], observed_at=row["observed_at"],
+                      observed_local_day=row["observed_local_day"])
+    return result
+
+
 def jump_rows(db, athlete_id):
-    return ({**json.loads(row["metrics"]), "id": row["id"], "athlete_id": row["athlete_id"],
-             "created_at": row["created_at"], "session_id": row["session_id"],
-             "client_id": row["client_id"]}
-            for row in db.execute(
-                "SELECT * FROM jumps WHERE athlete_id = ? ORDER BY created_at, id", (athlete_id,)))
+    return (jump_json(row, include_observation=True) for row in db.execute(
+        "SELECT * FROM jumps WHERE athlete_id = ? ORDER BY created_at, id", (athlete_id,)))
 
 
 def form_set_rows(rows):
@@ -1204,11 +1235,13 @@ def create_app(db_path=None):
             if detail is not None:
                 raise offline_receipts.CodedWriteError(422, "jump_session_unavailable", detail)
         created_at = now_iso()
-        metrics = {key: value for key, value in body.model_dump().items()
-                   if key not in ("session_id", "client_id")}
+        observed_local_day = jump_observation_day(body.observed_at, created_at)
+        metrics = body.model_dump(exclude={"session_id", "client_id"})
         cursor = db.execute(
-            "INSERT INTO jumps(athlete_id, created_at, metrics, session_id, client_id) VALUES (?, ?, ?, ?, ?)",
-            (user["id"], created_at, json.dumps(metrics), body.session_id, body.client_id))
+            "INSERT INTO jumps(athlete_id, created_at, metrics, session_id, client_id, "
+            "observed_at, observed_local_day, observation_source) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (user["id"], created_at, json.dumps(metrics), body.session_id, body.client_id,
+             body.observed_at, observed_local_day, body.observation_source))
         jump_id = cursor.lastrowid
         emit(athlete_viewers(db, user), {"type": "jump", "id": jump_id, "athlete_id": user["id"],
                                        "club_id": user["club_id"], "at": created_at})
@@ -1236,9 +1269,7 @@ def create_app(db_path=None):
             "ORDER BY jumps.created_at DESC, jumps.id DESC LIMIT ? OFFSET ?",
             (user["role"], user["club_id"], *params, limit, offset),
         ).fetchall()
-        return [{**json.loads(row["metrics"]), "id": row["id"], "athlete_id": row["athlete_id"],
-                 "created_at": row["created_at"], "session_id": row["session_id"],
-                 "client_id": row["client_id"]} for row in rows]
+        return [jump_json(row, include_observation=user["role"] == "athlete") for row in rows]
 
     @app.get("/api/jumps/baseline")
     def jump_baseline(test: Literal["cmj", "drop_jump"], user=Depends(current_user), db=Depends(get_db),

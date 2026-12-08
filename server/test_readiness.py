@@ -260,6 +260,74 @@ def test_readiness_jumps_use_the_best_valid_trial_and_count_uncertain_ones(api, 
     assert jump["baseline"]["mean"] == 30.5 and jump["typical_error"] == 0 and jump["state"] == "worse"
 
 
+def test_readiness_camera_uses_original_local_day_and_keeps_receipt_order(api, auth, monkeypatch):
+    client, path = api
+    athlete, headers = make_athlete(client, auth)
+    today = readiness_api.utc_today()
+    receipt = datetime.combine(today, time(18), timezone.utc).isoformat()
+    monkeypatch.setattr(main, "now_iso", lambda: receipt)
+    local_day = today - timedelta(days=2)
+    observed = f"{local_day}T00:15:00+02:00"
+    assert datetime.fromisoformat(observed).astimezone(timezone.utc).date() == local_day - timedelta(days=1)
+    base = {**METRICS, "test": "readiness", "warnings": []}
+    measured = {**base, "observation_source": "camera", "observed_at": observed, "client_id": "readiness-1"}
+    first = client.post("/api/jumps", json=measured, headers=headers)
+    assert first.status_code == 201 and first.json()["created_at"] == receipt
+
+    # A replay returns the original receipt without changing the observation or metrics.
+    replay = client.post("/api/jumps", json={**measured, "observed_at": f"{today}T01:15:00Z",
+                                             "jump_height_cm": 80}, headers=headers)
+    assert replay.status_code == 200 and replay.json() == first.json()
+    for fields in ({"observation_source": "camera", "observed_at": f"{local_day}T00:05:00+02:00",
+                    "jump_height_cm": 12.0}, {"observation_source": "unknown", "jump_height_cm": 80.0},
+                   {"jump_height_cm": 20.0}):
+        response = client.post("/api/jumps", json={**base, **fields}, headers=headers)
+        assert response.status_code == 201, response.text
+
+    report = client.get(f"/api/athletes/{athlete}/readiness?days=4&day={today}", headers=headers).json()
+    assert [(factors(report, i)["jump"]["trials"], factors(report, i)["jump"]["value"])
+            for i in range(4)] == [(1, 20.0), (0, None), (2, METRICS["jump_height_cm"]), (0, None)]
+    with main.database(path) as db:
+        _, trials, excluded = readiness_api.athlete_data(db, athlete, local_day, today)
+        assert trials[local_day.isoformat()] == [12.0, METRICS["jump_height_cm"]]
+        assert not excluded
+    history = client.get("/api/jumps", headers=headers).json()
+    assert len(history) == 4 and [row["id"] for row in history] == sorted((row["id"] for row in history), reverse=True)
+    assert history[1]["observation_source"] == "unknown" and history[1]["observed_local_day"] is None
+    assert "observation_source" not in history[0]  # Legacy JSON shape also stays compatible.
+    assert (history[-1]["created_at"], history[-1]["observed_at"], history[-1]["observed_local_day"]) == (
+        receipt, observed, local_day.isoformat())
+    assert client.get("/api/me/export", headers=headers).json()["jumps"][0] == history[-1]
+    coach_history = client.get(f"/api/jumps?athlete_id={athlete}", headers=auth("coach")).json()
+    assert len(coach_history) == len(history) and all("observed_at" not in row for row in coach_history)
+
+
+def test_readiness_camera_timestamp_validation_allows_long_offline_queue(api, auth, monkeypatch):
+    client, _ = api
+    _, headers = make_athlete(client, auth)
+    receipt = datetime.combine(readiness_api.utc_today(), time(12), timezone.utc)
+    monkeypatch.setattr(main, "now_iso", lambda: receipt.isoformat())
+    base = {**METRICS, "test": "readiness", "client_id": "validation"}
+    old = "2001-01-02T00:15:00+14:00"
+    for values in (
+        {"observed_at": old}, {"observation_source": "camera"},
+        {"observation_source": "unknown", "observed_at": old}, {"observation_source": "manual"},
+        *({"observation_source": "camera", "observed_at": stamp} for stamp in (
+            "2001-01-02T00:15:00", "2001-02-29T00:15:00Z", "2001-01-02T00:15:00+14:01",
+            "2001-01-02T00:15:00-12:01", "2001-01-02T00:15:00-00:00", "2001-01-02T00:15:00+00:60",
+            "1999-12-31T23:59:59Z", (receipt + timedelta(minutes=6)).isoformat())),
+    ):
+        response = client.post("/api/jumps", json={**base, **values}, headers=headers)
+        assert response.status_code == 422, (values, response.text)
+
+    # Rejections did not burn the client's ID. The jump queue has no expiry.
+    first = client.post("/api/jumps", json={**base, "observation_source": "camera", "observed_at": old}, headers=headers)
+    assert first.status_code == 201, first.text
+    skew = (receipt + timedelta(minutes=5)).isoformat()
+    assert client.post("/api/jumps", json={**base, "client_id": "skew", "observation_source": "camera",
+                                          "observed_at": skew}, headers=headers).status_code == 201
+
+
 def test_sessions_per_day_with_types_idempotent_and_scoped(api, auth):
     client, path = api
     athlete, headers = make_athlete(client, auth)
@@ -274,10 +342,10 @@ def test_sessions_per_day_with_types_idempotent_and_scoped(api, auth):
     rows = client.get("/api/training-sessions", headers=headers).json()
     assert sorted(row["kind"] for row in rows) == ["gym", "match"]
     load = client.get(f"/api/athletes/{athlete}/load?days=7", headers=headers).json()
-    assert load["daily"][-1] == {"day": day(), "load": 420 + 720, "sessions": 2}
+    assert load["daily"][-1] == {"day": day(), "load": 420 + 720, "logged_load": 420 + 720, "sessions": 2}
     assert load["acute_chronic"]["ready"] is False and load["acute_chronic"]["days"] == 1
-    assert load["acute_load"] == {"days": 7, "load": 1140}
-    assert load["chronic_load"] == {"days": 28, "weekly_load": None}  # needs 28 days
+    assert load["acute_load"] == {"days": 7, "load": 1140, "logged_days": 1}
+    assert load["chronic_load"] == {"days": 28, "weekly_load": None, "logged_days": 1}
     assert client.get(f"/api/training-sessions?athlete_id={athlete}", headers=auth("coach2")).status_code == 404
     assert client.get(f"/api/athletes/{athlete}/load", headers=auth("coach2")).status_code == 404
     assert client.get(f"/api/athletes/{athlete}/readiness", headers=auth("athlete1")).status_code == 403
@@ -315,8 +383,8 @@ def test_load_ratio_monotony_and_strain_over_28_days(api, auth):
     assert ratio["ready"] and ratio["days"] == 28 and ratio["ratio"] == pytest.approx(450 * 29 / 9900)
     assert ratio["band"] == "above" and len(load["daily"]) == 14 and len(load["weeks"]) == 2
     # Shown first: this week's total and the usual weekly total over 28 days (27 x 300 + 900 = 9000, / 4).
-    assert load["acute_load"] == {"days": 7, "load": 2700}
-    assert load["chronic_load"] == {"days": 28, "weekly_load": 2250}
+    assert load["acute_load"] == {"days": 7, "load": 2700, "logged_days": 7}
+    assert load["chronic_load"] == {"days": 28, "weekly_load": 2250, "logged_days": 28}
     assert "secondary" in load["note"]
     latest = load["weeks"][-1]
     week = [300] * 6 + [900]  # mean 385.71, SD 226.78
@@ -324,6 +392,41 @@ def test_load_ratio_monotony_and_strain_over_28_days(api, auth):
     assert load["weeks"][0]["monotony"] is None  # equal loads every day
     summary = client.get(f"/api/athletes/{athlete}/training?weeks=1", headers=headers).json()
     assert summary["weekly_volume"][-1]["session_load"] > 0
+
+
+def test_load_coverage_preserves_logged_rest_and_does_not_fill_gaps(api, auth):
+    client, path = api
+    athlete, headers = make_athlete(client, auth)
+    today = day()
+    url = f"/api/athletes/{athlete}/load?days=28&day={today}"
+    empty = client.get(url, headers=headers).json()
+    assert empty["acute_load"]["logged_days"] == 0
+    assert all(row["logged_load"] is None for row in empty["daily"])
+    with main.database(path) as db:
+        db.executemany("INSERT INTO training_sessions(athlete_id, day, kind, minutes, rpe, source, created_at) "
+                       "VALUES (?, ?, 'gym', 30, 5, 'manual', 'x')",
+                       [(athlete, day(-n)) for n in range(28) if n != 1])
+    put_checkin(client, headers, -1)  # A check-in without load does not imply rest.
+    partial = client.get(url, headers=headers).json()
+    assert partial["daily"][-2] == {"day": day(-1), "load": 0, "logged_load": None, "sessions": 0}
+    assert partial["acute_load"] == {"days": 7, "load": 900, "logged_days": 6}
+    assert partial["chronic_load"] == {"days": 28, "weekly_load": None, "logged_days": 27}
+    assert (partial["acute_chronic"]["ready"], partial["acute_chronic"]["days"], partial["acute_chronic"]["ratio"]) == (False, 1, None)
+    assert partial["weeks"][-1]["logged_days"] == 6 and partial["weeks"][-1]["monotony"] is None
+    board = client.get(f"/api/team/board?day={today}", headers=auth("coach")).json()
+    athlete_row = next(row for row in board["rows"] if row["athlete_id"] == athlete)
+    assert athlete_row["load_logged_days"] == 6 and athlete_row["load_band"] is None
+
+    put_checkin(client, headers, -1, training_minutes=0, rpe=0)
+    put_checkin(client, headers, -1, training_minutes=0, rpe=0)  # Editing keeps one mirrored entry.
+    full = client.get(url, headers=headers).json()
+    assert full["daily"][-2] == {"day": day(-1), "load": 0, "logged_load": 0, "sessions": 1}
+    assert full["acute_load"] == {"days": 7, "load": 900, "logged_days": 7}
+    assert full["chronic_load"]["weekly_load"] == pytest.approx(27 * 150 / 4)
+    assert full["acute_chronic"]["ready"] and full["acute_chronic"]["ratio"] is not None
+    assert full["weeks"][-1]["monotony"] == pytest.approx(r.monotony([150] * 5 + [0, 150]))
+    assert client.get(url, headers=auth("athlete1")).status_code == 403
+    assert client.get(url, headers=auth("coach2")).status_code == 404
 
 
 def test_old_checkin_load_is_migrated_once(api):
@@ -487,11 +590,15 @@ def test_seeded_board_shows_every_state():
         seed(path, readiness=True)
         with TestClient(main.create_app(path)) as client:
             token = client.post("/api/auth/login", json={"email": "coach@demo.test", "password": "demo1234"}).json()["token"]
-            rows = client.get("/api/team/board", headers={"Authorization": "Bearer " + token}).json()["rows"]
+            headers = {"Authorization": "Bearer " + token}
+            rows = client.get("/api/team/board", headers=headers).json()["rows"]
             statuses = {row["status"] for row in rows}
             assert {"good", "normal", "take_care", "still_learning"} <= statuses, statuses
             assert any(not row["checked_in"] for row in rows)
             assert any(row["load_ready"] for row in rows) and any(row["jump"]["value"] is not None for row in rows)
+            assert any(row["load_band"] in ("above", "well_above") for row in rows)
+            digest = client.get("/api/team/digest", headers=headers).json()
+            assert {fact["kind"] for fact in digest["facts"]} == {"below_usual", "missing_checkin"}
 
 
 def test_seeded_readiness_jumps_keep_a_morning_time_even_if_seeded_before_dawn(monkeypatch, tmp_path):

@@ -51,6 +51,7 @@ def test_sections_equal_the_separate_routes(api, auth):
     assert result["checkin"] == {"done": True, "wellbeing": wellbeing, "out_of": 25}
     assert [s["load"] for s in result["training"]["sessions"]] == [420] and result["training"]["total_load"] == 420
     assert result["training"]["daily"] == [0, 0, 0, 0, 0, 0, 420]  # the Today tile's 7-day bars (SPEC 10.9)
+    assert result["training"]["logged_load"] == 420
     assert "series" in result["weight"] and result["body"] is None and result["form"] is None
     load = client.get(f"/api/athletes/{athlete}/load", params={"days": 7, "day": day()}, headers=headers).json()
     assert result["training"]["acute_chronic"]["ratio"] == load["acute_chronic"]["ratio"]
@@ -105,6 +106,42 @@ def test_a_failing_section_is_null_and_the_rest_still_return(api, auth, monkeypa
     result = today(client, headers)
     assert result["nutrition"] is None and result["checkin"] is not None and result["readiness"] is not None
     assert "Today section failed: nutrition" in caplog.text and "RuntimeError: boom" in caplog.text
+
+
+def test_effective_day_plan_has_full_prescription_and_matches_today(api, auth):
+    client, _ = api
+    athlete, headers = make_athlete(client, auth, email="plan@demo.test")
+    _, other = make_athlete(client, auth, email="other-plan@demo.test")
+    coach = auth("coach")
+    squat = exercise_id(client, coach)
+    weekday = date.fromisoformat(day()).weekday()
+    body = {"title": "Squat plan", "starts_on": day(), "weeks": 1, "athlete_id": athlete,
+            "items": [{"weekday": weekday, "exercise_id": squat, "sets": 3, "reps": 5, "load_kg": 62.5}] * 25}
+    assert client.post("/api/plans", json=body, headers=coach).status_code == 201
+    path = "/api/me/day-plan"
+    assert client.get(path, headers=coach).status_code == 403
+    assert client.get(path, headers=other).json()["plans"] == []
+    assert client.get(path, headers=headers, params={"day": day(-2)}).status_code == 422
+    for who, load in ((headers, 60), (other, 90)):
+        set_log = {"exercise_id": squat, "day": day(-1), "set_no": 1, "reps": 5, "load_kg": load}
+        assert client.post("/api/set-logs", headers=who, json=set_log).status_code == 201
+    for mode in ("lighter", "rest"):
+        assert client.put(f"/api/me/days/{day()}/adjustment", headers=headers,
+                          json={"reason": "tired", "mode": mode}).status_code == 200
+        response = client.get(path, headers=headers, params={"day": day(), "include_recent": "true"})
+        assert response.status_code == 200, response.text
+        effective = response.json()
+        assert effective["day"] == day() and effective["mode"] == mode
+        preview = today(client, headers)["plan"]
+        assert preview["adjusted"] == mode
+        if mode == "rest":
+            assert effective["plans"] == preview["items"] == effective["recent_sets"] == []
+        else:
+            items = effective["plans"][0]["items"]
+            assert len(items) == 25 and len(preview["items"]) == 20
+            assert all(item["exercise_id"] == squat and item["sets"] == 2 and item["load_kg"] == 57.5 for item in items)
+            assert preview["items"][0]["load_kg"] == items[0]["load_kg"]
+            assert [row["load_kg"] for row in effective["recent_sets"]] == [60]
 
 
 def test_an_athlete_sees_only_their_own_data(api, auth):

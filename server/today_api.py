@@ -35,19 +35,28 @@ def checkin(c):
     return {"done": row is not None, "wellbeing": None if row is None else wellbeing_sum(dict(row)), "out_of": 25}
 
 
-def plan(c):
-    weekday, items = c.date.weekday(), []
+def effective_plans(c, mode):
+    """Full prescriptions for this athlete on this day, in their original order."""
+    if mode == "rest":
+        return []
+    weekday, plans = c.date.weekday(), []
     for p in c.get("/api/plans")(club_id=None, user=c.user, db=c.db):
         start = date.fromisoformat(p["starts_on"])
         if not start <= c.date < start + timedelta(weeks=p["weeks"]):
             continue
-        items += [{"plan_id": p["id"], "plan": p["title"], "exercise": i["exercise"], "sets": i["sets"],
-                   "reps": i["reps"], "reps_max": i["reps_max"], "load_kg": i["load_kg"]}
-                  for i in p["items"] if i["weekday"] == weekday]
+        items = [week_api.lighter(i) if mode == "lighter" else i for i in p["items"] if i["weekday"] == weekday]
+        if items:
+            plans.append({"id": p["id"], "title": p["title"], "notes": p["notes"], "items": items})
+    return plans
+
+
+def plan(c):
+    mode = (week_api.adjustment(c.db, c.uid, c.day) or {}).get("mode")
+    items = [{"plan_id": p["id"], "plan": p["title"], "exercise": i["exercise"], "sets": i["sets"],
+              "reps": i["reps"], "reps_max": i["reps_max"], "load_kg": i["load_kg"]}
+             for p in effective_plans(c, mode) for i in p["items"]]
     workouts = c.get("/api/workouts")(athlete_id=None, from_=c.day, to=c.day, limit=1, offset=0, user=c.user, db=c.db)
     sets = c.db.execute("SELECT COUNT(*) FROM set_logs WHERE athlete_id = ? AND day = ?", (c.uid, c.day)).fetchone()[0]
-    mode = (week_api.adjustment(c.db, c.uid, c.day) or {}).get("mode")  # "not feeling 100%" (SPEC 10.3)
-    items = [] if mode == "rest" else [week_api.lighter(i) for i in items] if mode == "lighter" else items
     return {"items": items[:MAX_PLAN_ITEMS], "more": max(len(items) - MAX_PLAN_ITEMS, 0),
             "logged": bool(workouts) or sets > 0, "adjusted": mode}
 
@@ -56,13 +65,12 @@ def training(c):
     sessions = c.get("/api/training-sessions")(athlete_id=None, from_=c.day, to=c.day, user=c.user, db=c.db)
     load = c.get("/api/athletes/{athlete_id}/load")(athlete_id=c.uid, days=7, day=c.day, user=c.user, db=c.db)
     ratio = load["acute_chronic"]
-    first = (c.date - timedelta(days=6)).isoformat()
-    by_day = dict(c.db.execute("SELECT day, SUM(minutes * rpe) FROM training_sessions WHERE athlete_id = ? AND day BETWEEN ? AND ? "
-                               "GROUP BY day", (c.uid, first, c.day)).fetchall())
+    daily = load["daily"]
     return {"sessions": [{k: s[k] for k in ("id", "kind", "minutes", "rpe", "load", "source")}
                          for s in sessions[:MAX_SESSIONS]],
-            "daily": [by_day.get((c.date - timedelta(days=6 - n)).isoformat(), 0) for n in range(7)],
-            "total_load": by_day.get(c.day, 0),
+            "daily": [row["load"] for row in daily],
+            "logged_load": daily[-1]["logged_load"],
+            "total_load": daily[-1]["load"],
             "acute_load": load["acute_load"], "chronic_load": load["chronic_load"],
             "acute_chronic": {**ratio, "still_learning": not ratio["ready"]}}
 
@@ -208,7 +216,7 @@ def assistant_api_ready():
 def install(app, h):
     app.state.briefings = insights.Briefings()
 
-    def collect(day, language, user, db, *, wait):
+    def selected_day(day):
         server_today = datetime.now(timezone.utc).date()
         try:
             chosen = date.fromisoformat(day) if day else server_today
@@ -216,6 +224,10 @@ def install(app, h):
             raise HTTPException(422, "day must be YYYY-MM-DD") from None
         if abs((chosen - server_today).days) > 1:
             raise HTTPException(422, "day must be within one day of the server's date (UTC)")
+        return chosen
+
+    def collect(day, language, user, db, *, wait):
+        chosen = selected_day(day)
         # Capture the generation before reading facts, including when another server worker handles the erase.
         revision = assistant_api.deletion_id(db, user["id"]) if user["role"] == "athlete" else None
         context = Context(app, user, db, chosen)
@@ -241,6 +253,22 @@ def install(app, h):
     def today(day: Annotated[str | None, Query(max_length=10)] = None, language: Literal["bg", "en"] = "bg",
               user=Depends(h.current_user), db=Depends(h.get_db)):
         result, _ = collect(day, language, user, db, wait=False)
+        return result
+
+    @app.get("/api/me/day-plan")
+    def day_plan(day: Annotated[str | None, Query(max_length=10)] = None, include_recent: bool = False,
+                 user=Depends(h.current_user), db=Depends(h.get_db)):
+        h.require_role(user, "athlete")
+        context = Context(app, user, db, selected_day(day))
+        mode = (adjustment(context) or {}).get("mode")
+        plans = effective_plans(context, mode)
+        result = {"day": context.day, "mode": mode, "plans": plans}
+        if include_recent:
+            ids = {item["exercise_id"] for plan in plans for item in plan["items"]}
+            logs = context.get("/api/set-logs")(athlete_id=None, from_=None, to=context.day, limit=500, offset=0,
+                                                user=user, db=db) if ids else []
+            keys = ("id", "day", "exercise_id", "workout_id", "set_no", "reps", "load_kg")
+            result["recent_sets"] = [{key: row.get(key) for key in keys} for row in logs if row["exercise_id"] in ids]
         return result
 
     @app.get("/api/me/briefing")

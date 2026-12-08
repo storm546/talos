@@ -85,9 +85,9 @@ function jumpCell(jump) {
 }
 function loadCell(row) {
   const cell = node('td', null, 'num');
-  cell.append(node('strong', formatNumber(row.load_acute) + ' / ' + (row.load_chronic == null ? '—' : formatNumber(row.load_chronic))));
-  if (!row.load_ready) { cell.append(node('small', t('rdLoadLearning'))); return cell; }
-  if (row.load_band) cell.append(node('small', t('rd_' + row.load_band), ['above', 'well_above'].includes(row.load_band) ? 'below' : null));
+  const recent = row.load_logged_days === 0 ? '—' : formatNumber(row.load_acute);
+  cell.append(node('strong', recent + ' / ' + (row.load_chronic == null ? '—' : formatNumber(row.load_chronic))));
+  if (row.load_logged_days != null) cell.append(node('small', formatNumber(row.load_logged_days) + t('rdOf') + '7' + t('rdDays')));
   if (row.load_ratio != null) cell.append(node('small', t('rdRatio') + format(row.load_ratio, 'knee_ankle_ratio'), 'muted'));
   return cell;
 }
@@ -106,7 +106,7 @@ function digestPanel(digest) {
     const item = node('li');
     let detail = '';
     if (fact.kind === 'below_usual') detail = t('rd_' + fact.status) + (fact.factors.length ? ' · ' + factorNames(fact.factors) : '');
-    if (fact.kind === 'load_spike') detail = t('rdLoad') + ' ' + formatNumber(fact.acute_load) + ' / ' + formatNumber(fact.chronic_weekly_load) + ' · ' + t('rd_' + fact.band);
+    if (fact.kind === 'load_spike') detail = t('rdLoad') + ' ' + formatNumber(fact.acute_load) + ' / ' + formatNumber(fact.chronic_weekly_load);
     if (fact.kind === 'missing_checkin' && fact.nudged) detail = t('rdNudged');
     item.append(node('span', t('rdFact_' + fact.kind) + fact.name), node('span', detail, 'muted'));
     list.append(item);

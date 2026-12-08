@@ -65,18 +65,30 @@ def test_today_shows_energy_finding_without_a_protein_target(api, auth):
 def test_rules_for_sleep_weight_and_load():
     t = insights.Text("en")
     good = {"status": "good", "factors": [{"key": "resting_hr", "value": 48.0, "state": "better", "baseline": {"mean": 50.0}}]}
-    assert insights.recovery(t, good)["text"].endswith("A good day for a harder session.")
-    assert insights.recovery(t, good, {"reason": "tired", "mode": "lighter"})["text"].endswith("follow the lighter plan.")
+    assert insights.recovery(t, good)["text"] == "Better than usual: resting heart rate 48.0 bpm (usual 50.0)."
+    assert insights.recovery(t, good, {"reason": "tired", "mode": "lighter"})["title"] == "Lighter today"
+    assert insights.recovery(t, good, {"reason": "tired", "mode": "rest"})["title"] == "Rest today"
+    mixed = {"status": "normal", "factors": [*good["factors"], {"key": "wellbeing", "value": 10.0, "state": "worse"}]}
+    assert insights.recovery(t, mixed)["text"] == "Below your usual: wellbeing 10.0/25."
     short = {"factors": [{"key": "sleep", "sleep": {"hours": 5.9, "need_hours": [7, 9], "midpoint_sd_min": None, "nights": 0}}]}
     assert insights.sleep(t, short)["tone"] == "watch"
+    short["factors"][0]["sleep"]["hours"] = 8.0
+    assert insights.sleep(t, short)["title"] == "Time in bed"
     trend = [{"day": f"2026-11-{d:02d}", "trend_kg": 80 - 0.05 * d} for d in range(1, 29)]
     goal = {"goal": {"phase": "lose", "rate_kg_week": 0.5}}
     on_track = insights.weight(t, {"trend": trend}, goal)
     assert on_track["tone"] == "good" and "−0.35 kg a week" in on_track["text"] and "−0.50 kg a week" in on_track["text"]
     assert insights.weight(t, {"trend": trend}, {"goal": {"phase": "gain", "rate_kg_week": 0.25}})["tone"] == "watch"
-    spike = {"acute_chronic": {"still_learning": False, "band": "well_above"}, "acute_load": {"load": 3000},
-             "chronic_load": {"weekly_load": 2000}}
-    assert insights.training(t, spike)["title"] == "Load rising fast (+50 %)"
+    spike = {"acute_chronic": {"still_learning": False, "band": "well_above"},
+             "acute_load": {"load": 3000, "logged_days": 7}, "chronic_load": {"weekly_load": 2000}}
+    summary = insights.training(t, spike)
+    assert summary["title"] == "Recorded load" and summary["tone"] == "info"
+    assert summary["text"] == "Last 7 days: 3,000 (effort × minutes) from 7 logged days. Usual weekly load: 2,000."
+    for days in (0, 1):
+        spike["acute_load"] = {"load": 0, "logged_days": days}
+        spike["chronic_load"]["weekly_load"] = None
+        summary = insights.training(t, spike)
+        assert summary["title"] == ("Recorded load" if days else "No load entries")
 
 
 def test_briefing_phrases_only_findings_and_skips_minors_with_an_external_model(api, auth, monkeypatch):
@@ -187,6 +199,43 @@ def test_personal_pattern_needs_enough_days_and_a_gap_above_noise():
     assert insights.patterns(t, checkins, noise, 1.0) is None  # no link: nothing is claimed
     few = {d: c for d, c in list(checkins.items())[:6]}
     assert insights.patterns(t, few, linked, 1.0) is None  # under 4 days a side
+
+
+def load_days(prior, count=12):
+    """Pairs of a training day (check-in fields from `prior(n)`) and the next day's jump: lower after odd n."""
+    start = insights.date(2026, 11, 1)
+    checkins, jumps = {}, {}
+    for n in range(count):
+        checkins[(start + insights.timedelta(days=2 * n)).isoformat()] = prior(n)
+        jumps[(start + insights.timedelta(days=2 * n + 1)).isoformat()] = 30.0 if n % 2 else 33.0
+    return checkins, jumps
+
+
+def test_load_pattern_reports_counts_and_no_cause_in_both_languages():
+    checkins, jumps = load_days(lambda n: {"training_minutes": 90 if n % 2 else 30, "rpe": 8 if n % 2 else 3})
+    en = insights.patterns(insights.Text("en"), checkins, jumps, 1.0)
+    assert "3.0 cm lower" in en["text"] and "(6 vs 6 days in 6 weeks" in en["text"], en
+    assert "does not show cause" in en["text"]
+    bg = insights.patterns(insights.Text("bg"), checkins, jumps, 1.0)
+    assert "(6 срещу 6 дни" in bg["text"] and "не доказва причина" in bg["text"], bg
+
+
+def test_load_pattern_counts_explicit_zero_minutes_as_rest():
+    checkins, jumps = load_days(lambda n: {"training_minutes": 90, "rpe": 8} if n % 2 else {"training_minutes": 0})
+    found = insights.patterns(insights.Text("en"), checkins, jumps, 1.0)
+    assert found and "(6 vs 6 days" in found["text"], found
+
+
+def test_load_pattern_treats_missing_duration_or_rpe_as_unknown():
+    for unknown in ({"mood": 3}, {"training_minutes": 30}, {"rpe": 3}):
+        checkins, jumps = load_days(lambda n: {"training_minutes": 90, "rpe": 8} if n % 2 else dict(unknown))
+        assert insights.patterns(insights.Text("en"), checkins, jumps, 1.0) is None, unknown
+
+
+def test_load_pattern_skips_tied_cutoffs():
+    # Both tercile cutoffs equal the common load, so hard and easy days cannot be told apart.
+    checkins, jumps = load_days(lambda n: {"training_minutes": 90 if n < 2 else 60, "rpe": 5})
+    assert insights.patterns(insights.Text("en"), checkins, jumps, 1.0) is None
 
 
 def test_mood_shift_compares_this_week_with_the_four_before():

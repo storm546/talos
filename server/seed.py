@@ -311,6 +311,16 @@ def seed_readiness(db, athlete_ids, today, new_athletes):
             if profile == "load" and days_ago < 5:  # match week: a much higher load than usual
                 db.execute("INSERT INTO training_sessions(athlete_id, day, kind, minutes, rpe, source, created_at) "
                            "VALUES (?, ?, 'match', 90, 9, 'manual', ?)", (athlete_id, day.isoformat(), now_isos(day)))
+            if profile == "load":
+                # This synthetic profile explicitly logged rest between training days.
+                day_key = (athlete_id, day.isoformat())
+                db.execute(
+                    "INSERT INTO training_sessions(athlete_id, day, kind, minutes, rpe, source, created_at) "
+                    "SELECT ?, ?, 'other', 0, 0, 'manual', ? "
+                    "WHERE NOT EXISTS (SELECT 1 FROM training_sessions WHERE athlete_id = ? AND day = ?) "
+                    "AND NOT EXISTS (SELECT 1 FROM checkins WHERE athlete_id = ? AND day = ? "
+                    "AND training_minutes IS NOT NULL AND rpe IS NOT NULL)",
+                    (*day_key, now_isos(day), *day_key, *day_key))
             # Readiness jumps on most mornings: 2-3 countermovement jumps, the best valid one counts.
             if (profile != "missing" or days_ago > 0) and (days_ago % 4 != 3 or days_ago == 0):
                 morning = rng.gauss(height + 1.2 * (slept - level), .9)  # a short night shows in the jump
