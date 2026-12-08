@@ -2,7 +2,15 @@
 <resources>
     <string name="nutr_add">Add food</string>
     <string name="nutr_add_to">Add food to %1$s</string>
-    <string name="nutr_copy_day">Copy yesterday</string>
+    <string name="nutr_log_food">Log food</string>
+    <string name="nutr_copy_day">Copy previous day</string>
+    <string name="nutr_copy_day_confirm">Add all entries from %1$s to %2$s?</string>
+    <string name="nutr_copy_confirm">Add entries</string>
+    <string name="nutr_repeat_meal">Repeat %1$s</string>
+    <string name="nutr_repeat_dates">Add these portions from %1$s to %2$s.</string>
+    <string name="nutr_hide_targets">Hide targets</string>
+    <string name="nutr_show_targets">Show targets</string>
+    <string name="nutr_macro_value">%1$s · %2$s</string>
     <string name="nutr_copy_meal">Copy from yesterday</string>
     <string name="nutr_delete_entry">Remove entry</string>
     <string name="nutr_deleted">Entry removed.</string>

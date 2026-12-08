@@ -3,15 +3,21 @@ package jumpscan.app
 import android.app.Instrumentation
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Button
+import android.widget.ScrollView
+import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.time.LocalDate
+import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.concurrent.thread
 import kotlin.math.sin
 
@@ -22,6 +28,8 @@ import kotlin.math.sin
 internal class NutritionStudio(private val test: Instrumentation) {
     private val context get() = test.targetContext
     private val today = LocalDate.now()
+    private val sourceDay = today.minusDays(3).toString()
+    private val copies = ConcurrentLinkedQueue<JSONObject>()
 
     private fun food(id: Long?, bg: String, en: String, kcal: Double, p: Double, c: Double, f: Double, servings: String = "[]",
                      extra: String = "") = JSONObject("""{"id":${id ?: "null"},"name_bg":"$bg","name_en":"$en","kcal":$kcal,"protein_g":$p,
@@ -105,11 +113,23 @@ internal class NutritionStudio(private val test: Instrumentation) {
                  {"food_id":17,"name_bg":"Мляко, прясно 3 %","grams":300,"kcal":183,"protein_g":9.6,"carbs_g":14.4,"fat_g":9.9},
                  {"food_id":18,"name_bg":"Мед","grams":20,"kcal":60.8,"protein_g":0.1,"carbs_g":16.5,"fat_g":0}]}""")
 
-    private fun route(method: String, path: String): Pair<Int, String> {
+    private fun route(method: String, path: String, body: String): Pair<Int, String> {
         val base = path.substringBefore('?')
         return when {
             base.endsWith("/nutrition/summary") -> 200 to summary().toString()
-            base == "/api/food-logs" && method == "GET" -> 200 to JSONArray(logs).toString()
+            base == "/api/food-logs" && method == "GET" -> {
+                val from = path.substringAfter("from=").substringBefore('&')
+                val to = path.substringAfter("&to=").substringBefore('&')
+                val rows = if (from == to) logs else if (sourceDay in from..to)
+                    listOf(log(7, "dinner", bread, 64.0, "1 филия", 2.0), log(6, "dinner", chicken, 172.0, "1 филе", 1.0))
+                        .map { it.put("day", sourceDay) }
+                else emptyList()
+                200 to JSONArray(rows).toString()
+            }
+            base == "/api/food-logs/copy" && method == "POST" -> {
+                copies.add(JSONObject(body))
+                201 to "[]"
+            }
             base == "/api/foods/recent" -> 200 to JSONArray(listOf(oats, yoghurt, chicken, bread, shake)).toString()
             base == "/api/foods" -> 200 to JSONArray(listOf(yoghurt, shake, bread, milk, milkPowder)).toString()
             base == "/api/recipes" -> 200 to JSONArray().put(recipe).toString()
@@ -139,9 +159,9 @@ internal class NutritionStudio(private val test: Instrumentation) {
                     if (header.isEmpty()) break
                     if (header.startsWith("Content-Length:", ignoreCase = true)) length = header.substringAfter(':').trim().toInt()
                 }
-                repeat(length) { input.read() }
-                val (status, body) = route(method, path)
-                val bytes = body.toByteArray()
+                val payload = buildString { repeat(length) { append(input.read().toChar()) } }
+                val (status, response) = route(method, path, payload)
+                val bytes = response.toByteArray()
                 it.getOutputStream().write(("HTTP/1.1 $status X\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\n" +
                     "Connection: close\r\n\r\n").toByteArray() + bytes)
             }
@@ -179,11 +199,60 @@ internal class NutritionStudio(private val test: Instrumentation) {
             shot(name, expected)
         }
         fun views(view: View): List<View> = listOf(view) + if (view is ViewGroup) (0 until view.childCount).flatMap { views(view.getChildAt(it)) } else emptyList()
+        fun click(tag: String) = test.runOnMainSync {
+            check(checkNotNull(host.window.decorView.findViewWithTag<Button>(tag)).performClick())
+        }
+        fun dialogNode(label: String): AccessibilityNodeInfo {
+            repeat(50) {
+                val node = test.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(label)
+                    ?.firstOrNull { it.text?.toString()?.equals(label, ignoreCase = true) == true }
+                if (node != null) return node
+                SystemClock.sleep(100)
+            }
+            error("Meal preview lacks $label")
+        }
         val day = today.toString()
         try {
             test.runOnMainSync { host.nutritionHome(day) }; shot("diary", "nutrition")
             scroll("diary-meals", "nutrition", .45f)
-            test.runOnMainSync { host.foods(day) }; shot("add-food", "food_search")
+
+            val destination = today.minusDays(1).toString()
+            test.runOnMainSync { host.nutritionHome(destination) }; shot("diary-earlier", "nutrition")
+            click("diary-repeat-recent")
+            val dates = host.getString(R.string.nutr_repeat_dates, localDate(sourceDay, host.locale), localDate(destination, host.locale))
+            dialogNode(dates)
+            val food = host.foodName(chicken)
+            check(test.uiAutomation.rootInActiveWindow.findAccessibilityNodeInfosByText(food).any { it.text.toString().startsWith(food) })
+            check(test.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
+            test.waitForIdleSync()
+            check(copies.isEmpty())
+            click("diary-repeat-recent")
+            check(dialogNode(host.getString(R.string.nutr_copy_confirm)).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            shot("diary-repeat", "nutrition")
+            val copy = copies.single()
+            check(copy.getString("from_day") == sourceDay && copy.getString("to_day") == destination)
+            check(copy.getString("from_meal") == "dinner" && copy.getString("to_meal") == "dinner")
+            check(copy.getString("client_id").isNotBlank())
+
+            val energyWithTarget = host.getString(R.string.food_ring_of, host.kcalText(summary().getJSONObject("totals").getDouble("kcal")), host.kcalText(2600.0))
+            test.runOnMainSync { check(host.page.findViewWithTag<TextView>("diary-energy").text.toString() == energyWithTarget) }
+            click("diary-toggle-targets")
+            test.runOnMainSync { check(host.page.findViewWithTag<TextView>("diary-energy").text.toString() != energyWithTarget) }
+            test.runOnMainSync { (host.page.parent as ScrollView).fullScroll(View.FOCUS_DOWN) }
+            test.runOnMainSync {
+                val dock = host.window.decorView.findViewWithTag<Button>("diary-log-food")
+                val bounds = Rect()
+                check(dock.getGlobalVisibleRect(bounds) && bounds.height() >= host.dp(48))
+            }
+            click("diary-log-food"); shot("add-food", "food_search")
+            test.runOnMainSync {
+                check(host.page.findViewWithTag<Button>("food-search-meal").text.toString().contains(localDate(destination, host.locale)))
+                check(host.getString(R.string.scan_short) in texts(host.page) && host.getString(R.string.food_photo_short) in texts(host.page))
+                host.onBackPressed()
+            }
+            check(test.screenOf(host, "nutrition") == "nutrition")
+            test.runOnMainSync { check(host.page.findViewWithTag<TextView>("diary-energy").text.toString() != energyWithTarget) }
+            click("diary-toggle-targets")
             test.runOnMainSync { host.foods(day, if (language == "bg") "мляко" else "milk") }; shot("search", "food_search")
             test.runOnMainSync { host.foodLog(day, oats) }; shot("serving", "food_log")
             scroll("serving-meal", "food_log", 1f)

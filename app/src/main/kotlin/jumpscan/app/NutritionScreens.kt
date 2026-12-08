@@ -2,6 +2,7 @@ package jumpscan.app
 
 import android.annotation.SuppressLint
 import android.app.DatePickerDialog
+import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -23,6 +24,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.URLEncoder
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlin.math.abs
 
 internal val nutrients = linkedMapOf("kcal" to R.string.nutr_energy, "protein_g" to R.string.nutr_protein,
@@ -32,6 +34,8 @@ private val meals = linkedMapOf("breakfast" to R.string.meal_breakfast, "lunch" 
 
 /** Only the date and account scope travel with a diary read across activity recreation. */
 internal data class DiaryLocation(val day: String, val scope: String?)
+
+private data class RecentMeal(val day: String, val meal: String, val entries: List<JSONObject>)
 
 internal var diaryMeal = "breakfast"
 /** The last food search query, kept across the search → log → back loop and cleared on the diary. */
@@ -112,8 +116,17 @@ internal fun MainActivity.nutritionHome(day: String = diaryDay, message: String?
             val batch = api.array("/api/food-logs?from=$day&to=$day&limit=100&offset=${foods.size}")
             foods.addAll(batch)
         } while (batch.size == 100)
-        // Recent foods per meal for one-tap re-logging; optional, so failures leave them out.
-        val recent = meals.keys.associateWith { meal -> runCatching { api.array("/api/foods/recent?meal=$meal") }.getOrDefault(emptyList()) }
+        val date = LocalDate.parse(day)
+        val recent = runCatching {
+            val logs = api.array("/api/food-logs?from=${date.minusDays(14)}&to=${date.minusDays(1)}&limit=100")
+            // The final day may straddle the request limit. A repeat preview needs the whole meal.
+            if (logs.size < 100) logs else logs.dropLastWhile { it.optString("day") == logs.last().optString("day") }
+        }.getOrDefault(emptyList()).groupBy { it.optString("day") to it.optString("meal") }
+            .mapNotNull { (slot, entries) ->
+                if (slot.second in meals && slot.first < day && runCatching { LocalDate.parse(slot.first) }.isSuccess)
+                    RecentMeal(slot.first, slot.second, entries.asReversed()) else null
+            }
+            .distinctBy { it.meal }
         Triple(summary, foods, recent)
     }, { (summary, foods, recent) -> nutritionDay(location, message, summary, foods, recent, snack) }, {
         nutritionDay(location, listOfNotNull(message, it).joinToString("\n"), null, emptyList())
@@ -155,54 +168,41 @@ internal fun MainActivity.iconButton(icon: String, description: String, parent: 
     parent.addView(this, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(4) })
 }
 
-/** One macro under the gauge: its colour dot and name, then "eaten / target". */
-private fun MainActivity.macroLegend(label: String, value: Double, aim: Double?, color: Int, parent: LinearLayout) {
-    val cell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER_HORIZONTAL }
-    parent.addView(cell, LinearLayout.LayoutParams(0, -2, 1f))
-    text(label, 13, parent = cell).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, 0); maxLines = 1
-        setCompoundDrawablesRelativeWithIntrinsicBounds(null, shape(color, 2).apply { setSize(dp(20), dp(4)) }, null, null)
-        compoundDrawablePadding = dp(6) }
-    text(metricNumber(value, "kcal", locale) + (aim?.let { " / " + metricNumber(it, "kcal", locale) } ?: "") + " " + getString(R.string.unit_grams),
-        14, getColor(R.color.ink), cell).apply { gravity = Gravity.CENTER; instrumentType(numeric = true); setPadding(0, dp(2), 0, 0) }
-}
-
 private fun MainActivity.nutritionDay(location: DiaryLocation, message: String?, summary: JSONObject?, foods: List<JSONObject>,
-                                      recent: Map<String, List<JSONObject>> = emptyMap(), snack: DiarySnack? = null) {
+                                      recent: List<RecentMeal> = emptyList(), snack: DiarySnack? = null) {
     if (page.tag != location) return
     if (location.scope != diaryScope()) { openTool("nutrition"); return }
     val day = location.day
     layout(getString(R.string.nutrition_title), "nutrition")
     page.tag = location
-    shoppingListButton(day)
-    if (hasStarterGuidance(movement = false)) button(getString(R.string.cg_my_guidance), look = ActionTone.TONAL) { starterFood() }
     if (message != null) notice(message, caution = summary == null)
     dayStepper(day) { nutritionHome(it) }
-    val totals = summary?.optJSONObject("totals") ?: JSONObject()
-    val target = summary?.optJSONObject("target") ?: JSONObject()
-    val goal = target.optDouble("kcal")
-    val eaten = totals.optDouble("kcal", 0.0)
-    // The day at a glance: a gauge with calories outside and the macros inside, counting up as it sweeps.
-    val glance = card()
-    val macros = listOf(Triple("protein_g", R.string.macro_protein, getColor(R.color.macro_protein)),
-        Triple("carbs_g", R.string.macro_carbs, getColor(R.color.macro_carbs)),
-        Triple("fat_g", R.string.macro_fat, getColor(R.color.macro_fat)))
-    val left = goal - eaten
-    val arcs = listOf((if (goal > 0) eaten / goal else null) to getColor(R.color.accent)) +
-        macros.map { (key, _, color) -> target.optDouble(key).takeIf { it > 0 }?.let { totals.optDouble(key, 0.0) / it } to color }
-    glance.addView(FuelGauge(this, arcs, goal > 0 && left < 0, if (goal > 0) abs(left) else eaten,
-        metricNumber(if (goal > 0) abs(left) else eaten, "kcal", locale),
-        if (goal > 0) getString(if (left >= 0) R.string.food_gauge_left else R.string.food_gauge_over)
-        else getString(R.string.unit_kcal)).apply {
-        contentDescription = if (goal > 0) getString(if (left >= 0) R.string.food_left else R.string.food_over, kcalText(abs(left))) else kcalText(eaten)
-        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-    }, LinearLayout.LayoutParams(-1, dp(190)))
-    if (goal > 0) text(getString(R.string.food_ring_of, kcalText(eaten), kcalText(goal)), 13, parent = glance).apply {
-        gravity = Gravity.CENTER; instrumentType(numeric = true); setPadding(0, 0, 0, dp(10)) }
-    else text(getString(R.string.nutr_no_targets), 13, parent = glance).gravity = Gravity.CENTER
-    val legend = row(glance)
-    for ((key, label, color) in macros) macroLegend(getString(label), totals.optDouble(key, 0.0), target.optDouble(key).takeIf { it > 0 }, color, legend)
-    actionChips(UiTile(R.string.food_photo_short, "camera") { foodPhoto(day) }, UiTile(R.string.nutr_add, "plus") { foods(day) },
-        UiTile(R.string.scan_short, "scan") { scanBarcode() }, UiTile(R.string.nutr_copy_day, "copy") { copyLogs(day, null) })
+    val defaultMeal = if (day == todayLocal()) when (LocalTime.now().hour) {
+        in 5..10 -> "breakfast"
+        in 11..14 -> "lunch"
+        in 17..21 -> "dinner"
+        else -> "snack"
+    } else diaryMeal
+    // Keep the action below the scrolling diary and above the existing tabs.
+    val shell = page.parent.parent as LinearLayout
+    val footer = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(18), 0, dp(18), dp(6))
+    }
+    shell.addView(footer, 1, LinearLayout.LayoutParams(-1, -2))
+    button(getString(R.string.nutr_log_food), primary = true, parent = footer) {
+        diaryMeal = defaultMeal
+        foods(day)
+    }.tag = "diary-log-food"
+
+    val emptyMeals = recent.filter { meal -> foods.none { it.optString("meal") == meal.meal } }
+    val shortcut = emptyMeals.firstOrNull { it.meal == defaultMeal } ?: emptyMeals.firstOrNull()
+    if (shortcut != null) repeatMealButton(location, shortcut, page, primaryShortcut = true)
+    summary?.let {
+        diarySummary(it) { nutritionDay(location, message, summary, foods, recent) }
+    }
+    shoppingListButton(day)
+    if (hasStarterGuidance(movement = false)) button(getString(R.string.cg_my_guidance), look = ActionTone.TONAL) { starterFood() }
     section(R.string.meal_timeline).setPadding(0, dp(22), 0, dp(8))
     val byMeal = summary?.optJSONObject("by_meal_kcal") ?: JSONObject()
     meals.entries.forEachIndexed { index, (meal, label) ->
@@ -214,21 +214,21 @@ private fun MainActivity.nutritionDay(location: DiaryLocation, message: String?,
         }
         iconButton("plus", getString(R.string.nutr_add_to, getString(label)), head) { diaryMeal = meal; foods(day) }
         val items = foods.filter { it.optString("meal") == meal }
-        if (items.isEmpty() && summary != null) button(getString(R.string.nutr_copy_meal), parent = entry, look = ActionTone.TEXT) {
-            copyLogs(day, meal)
-        }.apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, 0); textSize = 13f;
-            (layoutParams as LinearLayout.LayoutParams).topMargin = 0 }
         for (log in items) logRow(day, log, entry)
-        val logged = items.map { it.optLong("food_id") }.toSet()
-        recent[meal].orEmpty().filter { it.optLong("id") !in logged }.take(3).forEach { food ->
-            val grams = food.optDouble("last_grams").takeIf { !food.isNull("last_grams") && it.isFinite() }
-            button("+ " + foodName(food) + (grams?.let { " · " + gramText(it) } ?: ""), parent = entry, look = ActionTone.TEXT) {
-                diaryMeal = meal; foodLog(day, food)
-            }.apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, 0); textSize = 13f; maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END; (layoutParams as LinearLayout.LayoutParams).topMargin = 0 }
-        }
+        recent.firstOrNull { it.meal == meal && it != shortcut }?.let { repeatMealButton(location, it, entry) }
     }
     if (foods.isNotEmpty()) text(getString(R.string.nutr_swipe_hint), 12).gravity = Gravity.CENTER
+    button(getString(R.string.nutr_copy_day), look = ActionTone.TEXT) {
+        val from = LocalDate.parse(day).minusDays(1).toString()
+        bottomSheet(getString(R.string.nutr_copy_day), footer = { dialog, actions ->
+            button(getString(R.string.nutr_copy_confirm), primary = true, parent = actions) {
+                dialog.dismiss()
+                if (page.tag == location && diaryScope() == location.scope) copyLogs(day, null, from)
+            }
+        }) { _, panel ->
+            text(getString(R.string.nutr_copy_day_confirm, localDate(from, locale), localDate(day, locale)), 15, parent = panel)
+        }
+    }
     if (summary != null) {
         text(getString(R.string.nutr_complete_note), 14).setPadding(0, dp(14), 0, 0)
         button(getString(R.string.nutr_mark_complete)) {
@@ -239,6 +239,54 @@ private fun MainActivity.nutritionDay(location: DiaryLocation, message: String?,
     toolList(R.string.section_food_more, Tools.food)
     pendingControls()
     if (snack != null) snack(snack.message, snack.action, snack.onAction)
+}
+
+private fun MainActivity.diarySummary(summary: JSONObject, redraw: () -> Unit) {
+    val totals = summary.optJSONObject("totals") ?: return
+    val macros = listOf("protein_g" to R.string.macro_protein, "carbs_g" to R.string.macro_carbs, "fat_g" to R.string.macro_fat)
+    val target = summary.optJSONObject("target")
+    val prefs = getSharedPreferences("nutrition", Context.MODE_PRIVATE)
+    val hideKey = "hide_targets:${bodyScope()}"
+    val hidden = prefs.getBoolean(hideKey, false)
+    fun amount(key: String, format: (Double) -> String): String {
+        val value = format(totals.optDouble(key, 0.0))
+        val aim = target?.optDouble(key)?.takeIf { !hidden && it > 0 } ?: return value
+        return getString(R.string.food_ring_of, value, format(aim))
+    }
+    val panel = card()
+    text(amount("kcal", this::kcalText), 22, getColor(R.color.ink), panel).apply {
+        instrumentType(numeric = true)
+        tag = "diary-energy"
+    }
+    for ((key, label) in macros) {
+        val value = amount(key, this::gramText)
+        if (resources.configuration.fontScale > 1.3f) text(getString(R.string.nutr_macro_value, getString(label), value), 15, parent = panel)
+        else valueRow(getString(label), value, panel)
+    }
+    if (target != null && (listOf("kcal") + macros.map { it.first }).any { target.optDouble(it) > 0 })
+        button(getString(if (hidden) R.string.nutr_show_targets else R.string.nutr_hide_targets), parent = panel, look = ActionTone.TEXT) {
+            prefs.edit().putBoolean(hideKey, !hidden).apply()
+            redraw()
+        }.tag = "diary-toggle-targets"
+}
+
+private fun MainActivity.repeatMealButton(location: DiaryLocation, source: RecentMeal, parent: LinearLayout,
+                                          primaryShortcut: Boolean = false) {
+    val label = getString(R.string.nutr_repeat_meal, mealName(source.meal).lowercase(locale))
+    button(label, parent = parent, look = if (primaryShortcut) ActionTone.TONAL else ActionTone.TEXT) {
+        bottomSheet(label, footer = { dialog, actions ->
+            button(getString(R.string.nutr_copy_confirm), primary = true, parent = actions) {
+                dialog.dismiss()
+                if (page.tag == location && diaryScope() == location.scope) copyLogs(location.day, source.meal, source.day)
+            }
+        }) { _, panel ->
+            text(getString(R.string.nutr_repeat_dates, localDate(source.day, locale), localDate(location.day, locale)), 15, parent = panel)
+            for (entry in source.entries) {
+                val detail = if (entry.isNull("grams")) kcalText(entry.optDouble("kcal", 0.0)) else servingText(entry)
+                text("${foodName(entry)} · $detail", 15, parent = panel)
+            }
+        }
+    }.tag = if (primaryShortcut) "diary-repeat-recent" else "diary-repeat-${source.meal}"
 }
 
 private fun MainActivity.servingText(log: JSONObject): String {
@@ -327,8 +375,8 @@ private fun MainActivity.restoreLog(day: String, log: JSONObject): JSONObject {
     return body
 }
 
-private fun MainActivity.copyLogs(day: String, meal: String?) {
-    val body = JSONObject().put("from_day", LocalDate.parse(day).minusDays(1).toString()).put("to_day", day)
+private fun MainActivity.copyLogs(day: String, meal: String?, fromDay: String) {
+    val body = JSONObject().put("from_day", fromDay).put("to_day", day)
     if (meal != null) body.put("from_meal", meal).put("to_meal", meal)
     saveFeature(FeatureWrite.COPY, body) { _, result -> nutritionHome(day, result) }
 }
@@ -346,7 +394,6 @@ private fun MainActivity.editLog(day: String, log: JSONObject) {
     foodLog(day, food, log)
 }
 
-/** A 2 x 2 meal choice; the long Bulgarian snack label wraps inside its half. */
 /** The meal as one scrolling row of pills (DESIGN.md): one line instead of a 2×2 block of buttons. */
 internal fun MainActivity.mealGrid(selected: String, picked: (String) -> Unit) {
     val scroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; setFadingEdgeLength(dp(40)) }
@@ -377,35 +424,44 @@ internal fun MainActivity.mealGrid(selected: String, picked: (String) -> Unit) {
 
 internal fun MainActivity.foods(day: String = diaryDay, query: String? = null, rows: List<JSONObject>? = null,
     offset: Int = 0, message: String? = null) {
+    diaryDay = day
     if (rows == null) return searchFoods(day, query ?: foodSearchQuery, 0)
-    layout(getString(R.string.nutr_add), "food_search")
+    layout(getString(R.string.nutr_log_food), "food_search")
     featureError(message)
-    text("${mealName(diaryMeal)} · ${localDate(day, locale)}", 14)
-    val search = field(getString(R.string.nutr_search_label), query.orEmpty()).apply {
+    lateinit var search: EditText
+    button("${mealName(diaryMeal)} · ${localDate(day, locale)}", look = ActionTone.TEXT) {
+        val keys = meals.keys.toList()
+        choiceSheet(R.string.nutr_meal, keys.map { mealName(it) }, keys.indexOf(diaryMeal)) { index ->
+            diaryMeal = keys[index]
+            searchFoods(day, search.value(), 0)
+        }
+    }.tag = "food-search-meal"
+    search = field(getString(R.string.nutr_search_label), query.orEmpty()).apply {
         filters = arrayOf(InputFilter.LengthFilter(100))
         imeOptions = EditorInfo.IME_ACTION_SEARCH
         hint = getString(R.string.nutr_search_hint)
         setOnEditorActionListener { _, action, _ -> (action == EditorInfo.IME_ACTION_SEARCH).also { if (it) searchFoods(day, value(), 0) } }
     }
     button(getString(R.string.nutr_search), primary = true) { searchFoods(day, search.value(), 0) }
-    toolRow(UiTile(R.string.scan_short, "scan") { scanBarcode() }, UiTile(R.string.nutr_quick_add, "plus") { quickAdd(day) },
-        UiTile(R.string.recipes_title, "recipe") { recipes(day) }, UiTile(R.string.ai_entry_short, "assistant") { aiEntry(day) })
-    toolRow(UiTile(R.string.food_photo_short, "camera") { foodPhoto(day) }, UiTile(R.string.cook_short, "food") { startCook(day) })
+    toolRow(UiTile(R.string.scan_short, "scan") { scanBarcode() }, UiTile(R.string.food_photo_short, "camera") { foodPhoto(day) })
     section(if (query.isNullOrBlank()) R.string.nutr_recent else R.string.nutr_results).setPadding(0, dp(20), 0, dp(4))
     if (rows.isEmpty()) text(getString(if (query.isNullOrBlank()) R.string.nutr_no_recent else R.string.nutr_no_foods), 14)
     for (food in rows) foodRow(food, sourceLabel(food)) { foodLog(day, food) }
     if (offset > 0) button(getString(R.string.feature_previous)) { searchFoods(day, query.orEmpty(), offset - 20) }
     if (rows.size == 20 && !query.isNullOrBlank()) button(getString(R.string.feature_more)) { searchFoods(day, query, offset + 20) }
+    toolRow(UiTile(R.string.nutr_quick_add, "plus") { quickAdd(day) }, UiTile(R.string.recipes_title, "recipe") { recipes(day) },
+        UiTile(R.string.ai_entry_short, "assistant") { aiEntry(day) }, UiTile(R.string.cook_short, "food") { startCook(day) })
     button(getString(R.string.food_create), look = ActionTone.TEXT) { foodForm(day) }
 }
 
 private fun MainActivity.searchFoods(day: String, query: String, offset: Int) {
     foodSearchQuery = query
     val api = featureApi()
+    val meal = diaryMeal
     val encoded = URLEncoder.encode(query, "UTF-8").replace("+", "%20")
     work(getString(R.string.nutr_searching), {
         // Recipes are foods too, so one search covers recent, own, club, catalogue foods and recipes.
-        if (query.isBlank()) runCatching { api.array("/api/foods/recent?meal=$diaryMeal") }.getOrDefault(emptyList())
+        if (query.isBlank()) runCatching { api.array("/api/foods/recent?meal=$meal") }.getOrDefault(emptyList())
         else api.array("/api/foods?q=$encoded&limit=20&offset=$offset")
     }, { found -> foods(day, query, found, offset) }, { foods(day, query, emptyList(), message = it) })
 }

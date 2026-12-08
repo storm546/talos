@@ -2,7 +2,15 @@
 <resources>
     <string name="nutr_add">Добавете храна</string>
     <string name="nutr_add_to">Добавете храна към %1$s</string>
-    <string name="nutr_copy_day">Копирайте вчера</string>
+    <string name="nutr_log_food">Запиши храна</string>
+    <string name="nutr_copy_day">Копирай предишния ден</string>
+    <string name="nutr_copy_day_confirm">Да се добави ли всичко от %1$s в дневника за %2$s?</string>
+    <string name="nutr_copy_confirm">Добави в дневника</string>
+    <string name="nutr_repeat_meal">Повтори %1$s</string>
+    <string name="nutr_repeat_dates">Добави тези порции от %1$s в дневника за %2$s.</string>
+    <string name="nutr_hide_targets">Скрий целите</string>
+    <string name="nutr_show_targets">Покажи целите</string>
+    <string name="nutr_macro_value">%1$s · %2$s</string>
     <string name="nutr_copy_meal">Копирайте от вчера</string>
     <string name="nutr_delete_entry">Премахнете записа</string>
     <string name="nutr_deleted">Записът е премахнат.</string>
