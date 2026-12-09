@@ -6,28 +6,35 @@ import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-private final class ImportedJumpMovie: Transferable, Sendable {
+final class ImportedJumpMovie: Transferable, Sendable {
     let url: URL
+    private let directory: URL
 
-    private init(url: URL) {
-        self.url = url
+    private init(directory: URL, fileExtension: String) {
+        self.directory = directory
+        url = directory.appendingPathComponent("jump").appendingPathExtension(fileExtension)
     }
 
     deinit {
-        try? FileManager.default.removeItem(at: url)
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    static func makeTemporary(fileExtension: String) throws -> ImportedJumpMovie {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TalosJump-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+                                                attributes: [.protectionKey: FileProtectionType.complete])
+        return ImportedJumpMovie(directory: directory, fileExtension: fileExtension)
     }
 
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(importedContentType: .movie) { incoming in
             try Task.checkCancellation()
             let file = incoming.file
-            let name = "TalosJump-\(UUID().uuidString)"
-            let target = FileManager.default.temporaryDirectory.appendingPathComponent(name)
-                .appendingPathExtension(file.pathExtension.isEmpty ? "mov" : file.pathExtension)
-            let clip = ImportedJumpMovie(url: target)
-            try FileManager.default.copyItem(at: file, to: target)
+            let clip = try makeTemporary(fileExtension: file.pathExtension.isEmpty ? "mov" : file.pathExtension)
+            try FileManager.default.copyItem(at: file, to: clip.url)
             try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete],
-                                                  ofItemAtPath: target.path)
+                                                  ofItemAtPath: clip.url.path)
             try Task.checkCancellation()
             return clip
         }
@@ -57,6 +64,7 @@ struct RecordedJumpView: View {
     @State private var progress: Double?
     @State private var issue: LocalizedStringKey?
     @State private var reviewing = false
+    @State private var showingCamera = false
 
     var body: some View {
         Form {
@@ -88,7 +96,14 @@ struct RecordedJumpView: View {
                 }
             }
         }
-        .onDisappear(perform: reset)
+        .fullScreenCover(isPresented: $showingCamera) {
+            LiveJumpCameraView(instructions: jumpText(test.instructions)) { movie, rate in
+                analyze(expectedRate: rate) { movie }
+            }
+        }
+        .onDisappear {
+            if !showingCamera { reset() }
+        }
     }
 
     @ViewBuilder
@@ -112,6 +127,10 @@ struct RecordedJumpView: View {
                 }
             }
             Section {
+                Button { showingCamera = true } label: {
+                    Label { jumpText("jumpCapture.camera.open") } icon: { Image(systemName: "video") }
+                }
+                .accessibilityIdentifier("jump-camera-open")
                 PhotosPicker(selection: $selected, matching: .videos, preferredItemEncoding: .current) {
                     Label { jumpText("jumpCapture.choose") } icon: { Image(systemName: "photo.on.rectangle") }
                 }
@@ -229,6 +248,11 @@ struct RecordedJumpView: View {
     }
 
     private func analyze(_ item: PhotosPickerItem) {
+        analyze { try await item.loadTransferable(type: ImportedJumpMovie.self) }
+    }
+
+    private func analyze(expectedRate: Int? = nil,
+                         load: @escaping @MainActor () async throws -> ImportedJumpMovie?) {
         guard RecordedJumpAnalyzer.isAvailable, task == nil else { return }
         let id = UUID()
         let chosenTest = test.rawValue
@@ -247,7 +271,7 @@ struct RecordedJumpView: View {
             }
 
             do {
-                let movie = try await item.loadTransferable(type: ImportedJumpMovie.self)
+                let movie = try await load()
                 try Task.checkCancellation()
                 guard request == id else { return }
                 guard let imported = movie else {
@@ -265,6 +289,11 @@ struct RecordedJumpView: View {
                 }
                 try Task.checkCancellation()
                 guard request == id else { return }
+                if let expectedRate,
+                   !JumpCaptureTiming.matches(analysis.sampleTimes, duration: analysis.duration, rate: expectedRate) {
+                    issue = "jumpCapture.camera.timing"
+                    return
+                }
                 clip = imported
                 result = analysis
             } catch {

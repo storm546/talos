@@ -16,6 +16,9 @@ struct HealthReviewView: View {
         self.useInCheckIn = useInCheckIn
     }
 
+    @Environment(ClubAccount.self) private var account
+    @State private var linkingSteps = false
+    @State private var stepSettingsFailed = false
     @Environment(\.dismiss) private var dismiss
 
     @Environment(\.scenePhase) private var scenePhase
@@ -54,6 +57,32 @@ struct HealthReviewView: View {
                 }
             } footer: {
                 text("health.privacy")
+            }
+
+            if useInCheckIn == nil, reader.isAvailable, account.session?.user.role == "athlete" {
+                Section {
+                    Toggle(isOn: Binding(get: { linkingSteps || account.session?.showsHealthSteps == true },
+                                         set: changeSteps)) {
+                        text("health.steps.showOnToday")
+                    }
+                    if stepSettingsFailed { text("health.steps.settingFailed") }
+                } footer: {
+                    text("health.steps.consent")
+                }
+                .task(id: linkingSteps) {
+                    guard linkingSteps else { return }
+                    let owner = account.sessionID
+                    do {
+                        try await reader.requestStepAccess()
+                        try Task.checkCancellation()
+                        guard linkingSteps, scenePhase != .background else { return }
+                        try account.setHealthSteps(true, for: owner)
+                    } catch {
+                        guard !Task.isCancelled, linkingSteps, account.sessionID == owner else { return }
+                        stepSettingsFailed = true
+                    }
+                    linkingSteps = false
+                }
             }
 
             if scenePhase == .active, let preview, !preview.isEmpty {
@@ -127,7 +156,19 @@ struct HealthReviewView: View {
         action = nil
     }
 
+    private func changeSteps(_ enabled: Bool) {
+        stepSettingsFailed = false
+        if enabled {
+            linkingSteps = true
+        } else {
+            linkingSteps = false
+            do { try account.setHealthSteps(false, for: account.sessionID) }
+            catch { stepSettingsFailed = true }
+        }
+    }
+
     private func clear() {
+        linkingSteps = false
         handoff = nil
         action = nil
         requestedAccess = false

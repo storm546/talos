@@ -30,7 +30,22 @@ final class ClubAccount {
         let newSession = try await api.login(email: email, password: password)
         try Task.checkCancellation()
         guard start == sessionID else { throw CancellationError() }
-        let record = try JSONEncoder().encode(newSession)
+        try store(newSession)
+        sessionID = UUID()
+        session = newSession
+    }
+
+    func setHealthSteps(_ enabled: Bool, for id: UUID) throws {
+        guard id == sessionID, var current = session, current.user.role == "athlete" else {
+            throw CancellationError()
+        }
+        current.showsHealthSteps = enabled
+        try store(current)
+        session = current
+    }
+
+    private func store(_ value: ClubSession) throws {
+        let record = try JSONEncoder().encode(value)
         let changes: [String: Any] = [
             kSecValueData as String: record,
             kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
@@ -42,8 +57,6 @@ final class ClubAccount {
         } else {
             try Self.check(updated)
         }
-        sessionID = UUID()
-        session = newSession
     }
 
     func signOut() throws {
@@ -62,6 +75,7 @@ final class ClubAccount {
     private func removeSession() throws {
         let status = SecItemDelete(Self.key as CFDictionary)
         if status != errSecItemNotFound { try Self.check(status) }
+        CheckInReminder.shared.activate(nil)
         session = nil
         sessionID = UUID()
     }

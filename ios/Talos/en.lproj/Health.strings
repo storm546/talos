@@ -32,3 +32,7 @@
 "health.sleep.end" = "End";
 "health.checkIn.apply" = "Use in check-in";
 "health.checkIn.note" = "This replaces the available resting pulse and sleep fields. Review the fields and tap Save to send them to your club.";
+"health.steps.showOnToday" = "Show my steps on Today";
+"health.steps.consent" = "Enable this only if this iPhone’s Health data belongs to you. While you are signed in, Today can read your daily step total from Apple Health, including steps synced from Apple Watch. The total stays on this device.";
+"health.steps.settingFailed" = "Couldn’t change your step display preference. Try again.";
+"health.steps.noReading" = "No step count available. You can manage access in Apple Health.";

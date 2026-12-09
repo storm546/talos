@@ -14,6 +14,14 @@ final class HealthKitReader {
     private let weight = HKQuantityType(.bodyMass)
     private let steps = HKQuantityType(.stepCount)
 
+    func requestStepAccess() async throws {
+        try await store.requestAuthorization(toShare: [], read: [steps])
+    }
+
+    func stepsToday(now: Date = Date(), calendar: Calendar = .current) async throws -> Int? {
+        try await stepTotal(from: calendar.startOfDay(for: now), to: now)
+    }
+
     func requestReadAccess() async throws {
         let types: Set<HKObjectType> = [resting, pulse, hrv, sleep, weight, steps, HKObjectType.workoutType()]
         try await store.requestAuthorization(toShare: [], read: types)
