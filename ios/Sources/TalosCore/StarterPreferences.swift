@@ -62,8 +62,13 @@ public struct StarterPreferences: Codable, Equatable, Sendable {
         foodPlan = (try? c.decodeIfPresent(Bool.self, forKey: .foodPlan)) ?? false
         simpleToday = (try? c.decodeIfPresent(Bool.self, forKey: .simpleToday)) ?? false
         done = (try? c.decodeIfPresent(Bool.self, forKey: .done)) ?? false
-        let raw = (try? c.decodeIfPresent([String].self, forKey: .topics)) ?? []
-        topics = Set(raw.compactMap(StarterTopic.init(rawValue:)))
+        guard var rawTopics = try? c.nestedUnkeyedContainer(forKey: .topics) else { return }
+        // Consume each element before attempting to decode it.
+        while !rawTopics.isAtEnd, let item = try? rawTopics.superDecoder() {
+            if let topic = try? StarterTopic(from: item) {
+                topics.insert(topic)
+            }
+        }
     }
 
     public func encode(to encoder: Encoder) throws {
