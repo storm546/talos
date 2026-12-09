@@ -2,6 +2,7 @@ import AVFoundation
 
 #if TALOS_CAMERA
 import MediaPipeTasksVision
+import TalosCore
 import TalosMovement
 
 /// A video-data session with no file output. Inference and the shared tracker run in capture order.

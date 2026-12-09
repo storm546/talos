@@ -17,6 +17,9 @@ TEST = re.compile(r"^    func (test\w+)\b(?P<body>.*?)(?=^    (?:@\w+|(?:(?:priv
 TEXT_HELPER = re.compile(r'\bfunc (\w+Text)\(_ key: LocalizedStringKey\) -> Text\s*\{\s*(?:return )?Text\(key, tableName: "(\w+)"\)')
 TEXT_CALL = re.compile(r'\b(\w+Text)\("([\w.-]+)"\)')
 TABLE_CALL = re.compile(r'\bText\("([\w.-]+)",\s*tableName: "(\w+)"\)')
+PUBLIC_TYPE = re.compile(r"^public (?:(?:final|indirect) )?(?:struct|enum|class|actor|protocol|typealias) ([A-Z]\w+)", re.M)
+CORE_IMPORT = re.compile(r"^\s*(?:@testable )?import TalosCore\b", re.M)
+SWIFT_TRIVIA = re.compile(r'//[^\n]*|/\*[\s\S]*?\*/|"""[\s\S]*?"""|' + STRING)
 
 
 def arguments(value):
@@ -117,6 +120,25 @@ def check_literal_localizations(app, keys):
     return errors
 
 
+def check_core_imports():
+    types = {name for path in (IOS / "Sources" / "TalosCore").rglob("*.swift")
+             for name in PUBLIC_TYPE.findall(path.read_text())}
+    if not types:
+        return ["No public TalosCore types found"]
+    symbols = re.compile(r"(?<![\w.])(?:" + "|".join(sorted(types)) + r")\b")
+    errors = []
+    for folder in ("Talos", "AppTests", "UITests"):
+        for path in (IOS / folder).rglob("*.swift"):
+            source = path.read_text()
+            if CORE_IMPORT.search(source):
+                continue
+            code = SWIFT_TRIVIA.sub(lambda match: "\n" * match[0].count("\n"), source)
+            if use := symbols.search(code):
+                line = code.count("\n", 0, use.start()) + 1
+                errors.append(f"{path}:{line}: add 'import TalosCore' for {use[0]}")
+    return errors
+
+
 def authenticated_tests():
     names = set()
     for path in (IOS / "UITests").glob("*.swift"):
@@ -166,7 +188,7 @@ def main():
                 parser.exit(1, "Authenticated iOS tests did not pass: " + ", ".join(missing) + "\n")
             print("Authenticated iOS tests passed.")
             return
-        errors = check_localizations()
+        errors = check_localizations() + check_core_imports()
         counted = len(authenticated_tests())
         if errors:
             parser.exit(1, "\n".join(errors) + "\n")
