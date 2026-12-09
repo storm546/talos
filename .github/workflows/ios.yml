@@ -6,6 +6,8 @@ on:
       - 'ios/**'
       - 'core/src/main/**'
       - 'app/src/main/assets/pose_landmarker_*.task'
+      - 'app/src/androidTest/assets/*.mp4'
+      - 'server/**'
       - 'gradle/wrapper/**'
       - 'gradlew'
       - '.github/workflows/ios.yml'
@@ -14,6 +16,8 @@ on:
       - 'ios/**'
       - 'core/src/main/**'
       - 'app/src/main/assets/pose_landmarker_*.task'
+      - 'app/src/androidTest/assets/*.mp4'
+      - 'server/**'
       - 'gradle/wrapper/**'
       - 'gradlew'
       - '.github/workflows/ios.yml'
@@ -39,6 +43,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Install fixture server dependencies
+        run: python3 -m pip install -r server/requirements.txt
       - name: Install XcodeGen
         run: command -v xcodegen || brew install xcodegen
       - name: Test Talos on iPhone 17
@@ -46,7 +55,8 @@ jobs:
         run: |
           set -euo pipefail
           SIMULATOR_UDID=$(xcrun simctl create Talos-iPhone-17 com.apple.CoreSimulator.SimDeviceType.iPhone-17 com.apple.CoreSimulator.SimRuntime.iOS-26-4)
-          export SIMULATOR_UDID
+          trap 'xcrun simctl delete "$SIMULATOR_UDID" || true' EXIT
+          export SIMULATOR_UDID TALOS_AUTH_FIXTURE=1
           ./test-simulator.sh
       - name: Build unsigned iPhone release
         working-directory: ios
