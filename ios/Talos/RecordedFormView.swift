@@ -53,11 +53,14 @@ struct RecordedFormCatalogueView: View {
 }
 
 @MainActor
-private struct RecordedFormView: View {
+struct RecordedFormView: View {
     let exercise: RecordedFormExercise
+    var workoutSetLabel: Text? = nil
+    var applyWorkoutRepetitions: ((Int) throws -> Void)? = nil
 
     @Environment(\.locale) private var locale
     @Environment(ClubAccount.self) private var account
+    @Environment(\.dismiss) private var dismiss
     @State private var side = "L"
     @State private var selected: PhotosPickerItem?
     @State private var analysis: RecordedFormAnalysis?
@@ -68,6 +71,7 @@ private struct RecordedFormView: View {
     @State private var issue: Text?
     @State private var saved = false
     @State private var showingLive = false
+    @State private var workoutIssue: LocalizedStringKey?
 
     private var bulgarian: Bool { locale.language.languageCode?.identifier == "bg" }
 
@@ -90,6 +94,13 @@ private struct RecordedFormView: View {
         }
         .navigationTitle(Text(verbatim: exercise.name(bulgarian: bulgarian)))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if applyWorkoutRepetitions != nil {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("common.cancel") { dismiss() }
+                }
+            }
+        }
         .onChange(of: selected) { _, item in
             if let item { analyze(item) }
         }
@@ -109,6 +120,7 @@ private struct RecordedFormView: View {
     @ViewBuilder
     private var setup: some View {
         Section {
+            if let workoutSetLabel { workoutSetLabel.font(.headline) }
             if exercise.sided {
                 Picker(selection: $side) {
                     techniqueText("technique.left").tag("L")
@@ -196,6 +208,30 @@ private struct RecordedFormView: View {
                     }
                 }
             } header: { formText("recordedForm.reps") }
+        }
+
+        if let applyWorkoutRepetitions {
+            Section {
+                if let workoutSetLabel { workoutSetLabel.font(.headline) }
+                if let count = analysis.reviewedRepetitions(for: exercise) {
+                    Button {
+                        do { try applyWorkoutRepetitions(count) }
+                        catch StrengthWorkoutJournal.JournalError.draftChanged { workoutIssue = "workoutForm.stale" }
+                        catch StrengthWorkoutJournal.JournalError.wrongAccount { workoutIssue = "workoutForm.stale" }
+                        catch { workoutIssue = "workoutForm.storageFailed" }
+                    } label: {
+                        if count == 1 { workoutFormText("workoutForm.useOne") }
+                        else { workoutFormText("workoutForm.use \(count)") }
+                    }
+                    .accessibilityIdentifier("workout-form-use-reps")
+                    .disabled(workoutIssue == "workoutForm.stale")
+                } else {
+                    workoutFormText("workoutForm.noCount").foregroundStyle(.secondary)
+                }
+                if let workoutIssue { workoutFormText(workoutIssue).foregroundStyle(.secondary) }
+            } footer: {
+                workoutFormText("workoutForm.reviewNote")
+            }
         }
 
         Section {
@@ -332,6 +368,7 @@ private struct RecordedFormView: View {
         issue = nil
         analysis = nil
         saved = false
+        workoutIssue = nil
     }
 
     private func problem(_ error: Error, imported: Bool) -> Text {
@@ -353,3 +390,5 @@ private struct RecordedFormView: View {
 private func formText(_ key: LocalizedStringKey) -> Text {
     Text(key, tableName: "RecordedForm")
 }
+
+func workoutFormText(_ key: LocalizedStringKey) -> Text { Text(key, tableName: "WorkoutForm") }

@@ -33,6 +33,7 @@ struct RecordedFormExercise: Identifiable, Sendable {
     let checks: [Check]
 
     var isHold: Bool { mode == "hold" }
+    var offersWorkoutCount: Bool { !experimental && mode == "reps" && !sided }
 
     func name(bulgarian: Bool) -> String { bulgarian ? nameBg : nameEn }
 
@@ -45,6 +46,7 @@ struct RecordedFormResult: Decodable, Sendable {
     let exercise: String
     let side: String?
     let view: String
+    let mode: String?
     let fps: Double
     let quality: Double
     let summary: FormHistoryEntry.Summary
@@ -79,12 +81,35 @@ struct RecordedFormAnalysis: Sendable {
         if source == .video { metrics.removeValue(forKey: "mode") }
         return try JSONSerialization.data(withJSONObject: metrics, options: [.sortedKeys])
     }
+
+    func reviewedRepetitions(for exercise: RecordedFormExercise) -> Int? {
+        guard exercise.offersWorkoutCount, result.exercise == exercise.id, result.side == nil,
+              result.mode == "reps" || (source == .video && result.mode == nil) else { return nil }
+        let count = result.summary.repetitionCount
+        guard (1...100).contains(count), (count...100).contains(result.repetitions.count) else { return nil }
+        var complete = 0
+        var partial = 0
+        var unclear = 0
+        for (index, row) in result.repetitions.enumerated() {
+            guard row.index == index + 1 else { return nil }
+            switch row.status {
+            case "complete": complete += 1
+            case "partial": partial += 1
+            case "unclear": unclear += 1
+            default: return nil
+            }
+        }
+        guard complete == count, partial == result.summary.partialCount, unclear == result.summary.unclearCount else {
+            return nil
+        }
+        return count
+    }
 }
 
 enum RecordedFormAnalyzer {
-    static var catalogue: [RecordedFormExercise] {
+    static let catalogue: [RecordedFormExercise] = {
         #if TALOS_CAMERA
-        FormExercises.shared.all.map { exercise in
+        return FormExercises.shared.all.map { exercise in
             RecordedFormExercise(id: exercise.id, nameEn: exercise.nameEn, nameBg: exercise.nameBg,
                                  setupEn: exercise.setupEn, setupBg: exercise.setupBg,
                                  reasonEn: exercise.reasonEn, reasonBg: exercise.reasonBg,
@@ -96,8 +121,13 @@ enum RecordedFormAnalyzer {
             })
         }
         #else
-        []
+        return []
         #endif
+    }()
+
+    static func workoutExercise(named name: String) -> RecordedFormExercise? {
+        catalogue.last { $0.catalogue.contains { $0.lowercased() == name.lowercased() } }
+            .flatMap { $0.offersWorkoutCount ? $0 : nil }
     }
 
     static func analyze(url: URL, exercise: RecordedFormExercise, side: String?,

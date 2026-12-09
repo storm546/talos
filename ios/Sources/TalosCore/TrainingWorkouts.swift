@@ -64,6 +64,42 @@ public struct TrainingExerciseName: Codable, Equatable, Identifiable, Sendable {
     public let name: String
     public let nameEn: String?
     public let kind: String?
+    /// Old cached rows did not record ownership. They need a fresh catalogue row before camera matching.
+    public let isSharedCatalogueExercise: Bool?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, nameEn, kind, ownerId, isSharedCatalogueExercise
+    }
+
+    init(id: Int, name: String, nameEn: String?, kind: String?, isSharedCatalogueExercise: Bool? = nil) {
+        self.id = id
+        self.name = name
+        self.nameEn = nameEn
+        self.kind = kind
+        self.isSharedCatalogueExercise = isSharedCatalogueExercise
+    }
+
+    public init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        id = try fields.decode(Int.self, forKey: .id)
+        name = try fields.decode(String.self, forKey: .name)
+        nameEn = try fields.decodeIfPresent(String.self, forKey: .nameEn)
+        kind = try fields.decodeIfPresent(String.self, forKey: .kind)
+        if fields.contains(.ownerId) {
+            isSharedCatalogueExercise = try fields.decodeIfPresent(Int.self, forKey: .ownerId) == nil
+        } else {
+            isSharedCatalogueExercise = try fields.decodeIfPresent(Bool.self, forKey: .isSharedCatalogueExercise)
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var fields = encoder.container(keyedBy: CodingKeys.self)
+        try fields.encode(id, forKey: .id)
+        try fields.encode(name, forKey: .name)
+        try fields.encodeIfPresent(nameEn, forKey: .nameEn)
+        try fields.encodeIfPresent(kind, forKey: .kind)
+        try fields.encodeIfPresent(isSharedCatalogueExercise, forKey: .isSharedCatalogueExercise)
+    }
 
     public var defaultRestSeconds: Int {
         switch kind {

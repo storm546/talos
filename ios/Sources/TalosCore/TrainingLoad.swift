@@ -43,6 +43,20 @@ public struct TrainingLoad: Decodable, Sendable {
     public let chronicLoad: Usual
     public let acuteChronic: Ratio
 
+    public static func selectableDates(now: Date = .now, timeZone: TimeZone = .current) -> ClosedRange<Date> {
+        // The API validates the diary dates against UTC. Represent those dates in the picker's local calendar.
+        let formatter = Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day().dateSeparator(.dash)
+        let first = talosDay(now.addingTimeInterval(-730 * 86_400), timeZone: .gmt)
+        let last = talosDay(now.addingTimeInterval(86_400), timeZone: .gmt)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let start = (try? formatter.parse(first)) ?? now
+        let end = (try? formatter.parse(last)).flatMap {
+            calendar.date(byAdding: .day, value: 1, to: $0)?.addingTimeInterval(-1)
+        } ?? now
+        return start...max(end, now)
+    }
+
     public var loggedDays: Int { daily.filter { $0.loggedLoad != nil }.count }
     public var consecutiveDays: Int { daily.reversed().prefix { $0.loggedLoad != nil }.count }
 
@@ -74,6 +88,7 @@ public struct TrainingLoadSession: Decodable, Identifiable, Sendable {
     public let rpe: Int
     public let source: String
     public let load: Int
+    public let clientId: String?
 }
 
 public extension ClubAPI {

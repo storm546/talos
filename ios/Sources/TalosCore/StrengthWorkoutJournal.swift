@@ -67,6 +67,18 @@ public final class StrengthWorkoutJournal {
         try write(current, for: session)
     }
 
+    public func applyReviewedRepetitions(_ count: Int, to target: StrengthWorkoutRepTarget,
+                                         for session: ClubSession) throws -> StrengthWorkoutDraft {
+        guard target.owner == session.owner, session.user.role == "athlete" else { throw JournalError.wrongAccount }
+        var current = try shelf(for: session)
+        guard let draft = current.draft, let updated = target.applying(count, to: draft) else {
+            throw JournalError.draftChanged
+        }
+        current.draft = updated
+        try write(current, for: session)
+        return updated
+    }
+
     public func discardDraft(_ id: UUID, for session: ClubSession) throws {
         var current = try shelf(for: session)
         guard current.draft?.id == id else { throw JournalError.draftChanged }

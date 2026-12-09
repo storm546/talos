@@ -52,6 +52,72 @@ final class StrengthWorkoutJournalTests: XCTestCase {
         }
     }
 
+    func testExerciseOwnershipSurvivesCatalogueCachingAndLegacyRowsStayUnknown() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let shared = Data(#"{"id":85,"name":"Клек","name_en":"Back squat","kind":"strength","owner_id":null}"#.utf8)
+        let personal = Data(#"{"id":86,"name":"Клек","name_en":"Back squat","kind":"strength","owner_id":7}"#.utf8)
+        let legacy = Data(#"{"id":85,"name":"Клек","nameEn":"Back squat","kind":"strength"}"#.utf8)
+        let stock = try decoder.decode(TrainingExerciseName.self, from: shared)
+        let custom = try decoder.decode(TrainingExerciseName.self, from: personal)
+        XCTAssertEqual(stock.isSharedCatalogueExercise, true)
+        XCTAssertEqual(custom.isSharedCatalogueExercise, false)
+        XCTAssertNil(try JSONDecoder().decode(TrainingExerciseName.self, from: legacy).isSharedCatalogueExercise)
+        for item in [stock, custom] {
+            let restored = try JSONDecoder().decode(TrainingExerciseName.self, from: JSONEncoder().encode(item))
+            XCTAssertEqual(restored, item)
+        }
+    }
+
+    @MainActor
+    func testReviewedCameraCountPersistsOnlyOnOriginalUnfinishedSet() async throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: path) }
+        let owner = try session(id: 7)
+        let journal = StrengthWorkoutJournal { _ in path }
+        let initial = try journal.begin(title: "A", for: owner)
+        var draft = initial
+        draft.exercises = [exercise(), exercise()]
+        try journal.update(draft, replacing: initial, for: owner)
+        let first = draft.exercises[0]
+        let target = try XCTUnwrap(StrengthWorkoutRepTarget(session: owner, draft: draft,
+                                                            exerciseID: first.id, setID: first.sets[1].id))
+        XCTAssertNil(StrengthWorkoutRepTarget(session: owner, draft: draft, exerciseID: first.id, setID: first.sets[0].id))
+        XCTAssertThrowsError(try journal.applyReviewedRepetitions(101, to: target, for: owner))
+        XCTAssertThrowsError(try journal.applyReviewedRepetitions(7, to: target, for: session(id: 8))) {
+            XCTAssertEqual($0 as? StrengthWorkoutJournal.JournalError, .wrongAccount)
+        }
+        XCTAssertThrowsError(try journal.applyReviewedRepetitions(7, to: target, for: session(id: 7, server: "https://other.example"))) {
+            XCTAssertEqual($0 as? StrengthWorkoutJournal.JournalError, .wrongAccount)
+        }
+
+        var concurrent = draft
+        concurrent.notes = "Keep unrelated edits"
+        concurrent.exercises[0].sets[1].load = "30"
+        concurrent.exercises[0].sets[1].effort = "7"
+        try journal.update(concurrent, replacing: draft, for: owner)
+        let updated = try journal.applyReviewedRepetitions(7, to: target, for: owner)
+        var expected = concurrent
+        expected.exercises[0].sets[1].reps = "7"
+        XCTAssertEqual(updated, expected)
+        XCTAssertFalse(updated.exercises[0].sets[1].completed)
+        let reopened = StrengthWorkoutJournal { _ in path }
+        XCTAssertEqual(try reopened.shelf(for: owner).draft, expected)
+        XCTAssertThrowsError(try reopened.applyReviewedRepetitions(8, to: target, for: owner)) {
+            XCTAssertEqual($0 as? StrengthWorkoutJournal.JournalError, .draftChanged)
+        }
+
+        let next = try XCTUnwrap(StrengthWorkoutRepTarget(session: owner, draft: updated,
+                                                          exerciseID: first.id, setID: first.sets[1].id))
+        var completed = updated
+        completed.exercises[0].sets[1].completed = true
+        try reopened.update(completed, replacing: updated, for: owner)
+        XCTAssertThrowsError(try reopened.applyReviewedRepetitions(8, to: next, for: owner))
+        try reopened.discardDraft(completed.id, for: owner)
+        _ = try reopened.begin(title: "A different workout", for: owner)
+        XCTAssertThrowsError(try reopened.applyReviewedRepetitions(8, to: next, for: owner))
+    }
+
     @MainActor
     func testDraftReloadAndPartialSyncRetryPreservePayloadAndScope() async throws {
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -125,8 +191,8 @@ final class StrengthWorkoutJournalTests: XCTestCase {
         try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 
-    private func session(id: Int) throws -> ClubSession {
-        let data = Data(#"{"server":"https://club.example","token":"session-token","user":{"id":\#(id),"name":"Athlete","role":"athlete","clubId":1}}"#.utf8)
+    private func session(id: Int, server: String = "https://club.example") throws -> ClubSession {
+        let data = Data(#"{"server":"\#(server)","token":"session-token","user":{"id":\#(id),"name":"Athlete","role":"athlete","clubId":1}}"#.utf8)
         return try JSONDecoder().decode(ClubSession.self, from: data)
     }
 }

@@ -17,6 +17,7 @@ final class RecordedFormAnalyzerTests: XCTestCase {
         XCTAssertEqual(analysis.result.view, "front")
         XCTAssertEqual(analysis.result.summary.repetitionCount, 1)
         XCTAssertEqual(analysis.result.repetitions.map(\.status), ["complete"])
+        XCTAssertEqual(analysis.reviewedRepetitions(for: squat), 1)
         let depth = try XCTUnwrap(analysis.result.repetitions.first?.depth)
         XCTAssertEqual(depth, 100, accuracy: 0.2)
 
@@ -60,11 +61,36 @@ final class RecordedFormAnalyzerTests: XCTestCase {
         XCTAssertFalse(tracker.running)
         XCTAssertEqual(analysis.source, .live)
         XCTAssertEqual(analysis.result.summary.repetitionCount, 1)
+        XCTAssertEqual(analysis.reviewedRepetitions(for: exercise), 1)
         let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: analysis.uploadBody()) as? [String: Any])
         XCTAssertEqual(Set(fields.keys), ["exercise", "side", "view", "fps", "quality", "summary", "warnings",
                                           "repetitions", "source", "mode", "client_id"])
         XCTAssertEqual(fields["source"] as? String, "live")
         XCTAssertEqual(fields["mode"] as? String, "reps")
+    }
+
+    func testWorkoutReviewRejectsSideMismatchAndBrokenRepCounts() throws {
+        let squat = try XCTUnwrap(RecordedFormAnalyzer.workoutExercise(named: "BACK SQUAT"))
+        XCTAssertNil(RecordedFormAnalyzer.workoutExercise(named: "Plank"))
+        XCTAssertNil(RecordedFormAnalyzer.workoutExercise(named: "Reverse lunge"))
+        let one = try RecordedFormAnalyzer.measure(
+            RecordedPoseClip(duration: 4, aspect: 1, frames: (0...200).map(squatFrame)), exercise: squat, side: nil
+        )
+        var fields = try XCTUnwrap(JSONSerialization.jsonObject(with: one.uploadBody()) as? [String: Any])
+        fields["side"] = "L"
+        let sided = try RecordedFormAnalysis(metricsJSON: JSONSerialization.data(withJSONObject: fields))
+        XCTAssertNil(sided.reviewedRepetitions(for: squat))
+        fields["side"] = NSNull()
+        var rows = try XCTUnwrap(fields["repetitions"] as? [[String: Any]])
+        rows[0]["index"] = 2
+        fields["repetitions"] = rows
+        let outOfOrder = try RecordedFormAnalysis(metricsJSON: JSONSerialization.data(withJSONObject: fields))
+        XCTAssertNil(outOfOrder.reviewedRepetitions(for: squat))
+        rows[0]["index"] = 1
+        rows[0]["status"] = "partial"
+        fields["repetitions"] = rows
+        let falseCount = try RecordedFormAnalysis(metricsJSON: JSONSerialization.data(withJSONObject: fields))
+        XCTAssertNil(falseCount.reviewedRepetitions(for: squat))
     }
 
     private func squatFrame(_ index: Int) -> RecordedPoseClip.PoseFrame {
