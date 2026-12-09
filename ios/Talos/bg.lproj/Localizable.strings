@@ -44,6 +44,8 @@
 "today.startPlan" = "Започнете тренировката за днес";
 "today.openWorkouts" = "Отворете тренировките";
 "today.logRest" = "Запишете почивния ден";
+"today.unreadFeedback %lld" = "Непрочетени съобщения: %lld";
+"today.nextTest" = "Следващ клубен тест";
 "today.error" = "Данните за днес не можаха да се обновят.";
 "today.dashboard" = "Отворете клубното табло";
 "readiness.good" = "Добре";

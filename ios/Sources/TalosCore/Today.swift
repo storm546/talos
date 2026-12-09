@@ -5,6 +5,19 @@ public enum TodayPrimaryAction: Hashable, Sendable {
 }
 
 public struct TodaySummary: Decodable, Sendable {
+    public struct NextTest: Decodable, Sendable {
+        public let id: Int
+        public let title: String
+        public let place: String
+        public let test: String
+        private let startsAt: String
+
+        public var start: Date? {
+            (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(startsAt)) ??
+                (try? Date.ISO8601FormatStyle().parse(startsAt))
+        }
+    }
+
     struct Plan: Decodable, Sendable {
         struct Item: Decodable, Sendable { let planId: Int }
         let items: [Item]
@@ -112,6 +125,8 @@ public struct TodaySummary: Decodable, Sendable {
     public let nutrition: Nutrition?
     public let training: Training?
     public let weight: Weight?
+    public let nextSession: NextTest?
+    public let unread: Int?
     public let findings: [Finding]
 
     public func primaryAction(hasDraft: Bool) -> TodayPrimaryAction {

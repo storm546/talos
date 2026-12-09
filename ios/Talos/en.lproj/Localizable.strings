@@ -44,6 +44,8 @@
 "today.startPlan" = "Start today’s workout";
 "today.openWorkouts" = "Open workouts";
 "today.logRest" = "Log rest day";
+"today.unreadFeedback %lld" = "Unread messages: %lld";
+"today.nextTest" = "Next club test";
 "today.error" = "Could not refresh today’s data.";
 "today.dashboard" = "Open club dashboard";
 "readiness.good" = "Good";
