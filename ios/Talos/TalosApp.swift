@@ -124,8 +124,12 @@ private struct TalosTabs: View {
             case .yoga: YogaPracticeView()
             case .checkin: CheckInView(day: route.day) {}
             case .workout: StrengthWorkoutView()
+            case .records: AthleteRecordsView()
+            case .load: TrainingLoadView()
             case .scanFood: FoodBarcodeView(day: route.day)
+            case .feedback: AthleteFeedbackView()
             case .body: BodyMeasurementView()
+            case .weight: AthleteWeightView()
             case .today, .nutrition: EmptyView()
             }
         }
@@ -305,6 +309,18 @@ private struct TrainingView: View {
                 } label: {
                     Label("training.workouts", systemImage: "list.bullet.clipboard")
                 }
+                NavigationLink {
+                    AthleteRecordsView()
+                } label: {
+                    Label { athleteRecordText("records.title") } icon: { Image(systemName: "trophy") }
+                }
+                .accessibilityIdentifier("training-records-link")
+                NavigationLink {
+                    TrainingLoadView()
+                } label: {
+                    Label { trainingLoadText("load.title") } icon: { Image(systemName: "chart.bar.xaxis") }
+                }
+                .accessibilityIdentifier("training-load-link")
             }
         }
         .navigationTitle("tab.training")
@@ -334,6 +350,12 @@ private struct ProfileView: View {
                         } label: {
                             Label("profile.health", systemImage: "heart.text.square")
                         }
+                        NavigationLink {
+                            AthleteWeightView()
+                        } label: {
+                            Label { athleteWeightText("athleteWeight.title") } icon: { Image(systemName: "scalemass") }
+                        }
+                        .accessibilityIdentifier("profile-athlete-weight")
                         NavigationLink {
                             BodyMeasurementView()
                         } label: {

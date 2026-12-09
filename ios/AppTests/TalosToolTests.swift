@@ -7,7 +7,8 @@ final class TalosToolTests: XCTestCase {
         let routes: [String: TalosTool] = [
             "jump": .jump, "readiness": .readiness, "form_history": .formHistory, "jump_history": .jumpHistory,
             "timer": .timer, "calculators": .calculators, "yoga": .yoga, "checkin": .checkin,
-            "form": .form, "workout": .workout, "nutrition": .nutrition, "scan_food": .scanFood, "cardio": .cardio, "body": .body
+            "form": .form, "workout": .workout, "nutrition": .nutrition, "scan_food": .scanFood, "cardio": .cardio,
+            "feedback": .feedback, "body": .body, "weight": .weight, "records": .records, "load": .load
         ]
         for (key, tool) in routes {
             let link = try XCTUnwrap(URL(string: "talos://tool/\(key)?athlete_id=999"))
@@ -22,7 +23,8 @@ final class TalosToolTests: XCTestCase {
     }
 
     func testAthleteToolsCheckRoleAndQuickActionsUseSameDestinations() {
-        let athleteTools: [TalosTool] = [.checkin, .readiness, .formHistory, .jumpHistory, .workout, .scanFood, .body]
+        let athleteTools: [TalosTool] = [.checkin, .feedback, .readiness, .formHistory, .jumpHistory, .workout,
+                                        .scanFood, .body, .weight, .records, .load]
         for tool in athleteTools {
             XCTAssertEqual(tool.access(role: nil), .signIn)
             XCTAssertEqual(tool.access(role: "athlete"), .open)
@@ -34,6 +36,9 @@ final class TalosToolTests: XCTestCase {
         XCTAssertEqual(TalosTool.cardio.access(role: nil), .open)
         XCTAssertEqual(TalosTool.cardio.tab, .technique)
         XCTAssertEqual(TalosTool.body.tab, .profile)
+        XCTAssertEqual(TalosTool.weight.tab, .profile)
+        XCTAssertEqual(TalosTool.records.tab, .training)
+        XCTAssertEqual(TalosTool.load.tab, .training)
 
         for tool in [TalosTool.checkin, .workout, .scanFood, .timer] {
             XCTAssertEqual(TalosTool.shortcut("cloud.stormlabs.talos.tool.\(tool.rawValue)"), tool)

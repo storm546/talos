@@ -67,6 +67,7 @@ private struct RecordedFormView: View {
     @State private var progress: Double?
     @State private var issue: Text?
     @State private var saved = false
+    @State private var showingLive = false
 
     private var bulgarian: Bool { locale.language.languageCode?.identifier == "bg" }
 
@@ -92,7 +93,17 @@ private struct RecordedFormView: View {
         .onChange(of: selected) { _, item in
             if let item { analyze(item) }
         }
-        .onDisappear(perform: reset)
+        #if TALOS_CAMERA
+        .fullScreenCover(isPresented: $showingLive) {
+            LiveFormView(exercise: exercise, side: exercise.sided ? side : nil) { live in
+                analysis = live
+                issue = nil
+            }
+        }
+        #endif
+        .onDisappear {
+            if !showingLive { reset() }
+        }
     }
 
     @ViewBuilder
@@ -116,6 +127,12 @@ private struct RecordedFormView: View {
             }
         }
         Section {
+            #if TALOS_CAMERA
+            Button { showingLive = true } label: {
+                Label { liveFormText("liveForm.open") } icon: { Image(systemName: "video") }
+            }
+            .accessibilityIdentifier("live-form-open")
+            #endif
             PhotosPicker(selection: $selected, matching: .videos, preferredItemEncoding: .current) {
                 Label { formText("recordedForm.choose") } icon: { Image(systemName: "photo.on.rectangle") }
             }
@@ -148,7 +165,7 @@ private struct RecordedFormView: View {
             techniqueText("technique.result")
         } footer: {
             HStack {
-                techniqueText("technique.video")
+                techniqueText(analysis.source == .live ? "technique.live" : "technique.video")
                 Text(verbatim: "·")
                 techniqueText(result.view == "front" ? "technique.front" : "technique.side")
                 if let side = result.side {
@@ -196,10 +213,14 @@ private struct RecordedFormView: View {
                 formText("recordedForm.signInToSave").foregroundStyle(.secondary)
             }
             if let issue { issue.foregroundStyle(.secondary) }
-            Button(action: reset) { formText("recordedForm.anotherClip") }
-                .disabled(upload != nil)
+            Button(action: reset) {
+                if analysis.source == .live { liveFormText("liveForm.anotherSet") }
+                else { formText("recordedForm.anotherClip") }
+            }
+            .disabled(upload != nil)
         } footer: {
-            formText("recordedForm.privacy")
+            if analysis.source == .live { liveFormText("liveForm.privacy") }
+            else { formText("recordedForm.privacy") }
         }
     }
 

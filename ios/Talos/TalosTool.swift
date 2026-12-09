@@ -1,30 +1,32 @@
 import Foundation
 
 enum TalosTab: Hashable {
+    case feedback
     case today, technique, food, training, profile
 }
 
 enum TalosTool: String, Hashable {
     enum Access: Equatable { case open, signIn, athleteRequired }
 
-    case today, jump, form, readiness, timer, calculators, yoga, checkin, workout, nutrition, cardio, body
+    case today, jump, form, readiness, timer, calculators, yoga, checkin, workout, nutrition, cardio, body, records, load
     case formHistory = "form_history"
     case jumpHistory = "jump_history"
     case scanFood = "scan_food"
+    case weight
 
     var tab: TalosTab {
         switch self {
-        case .today, .readiness, .checkin: .today
+        case .today, .readiness, .checkin, .feedback: .today
         case .jump, .form, .formHistory, .jumpHistory, .cardio: .technique
-        case .timer, .calculators, .yoga, .workout: .training
+        case .timer, .calculators, .yoga, .workout, .records, .load: .training
         case .nutrition, .scanFood: .food
-        case .body: .profile
+        case .body, .weight: .profile
         }
     }
 
     func access(role: String?) -> Access {
         switch self {
-        case .readiness, .checkin, .formHistory, .jumpHistory, .workout, .scanFood, .body:
+        case .feedback, .readiness, .checkin, .formHistory, .jumpHistory, .workout, .scanFood, .body, .records, .load, .weight:
             if role == "athlete" { return .open }
             return role == nil ? .signIn : .athleteRequired
         default:
