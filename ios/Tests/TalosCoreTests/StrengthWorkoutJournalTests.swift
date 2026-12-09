@@ -174,6 +174,45 @@ final class StrengthWorkoutJournalTests: XCTestCase {
         XCTAssertTrue(try resumed.shelf(for: owner).pending.isEmpty)
     }
 
+    @MainActor
+    func testPlanStartPreservesOpenDraftAndPersistsPrescription() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let journal = StrengthWorkoutJournal { _ in directory.appendingPathComponent("workout.json") }
+        let athlete = try session(id: 1)
+        let today = try XCTUnwrap(AthleteWeightHistory.date("2026-12-09"))
+        let original = try journal.begin(title: "In progress", for: athlete)
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let plan = try decoder.decode(EffectiveDayPlan.self, from: Data("""
+        {
+          "day": "2026-12-09", "mode": "lighter",
+          "plans": [{"id": 4, "title": "Squat day", "notes": "", "items": [
+            {"id": 5, "exercise_id": 85, "exercise": "Squat", "weekday": 2, "sets": 2, "reps": 5}
+          ]}],
+          "recent_sets": [
+            {"id": 9, "day": "2026-12-08", "exercise_id": 85, "workout_id": 3,
+             "set_no": 1, "reps": 6, "load_kg": 20}
+          ]
+        }
+        """.utf8)).validated(day: "2026-12-09")
+
+        XCTAssertEqual(try journal.begin(plan: plan, planID: 4, for: athlete, now: today, timeZone: .gmt), original)
+        try journal.discardDraft(original.id, for: athlete)
+        var draft = try journal.begin(plan: plan, planID: 4, for: athlete, now: today, timeZone: .gmt)
+        XCTAssertEqual(try journal.shelf(for: athlete).draft, draft)
+        XCTAssertEqual(draft.planId, 4)
+        XCTAssertEqual(draft.title, "Squat day")
+        XCTAssertEqual(draft.exercises[0].sets.map(\.reps), ["5", "5"])
+        XCTAssertEqual(draft.exercises[0].sets[0].previousReps, 6)
+        XCTAssertEqual(draft.exercises[0].sets[0].previousLoadKg, 20)
+        XCTAssertEqual(draft.exercises[0].sets[0].load, "")
+        draft.exercises[0].sets[0].completed = true
+        let submission = try StrengthWorkoutSubmission(draft: draft, now: today.addingTimeInterval(60))
+        XCTAssertEqual(try object(submission.sets[0].body)["plan_id"] as? Int, 4)
+    }
+
     private func exercise() -> StrengthWorkoutDraft.Exercise {
         var exercise = StrengthWorkoutDraft.Exercise(exercise: TrainingExerciseName(
             id: 85, name: "Клек", nameEn: "Squat", kind: "strength"

@@ -93,6 +93,14 @@ struct TodayView: View {
                             }
                         }
                         .accessibilityIdentifier("today-week-overview")
+                        NavigationLink {
+                            StrengthWorkoutView()
+                        } label: {
+                            Label {
+                                Text("dayPlan.title", tableName: "DayPlan")
+                            } icon: { Image(systemName: "dumbbell") }
+                        }
+                        .accessibilityIdentifier("today-day-plan")
                         AssistantLink(prompt: "assistant.todayDraft")
 
                         if session.showsHealthSteps == true, scenePhase == .active {

@@ -161,6 +161,7 @@ public extension ClubAPI {
             let clientId: String
             let workoutId: Int
             let exerciseId: Int
+            let planId: Int?
             let day: String
             let setNo: Int
             let reps: Int
@@ -170,7 +171,7 @@ public extension ClubAPI {
         try validateTrainingSession(session)
         let result: Receipt = try await request("/api/set-logs", method: "POST", token: session.token, body: set.body)
         guard result.id > 0, result.athleteId == session.user.id, result.clientId == set.id.uuidString.lowercased(),
-              result.workoutId == workoutID, result.exerciseId == set.exerciseID, result.day == set.day,
+              result.workoutId == workoutID, result.exerciseId == set.exerciseID, result.planId == set.planId, result.day == set.day,
               result.setNo == set.ordinal, result.reps == set.reps, result.loadKg == set.loadKg, result.rpe == set.rpe else {
             throw ClubError.invalidResponse
         }

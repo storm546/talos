@@ -7,6 +7,8 @@ public struct StrengthWorkoutDraft: Codable, Equatable, Identifiable, Sendable {
         public var load = ""
         public var effort = ""
         public var completed = false
+        public var previousReps: Int?
+        public var previousLoadKg: Double?
 
         public init(id: UUID = UUID()) { self.id = id }
 
@@ -56,15 +58,17 @@ public struct StrengthWorkoutDraft: Codable, Equatable, Identifiable, Sendable {
     public let id: UUID
     public let startedAt: Date
     public let day: String
+    public let planId: Int?
     public var title: String
     public var notes = ""
     public var beforeFeeling: WorkoutReflection.Before?
     public var exercises: [Exercise] = []
 
-    public init(title: String, now: Date = Date(), timeZone: TimeZone = .current) {
+    public init(title: String, planId: Int? = nil, now: Date = Date(), timeZone: TimeZone = .current) {
         id = UUID()
         startedAt = Date(timeIntervalSince1970: floor(now.timeIntervalSince1970))
         day = talosDay(startedAt, timeZone: timeZone)
+        self.planId = planId
         self.title = title
     }
 
@@ -100,6 +104,7 @@ public struct StrengthWorkoutSubmission: Codable, Equatable, Identifiable, Senda
     public struct SetRequest: Codable, Equatable, Identifiable, Sendable {
         public let id: UUID
         let exerciseID: Int
+        let planId: Int?
         let day: String
         let ordinal: Int
         let reps: Int
@@ -153,6 +158,7 @@ public struct StrengthWorkoutSubmission: Codable, Equatable, Identifiable, Senda
         struct SetBody: Encodable {
             let day: String
             let exerciseId: Int
+            let planId: Int?
             let setNo: Int
             let reps: Int
             let loadKg: Double?
@@ -172,10 +178,10 @@ public struct StrengthWorkoutSubmission: Codable, Equatable, Identifiable, Senda
             for (index, set) in item.sets.enumerated() where set.completed {
                 guard let values = set.values, (0..<50).contains(index), item.exercise.id > 0,
                       setIDs.insert(set.id).inserted else { throw PrepareError.invalidSet }
-                let row = SetBody(day: draft.day, exerciseId: item.exercise.id, setNo: index + 1,
+                let row = SetBody(day: draft.day, exerciseId: item.exercise.id, planId: draft.planId, setNo: index + 1,
                                   reps: values.reps, loadKg: values.load, rpe: values.effort,
                                   workoutClientId: key, clientId: set.id.uuidString.lowercased())
-                rows.append(SetRequest(id: set.id, exerciseID: item.exercise.id, day: draft.day, ordinal: index + 1,
+                rows.append(SetRequest(id: set.id, exerciseID: item.exercise.id, planId: draft.planId, day: draft.day, ordinal: index + 1,
                                        reps: values.reps, loadKg: values.load, rpe: values.effort,
                                        body: try encoder.encode(row)))
             }

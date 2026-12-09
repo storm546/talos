@@ -15,6 +15,9 @@
 "strength.finish" = "Finish workout";
 "strength.discard" = "Discard";
 "strength.set %lld" = "Set %lld";
+"strength.previous %lld" = "Last time: %lld reps";
+"strength.previousLoaded %lld %@" = "Last time: %lld reps at %@ kg";
+"strength.planChanged" = "Today’s plan is out of date. Reopen the workout to refresh it.";
 "strength.reps" = "Reps";
 "strength.load" = "Load (kg), optional";
 "strength.effort" = "Perceived effort (RPE), optional";
