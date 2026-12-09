@@ -89,11 +89,20 @@ struct NutritionTodayView: View {
         let day: String
     }
 
-    private struct MealPhotoDay: Hashable {
+    private struct MealReviewDay: Hashable {
         let day: String
+        let input: MealReviewView.Input
     }
 
     private struct NutritionPlanDestination: Hashable {}
+
+    private struct RecipesDay: Hashable {
+        let day: String
+    }
+
+    private struct CookingDay: Hashable {
+        let day: String
+    }
 
     private var date: Date { selectedDate ?? today }
 
@@ -183,8 +192,8 @@ struct NutritionTodayView: View {
                 revision += 1
             }
         }
-        .navigationDestination(for: MealPhotoDay.self) { selected in
-            MealPhotoView(day: selected.day) {
+        .navigationDestination(for: MealReviewDay.self) { selected in
+            MealReviewView(day: selected.day, input: selected.input) {
                 loaded = nil
                 revision += 1
             }
@@ -195,6 +204,13 @@ struct NutritionTodayView: View {
                 revision += 1
             }
         }
+        .navigationDestination(for: RecipesDay.self) { selected in
+            NutritionRecipesView(day: selected.day) {
+                loaded = nil
+                revision += 1
+            }
+        }
+        .navigationDestination(for: CookingDay.self) { selected in CookingView(day: selected.day) }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { revision += 1 } label: { Image(systemName: "arrow.clockwise") }
@@ -232,8 +248,17 @@ struct NutritionTodayView: View {
             NavigationLink(value: NutritionLabelDay(day: request.day)) {
                 Label { nutritionLabelText("foodNutritionLabel.title") } icon: { Image(systemName: "text.viewfinder") }
             }
-            NavigationLink(value: MealPhotoDay(day: request.day)) {
+            NavigationLink(value: MealReviewDay(day: request.day, input: .photo)) {
                 Label { mealPhotoText("mealPhoto.title") } icon: { Image(systemName: "camera") }
+            }
+            NavigationLink(value: MealReviewDay(day: request.day, input: .text)) {
+                Label { mealPhotoText("mealPhoto.textTitle") } icon: { Image(systemName: "text.alignleft") }
+            }
+            NavigationLink(value: RecipesDay(day: request.day)) {
+                Label { recipeText("recipe.title") } icon: { Image(systemName: "book") }
+            }
+            NavigationLink(value: CookingDay(day: request.day)) {
+                Label { cookingText("cook.title") } icon: { Image(systemName: "fork.knife") }
             }
             NavigationLink(value: NutritionPlanDestination()) {
                 Label { nutritionPlanText("nutritionPlan.title") } icon: { Image(systemName: "target") }

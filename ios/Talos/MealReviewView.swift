@@ -4,16 +4,20 @@ import TalosCore
 import UIKit
 
 @MainActor
-struct MealPhotoView: View {
+struct MealReviewView: View {
+    enum Input: Hashable { case photo, text }
+
     let day: String
+    var input: Input = .photo
     var didSave: () -> Void = {}
 
     @Environment(ClubAccount.self) private var account
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
-    @State private var draft: ReviewedMealPhoto?
+    @State private var draft: ReviewedMeal?
     @State private var selected: PhotosPickerItem?
     @State private var photo: Data?
+    @State private var mealDescription = ""
     @State private var owner: UUID?
     @State private var meal: NutritionDiary.Meal = .breakfast
     @State private var camera = false
@@ -24,6 +28,9 @@ struct MealPhotoView: View {
 
     private var language: String { locale.language.languageCode?.identifier ?? "en" }
     private var ready: Bool { owner == account.sessionID && account.session?.user.role == "athlete" }
+    private var validDescription: Bool {
+        (1...500).contains(mealDescription.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.count)
+    }
 
     var body: some View {
         Form {
@@ -34,11 +41,11 @@ struct MealPhotoView: View {
                 } else if let review = Binding($draft) {
                     photoReview(review)
                 } else {
-                    photoControls
+                    inputControls
                 }
             }
         }
-        .navigationTitle(mealPhotoText("mealPhoto.title"))
+        .navigationTitle(mealPhotoText(input == .photo ? "mealPhoto.title" : "mealPhoto.textTitle"))
         .navigationBarTitleDisplayMode(.inline)
         .privacySensitive()
         .task(id: account.sessionID) { restore() }
@@ -69,25 +76,34 @@ struct MealPhotoView: View {
         }
     }
 
-    private var photoControls: some View {
+    private var inputControls: some View {
         Section {
             Picker(selection: $meal) {
                 ForEach(NutritionDiary.Meal.allCases) { slot in Text(nutritionMealName(slot), tableName: "Nutrition").tag(slot) }
             } label: { Text("nutrition.meal", tableName: "Nutrition") }
-            if let photo, let image = UIImage(data: photo) {
-                Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 240)
-                    .accessibilityLabel(mealPhotoText("mealPhoto.preview"))
-                Button(action: analyse) { mealPhotoText("mealPhoto.analyse") }
-            }
-            Button { camera = true } label: { mealPhotoText("mealPhoto.camera") }
-            PhotosPicker(selection: $selected, matching: .images, preferredItemEncoding: .current) {
-                mealPhotoText("mealPhoto.library")
+            if input == .photo {
+                if let photo, let image = UIImage(data: photo) {
+                    Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 240)
+                        .accessibilityLabel(mealPhotoText("mealPhoto.preview"))
+                    Button(action: analyse) { mealPhotoText("mealPhoto.analyse") }
+                }
+                Button { camera = true } label: { mealPhotoText("mealPhoto.camera") }
+                PhotosPicker(selection: $selected, matching: .images, preferredItemEncoding: .current) {
+                    mealPhotoText("mealPhoto.library")
+                }
+            } else {
+                TextField(text: $mealDescription, axis: .vertical) { mealPhotoText("mealPhoto.textPlaceholder") }
+                    .lineLimit(3...6)
+                    .accessibilityIdentifier("meal-description")
+                Button(action: analyse) { mealPhotoText("mealPhoto.textAnalyse") }
+                    .disabled(!validDescription)
+                    .accessibilityIdentifier("meal-description-submit")
             }
             Button { manual = true } label: { mealPhotoText("mealPhoto.manual") }
-        } footer: { mealPhotoText("mealPhoto.privacy") }
+        } footer: { mealPhotoText(input == .photo ? "mealPhoto.privacy" : "mealPhoto.textPrivacy") }
     }
 
-    @ViewBuilder private func photoReview(_ review: Binding<ReviewedMealPhoto>) -> some View {
+    @ViewBuilder private func photoReview(_ review: Binding<ReviewedMeal>) -> some View {
         Section {
             Picker(selection: review.meal) {
                 ForEach(NutritionDiary.Meal.allCases) { slot in Text(nutritionMealName(slot), tableName: "Nutrition").tag(slot) }
@@ -99,7 +115,7 @@ struct MealPhotoView: View {
                 Toggle(isOn: row.picked) { Text(verbatim: row.wrappedValue.name) }
                 number("mealPhoto.grams", value: row.grams)
                 if let amount = nutritionDecimal(row.wrappedValue.grams),
-                   let per100 = nutritionDecimal(row.wrappedValue.kcalPer100), (1...5_000).contains(amount) {
+                   let per100 = nutritionDecimal(row.wrappedValue.kcalPer100), (0.1...5_000).contains(amount) {
                     let total = (per100 * amount / 100).formatted(.number.precision(.fractionLength(0...1)).locale(locale))
                     Text("nutrition.kcal \(total)", tableName: "Nutrition").foregroundStyle(.secondary)
                 }
@@ -111,7 +127,8 @@ struct MealPhotoView: View {
                     number("mealPhoto.fat", value: row.fatPer100)
                 }
                 NavigationLink {
-                    MealPhotoMatchView(term: row.wrappedValue.name, meal: review.wrappedValue.meal) { food in
+                    NutritionFoodPicker(term: row.wrappedValue.name, meal: review.wrappedValue.meal,
+                                        title: mealPhotoText("mealPhoto.replace")) { food in
                         var updated = row.wrappedValue
                         updated.replace(with: food, language: language)
                         row.wrappedValue = updated
@@ -157,18 +174,32 @@ struct MealPhotoView: View {
     }
 
     private func analyse() {
-        guard ready, work == nil, let photo, let session = account.session else { return }
+        guard ready, work == nil, let session = account.session,
+              input == .photo ? photo != nil : validDescription else { return }
         let current = account.sessionID
         let slot = meal
+        let photo = photo
+        let description = mealDescription
         status = nil
         work = Task {
             defer { work = nil }
             do {
-                let items = try await ClubAPI(server: session.server).analyseMealPhoto(photo, meal: slot, session: session)
+                let api = ClubAPI(server: session.server)
+                let review: ReviewedMeal
+                if input == .photo, let photo {
+                    let items = try await api.analyseMealPhoto(photo, meal: slot, session: session)
+                    review = ReviewedMeal(day: day, meal: slot, suggestions: items, language: language)
+                } else {
+                    review = try await api.analyseMealText(description, day: day, meal: slot, language: language, session: session)
+                }
                 guard current == account.sessionID, !Task.isCancelled, scenePhase != .background else { return }
-                guard !items.isEmpty else { status = "mealPhoto.empty"; return }
-                draft = ReviewedMealPhoto(day: day, meal: slot, suggestions: items, language: language)
+                guard !review.rows.isEmpty else {
+                    status = input == .photo ? "mealPhoto.empty" : "mealPhoto.textEmpty"
+                    return
+                }
+                draft = review
                 self.photo = nil
+                mealDescription = ""
             } catch {
                 guard current == account.sessionID, !Task.isCancelled else { return }
                 switch error as? ClubError {
@@ -187,7 +218,7 @@ struct MealPhotoView: View {
         let current = account.sessionID
         let entry: FoodLogQueue.Entry
         do {
-            entry = try queue.enqueueMealPhoto(draft, for: session)
+            entry = try queue.enqueueMealReview(draft, for: session)
         } catch {
             status = error as? ClubError == .invalidResponse ? "mealPhoto.invalid" : "mealPhoto.storage"
             return
@@ -210,25 +241,27 @@ struct MealPhotoView: View {
     }
 
     private func draftURL(session: ClubSession) throws -> URL {
-        try StrengthWorkoutStore.protectedFile(in: "MealPhotoReviews", owner: session.owner + "\n" + day)
+        let folder = input == .photo ? "MealPhotoReviews" : "MealTextReviews"
+        return try StrengthWorkoutStore.protectedFile(in: folder, owner: session.owner + "\n" + day)
     }
 
     private func restore() {
         work?.cancel()
         draft = nil
         photo = nil
+        mealDescription = ""
         status = nil
         meal = NutritionDiary.Meal.suggested(for: day)
         owner = account.sessionID
         guard ready, let session = account.session else { return }
         do {
-            let restored = try JSONDecoder().decode(ReviewedMealPhoto.self, from: Data(contentsOf: draftURL(session: session)))
+            let restored = try JSONDecoder().decode(ReviewedMeal.self, from: Data(contentsOf: draftURL(session: session)))
             if restored.day == day { draft = restored }
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
         } catch { status = "mealPhoto.storage" }
     }
 
-    private func persist(_ value: ReviewedMealPhoto) {
+    private func persist(_ value: ReviewedMeal) {
         guard ready, value.day == day, let session = account.session else { return }
         do { try JSONEncoder().encode(value).write(to: draftURL(session: session), options: [.atomic, .completeFileProtection]) }
         catch { status = "mealPhoto.storage" }
@@ -250,8 +283,10 @@ struct MealPhotoView: View {
 }
 
 @MainActor
-private struct MealPhotoMatchView: View {
+struct NutritionFoodPicker: View {
     let meal: NutritionDiary.Meal
+    let title: Text
+    let excludedFoodID: Int?
     let choose: (NutritionDiary.Food) -> Void
     @Environment(ClubAccount.self) private var account
     @Environment(\.dismiss) private var dismiss
@@ -260,8 +295,11 @@ private struct MealPhotoMatchView: View {
     @State private var rows: [NutritionDiary.Food] = []
     @State private var failed = false
 
-    init(term: String, meal: NutritionDiary.Meal, choose: @escaping (NutritionDiary.Food) -> Void) {
+    init(term: String = "", meal: NutritionDiary.Meal, title: Text, excludedFoodID: Int? = nil,
+         choose: @escaping (NutritionDiary.Food) -> Void) {
         self.meal = meal
+        self.title = title
+        self.excludedFoodID = excludedFoodID
         self.choose = choose
         _term = State(initialValue: term)
     }
@@ -275,7 +313,7 @@ private struct MealPhotoMatchView: View {
                 }
             }
         }
-        .navigationTitle(mealPhotoText("mealPhoto.replace"))
+        .navigationTitle(title)
         .searchable(text: $term)
         .task(id: term) {
             let query = term.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -286,9 +324,16 @@ private struct MealPhotoMatchView: View {
             do {
                 try await Task.sleep(for: .milliseconds(300))
                 let result = try await ClubAPI(server: session.server).foods(query: query, meal: meal, offset: 0, session: session)
-                if !Task.isCancelled, current == account.sessionID { rows = result }
+                if !Task.isCancelled, current == account.sessionID {
+                    rows = result.filter { food in
+                        guard let excludedFoodID else { return true }
+                        return food.id != .stored(excludedFoodID)
+                    }
+                }
             } catch {
-                if !Task.isCancelled, current == account.sessionID { failed = true }
+                guard !Task.isCancelled, current == account.sessionID else { return }
+                if error as? ClubError == .http(401) { try? account.expire(current) }
+                else { failed = true }
             }
         }
     }

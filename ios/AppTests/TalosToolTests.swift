@@ -7,6 +7,7 @@ final class TalosToolTests: XCTestCase {
         XCTAssertEqual(TalosTool.formHistory.rawValue, "form_history")
         XCTAssertEqual(TalosTool.jumpHistory.rawValue, "jump_history")
         XCTAssertEqual(TalosTool.scanFood.rawValue, "scan_food")
+        XCTAssertEqual(TalosTool.mealText.rawValue, "ai_entry")
         for tool in TalosTool.allCases {
             let key = tool.rawValue
             let link = try XCTUnwrap(URL(string: "talos://tool/\(key)?athlete_id=999"))
@@ -22,7 +23,7 @@ final class TalosToolTests: XCTestCase {
 
     func testAthleteToolsCheckRoleAndQuickActionsUseSameDestinations() {
         let athleteTools: [TalosTool] = [.checkin, .feedback, .readiness, .formHistory, .jumpHistory, .workout,
-                                          .scanFood, .body, .weight, .records, .load, .photo]
+                                          .scanFood, .body, .weight, .records, .load, .photo, .mealText, .recipes, .cook]
         for tool in athleteTools {
             XCTAssertEqual(tool.access(role: nil), .signIn)
             XCTAssertEqual(tool.access(role: "athlete"), .open)
