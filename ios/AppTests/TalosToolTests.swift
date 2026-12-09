@@ -9,13 +9,13 @@ final class TalosToolTests: XCTestCase {
             "timer": .timer, "calculators": .calculators, "yoga": .yoga, "checkin": .checkin,
             "form": .form, "workout": .workout, "nutrition": .nutrition, "scan_food": .scanFood, "cardio": .cardio,
             "feedback": .feedback, "body": .body, "weight": .weight, "records": .records, "load": .load,
-            "leaderboard": .leaderboard, "sessions": .sessions
+            "leaderboard": .leaderboard, "sessions": .sessions, "rom": .rom, "balance": .balance
         ]
         for (key, tool) in routes {
             let link = try XCTUnwrap(URL(string: "talos://tool/\(key)?athlete_id=999"))
             XCTAssertEqual(TalosTool.link(link), tool, key)
         }
-        for link in ["talos://tool", "talos://tool/no-such-tool", "talos://tool/rom", "talos://tool/timer%2Fjunk"] {
+        for link in ["talos://tool", "talos://tool/no-such-tool", "talos://tool/timer%2Fjunk"] {
             XCTAssertEqual(TalosTool.link(try XCTUnwrap(URL(string: link))), .today)
         }
         for link in ["https://tool/timer", "talos://other/timer", "talos://user@tool/timer", "talos://tool:42/timer"] {

@@ -42,6 +42,7 @@ struct TechniqueHistoryView: View {
                             NavigationLink { RecordedJumpView() } label: { techniqueText("technique.jump") }
                             NavigationLink { RecordedFormCatalogueView() } label: { techniqueText("technique.form") }
                             NavigationLink { OutdoorCardioView() } label: { outdoorCardioText("cardio.title") }
+                            FieldTestLinks()
                         }
                     }
                     Picker(selection: $kind) {
