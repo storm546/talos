@@ -66,6 +66,16 @@ References include `GettingStarted.kt`, `StarterConditions.kt`, `Body.kt`, `Assi
 
 - The bundled `exercise-guides.json` has 81 entries. A scripted check found English and Bulgarian setup and steps in every entry. The library title and the Training and Technique links share the `guide.title` key from the `ExerciseGuide` table, which exists in both languages. `ios/check.sh --static` checks the string tables. The new guest UI test searches for Back squat in English offline and opens its steps. It has not yet run on a simulator.
 
+### Workout guides, private exercises and supersets inventory
+
+Status from the source and recent commits. None of it has run on a signed device, and CI run 48428077562 (head `d6520c7`) was still in progress when checked: `preflight` passed, while `iphone` was compiling and had not run the XCTest or UI test steps. Treat the items below as unverified in the simulator until that run completes with a recorded result.
+
+- **Offline guide library.** `ExerciseGuideUITests` searches the bundled library offline. Simulator result pending.
+- **Signed-in workout guides.** Active workout exercises link to their guide only when the cached catalogue verifies the exercise as shared (`80eed8d`), so a private exercise with a colliding name never opens a built-in guide. Programs and recorded form also link guides (`27dab66`). No test selects this check in the workout screen yet.
+- **Private exercises.** The catalogue API creates them (`e3e7c1d`) and the active workout picker builds them (`d018900`). `PrivateExerciseTests` keeps ownership for camera gating, and `PrivateExerciseUITests` creates one from the picker and adds it. The UI test has no simulator result yet, and no disposable-club run covers the create request.
+- **Supersets and ordering.** Reordering and superset links keep identities and values in `StrengthWorkoutJournalTests`, which also covers template start and save with supersets. The workout-template UI test exercises the template entry points. The package tests were not run for this entry, and no simulator or device result exists.
+- **Today widget.** Projection, privacy, language and midnight rules have Swift tests. Rendering, App Group sharing, first-unlock protection and timeline delivery are unverified. The checklist is in the [README](README.md#today-widget).
+
 ### Evidence from the 9 December continuation
 
 - Track strength workout can open a private or club template and reuse its set counts, loads, previous values, rest intervals, and supersets. Completed workouts can be saved as private templates. Athletes can preview club programs in English or Bulgarian and add their workout days to private templates. Both disposable HTTPS club revisions retained the workout’s template ID, kept saved templates private, and added no extra templates when adopting a program twice. The public fixture also reused the original template ID after a simulated lost save acknowledgement. The focused simulator workflow runs both entry points.
