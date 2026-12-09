@@ -8,6 +8,8 @@ private func starterText(_ key: LocalizedStringKey) -> Text { Text(key, tableNam
 struct StarterWorkoutView: View {
     private static let storeKey = "guest.starterWorkout"
 
+    let prefersUntrackedMovement: Bool
+
     @State private var state = StarterWorkoutView.load()
     @State private var untracked = false
 
@@ -23,7 +25,7 @@ struct StarterWorkoutView: View {
 
     var body: some View {
         List {
-            if untracked {
+            if prefersUntrackedMovement || untracked {
                 untrackedSection
             } else if let session = state.session {
                 active(session)
@@ -37,8 +39,10 @@ struct StarterWorkoutView: View {
     private var untrackedSection: some View {
         Section {
             starterText("starter.untracked.note")
-            Button { untracked = false } label: { starterText("starter.back") }
-                .accessibilityIdentifier("starter-workout-back")
+            if !prefersUntrackedMovement {
+                Button { untracked = false } label: { starterText("starter.back") }
+                    .accessibilityIdentifier("starter-workout-back")
+            }
         }
     }
 
