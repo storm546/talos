@@ -1,0 +1,40 @@
+import Foundation
+@testable import Talos
+import XCTest
+
+final class TalosToolTests: XCTestCase {
+    func testToolLinksUseStableAndroidKeysAndIgnoreParameters() throws {
+        let routes: [String: TalosTool] = [
+            "jump": .jump, "readiness": .readiness, "form_history": .formHistory, "jump_history": .jumpHistory,
+            "timer": .timer, "calculators": .calculators, "yoga": .yoga, "checkin": .checkin,
+            "form": .form, "workout": .workout, "nutrition": .nutrition, "scan_food": .scanFood
+        ]
+        for (key, tool) in routes {
+            let link = try XCTUnwrap(URL(string: "talos://tool/\(key)?athlete_id=999"))
+            XCTAssertEqual(TalosTool.link(link), tool, key)
+        }
+        for link in ["talos://tool", "talos://tool/no-such-tool", "talos://tool/rom", "talos://tool/timer%2Fjunk"] {
+            XCTAssertEqual(TalosTool.link(try XCTUnwrap(URL(string: link))), .today)
+        }
+        for link in ["https://tool/timer", "talos://other/timer", "talos://user@tool/timer", "talos://tool:42/timer"] {
+            XCTAssertNil(TalosTool.link(try XCTUnwrap(URL(string: link))))
+        }
+    }
+
+    func testAthleteToolsCheckRoleAndQuickActionsUseSameDestinations() {
+        let athleteTools: [TalosTool] = [.checkin, .readiness, .formHistory, .jumpHistory, .workout, .scanFood]
+        for tool in athleteTools {
+            XCTAssertEqual(tool.access(role: nil), .signIn)
+            XCTAssertEqual(tool.access(role: "athlete"), .open)
+            XCTAssertEqual(tool.access(role: "coach"), .athleteRequired)
+        }
+        XCTAssertEqual(TalosTool.timer.access(role: nil), .open)
+        XCTAssertEqual(TalosTool.form.access(role: nil), .open)
+        XCTAssertEqual(TalosTool.nutrition.access(role: nil), .open)
+
+        for tool in [TalosTool.checkin, .workout, .scanFood, .timer] {
+            XCTAssertEqual(TalosTool.shortcut("cloud.stormlabs.talos.tool.\(tool.rawValue)"), tool)
+        }
+        XCTAssertNil(TalosTool.shortcut("cloud.stormlabs.talos.tool.jump"))
+    }
+}

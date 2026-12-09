@@ -2,6 +2,8 @@ import SwiftUI
 import TalosCore
 
 struct SignInView: View {
+    var onSuccess: () -> Void = {}
+
     @Environment(ClubAccount.self) private var account
     @Environment(\.dismiss) private var dismiss
     @AppStorage("club.server") private var server = "https://talos.stormlabs.cloud"
@@ -49,6 +51,7 @@ struct SignInView: View {
             defer { submission = nil }
             do {
                 try await account.signIn(server: server, email: email, password: password)
+                onSuccess()
                 dismiss()
             } catch ClubError.invalidServer {
                 self.error = "signIn.invalidServer"

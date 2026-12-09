@@ -3,6 +3,10 @@ import TalosCore
 
 @MainActor
 struct FoodLogView: View {
+    enum Entry {
+        case search, quickAdd, food(NutritionDiary.Food)
+    }
+
     private struct Search: Equatable {
         let term: String
         let meal: NutritionDiary.Meal
@@ -12,6 +16,7 @@ struct FoodLogView: View {
 
     let day: String
     let onUpdate: () -> Void
+    private let entry: Entry
 
     @Environment(ClubAccount.self) private var account
     @Environment(\.locale) private var locale
@@ -43,6 +48,13 @@ struct FoodLogView: View {
     @State private var discardEntry: FoodLogQueue.Entry?
     @State private var confirmingDiscard = false
     @State private var refreshedServerRevision = 0
+    @State private var openedEntry = false
+
+    init(day: String, entry: Entry = .search, onUpdate: @escaping () -> Void) {
+        self.day = day
+        self.entry = entry
+        self.onUpdate = onUpdate
+    }
 
     private var queue: FoodLogQueue { PendingFoodLogs.queue }
     private var ready: Bool { loadedOwner == account.sessionID }
@@ -398,15 +410,7 @@ struct FoodLogView: View {
         number.formatted(.number.grouping(.never).precision(.fractionLength(0...precision)).locale(locale))
     }
 
-    private var parsedAmount: Double? { decimal(amount).flatMap { $0 > 0 ? $0 : nil } }
-
-    private func decimal(_ text: String, emptyValue: Double? = nil) -> Double? {
-        let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
-        if cleaned.isEmpty { return emptyValue }
-        guard cleaned.allSatisfy({ "0123456789.".contains($0) }),
-              let value = Double(cleaned), value.isFinite else { return nil }
-        return value
-    }
+    private var parsedAmount: Double? { nutritionDecimal(amount).flatMap { $0 > 0 ? $0 : nil } }
 
     private func choose(_ candidate: NutritionDiary.Food) {
         let servings = candidate.portions
@@ -469,8 +473,8 @@ struct FoodLogView: View {
 
     private func saveQuick() {
         guard ready, saveTask == nil, let session = account.session else { return }
-        guard let kcal = decimal(quickKcal), let protein = decimal(quickProtein, emptyValue: 0),
-              let carbs = decimal(quickCarbs, emptyValue: 0), let fat = decimal(quickFat, emptyValue: 0) else {
+        guard let kcal = nutritionDecimal(quickKcal), let protein = nutritionDecimal(quickProtein, emptyValue: 0),
+              let carbs = nutritionDecimal(quickCarbs, emptyValue: 0), let fat = nutritionDecimal(quickFat, emptyValue: 0) else {
             issue = "nutrition.invalidQuick"
             return
         }
@@ -554,6 +558,14 @@ struct FoodLogView: View {
             queueEntries = try queue.entries(for: session)
             if clearIssue { issue = nil }
             loadedOwner = account.sessionID
+            if !openedEntry {
+                openedEntry = true
+                switch entry {
+                case .search: break
+                case .quickAdd: showingQuickAdd = true
+                case .food(let food): choose(food)
+                }
+            }
         } catch {
             loadedOwner = nil
             issue = "nutrition.pendingStorageError"
@@ -567,4 +579,12 @@ struct FoodLogView: View {
         default: "nutrition.pendingStorageError"
         }
     }
+}
+
+func nutritionDecimal(_ text: String, emptyValue: Double? = nil) -> Double? {
+    let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+    if cleaned.isEmpty { return emptyValue }
+    guard cleaned.allSatisfy({ "0123456789.".contains($0) }),
+          let value = Double(cleaned), value.isFinite else { return nil }
+    return value
 }

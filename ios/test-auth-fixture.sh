@@ -116,6 +116,8 @@ required = {
     "testAthleteSignInCheckInHealthAndSignOut",
     "testAthleteQuickFoodPersistsAfterRelaunchAndCanBeDeleted",
     "testAthleteWorkoutResumesAfterRelaunchAndSavesCompletedSet",
+    "testCheckInURLContinuesAfterSignIn",
+    "testAthleteWeekRestoresSelectedWeekAfterRelaunch",
 }
 
 def collect_passes(node):

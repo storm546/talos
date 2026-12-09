@@ -193,6 +193,15 @@ final class CheckInReminderDelegate: NSObject, UIApplicationDelegate, UNUserNoti
         return true
     }
 
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
+                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(name: nil, sessionRole: session.role)
+        if session.role == .windowApplication {
+            configuration.delegateClass = TalosShortcutSceneDelegate.self
+        }
+        return configuration
+    }
+
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                             withCompletionHandler completion: @escaping (UNNotificationPresentationOptions) -> Void) {
         let isReminder = notification.request.identifier.hasPrefix(CheckInReminder.prefix)

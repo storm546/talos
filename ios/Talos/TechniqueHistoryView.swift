@@ -11,7 +11,7 @@ struct TechniqueHistoryView: View {
 
     private let limit = 20
     @Environment(ClubAccount.self) private var account
-    @State private var kind = TechniqueHistoryEntry.Kind.jumps
+    @State private var kind: TechniqueHistoryEntry.Kind
     @State private var offset = 0
     @State private var revision = 0
     @State private var loaded: Request?
@@ -20,6 +20,10 @@ struct TechniqueHistoryView: View {
     @State private var catalogue: [String: FormHistoryExercise] = [:]
     @State private var hasOlder = false
     @State private var signingIn = false
+
+    init(kind: TechniqueHistoryEntry.Kind = .jumps) {
+        _kind = State(initialValue: kind)
+    }
 
     private var request: Request {
         Request(sessionID: account.sessionID, kind: kind, offset: offset, revision: revision)

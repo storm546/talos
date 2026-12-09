@@ -17,6 +17,8 @@ This is the acceptance inventory. Each item needs evidence from the iOS app thro
 
 References include `MainActivity.kt`, `Toolkit.kt`, `TodayScreen.kt`, `DayPlan.kt`, `WeekScreens.kt`, `WorkoutReflections.kt`, `TodayWidget.kt`, `Reminders.kt`, and SPEC sections 10.2, 10.3, and 10.9.
 
+The iOS router handles `jump`, `readiness`, `form_history`, `jump_history`, `timer`, `calculators`, `yoga`, `checkin`, `form`, `workout`, `nutrition`, and `scan_food`. The Android keys `rom`, `balance`, `speed`, `diagnostics`, `cook`, `recipes`, `weight`, `plans`, `records`, `load`, `cardio`, `body`, `assistant`, `sessions`, `feedback`, `leaderboard`, and `photo` open Today until their screens are available. iOS displays up to four Home Screen quick actions. Talos uses the first four in Android order, which are check-in, workout, food scanner, and timer. Jump remains available in Technique and at `talos://tool/jump`.
+
 ## Technique, fitness tests, and device-only tools
 
 | Android workflow | iOS acceptance |

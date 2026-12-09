@@ -59,6 +59,7 @@ public struct NutritionDiary: Sendable {
         private let nameBg: String?
         private let nameEn: String?
         public let brand: String?
+        public let barcode: String?
         public let source: String?
         public let clubId: Int?
         public let ownerId: Int?
@@ -73,7 +74,7 @@ public struct NutritionDiary: Sendable {
 
         private enum CodingKeys: String, CodingKey {
             case storedId = "id"
-            case catalogId, nameBg, nameEn, brand, source, clubId, ownerId, kcal, proteinG, carbsG, fatG
+            case catalogId, nameBg, nameEn, brand, barcode, source, clubId, ownerId, kcal, proteinG, carbsG, fatG
             case lastGrams, lastServingLabel, lastQuantity, servings
         }
 
