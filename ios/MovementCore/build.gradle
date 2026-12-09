@@ -1,4 +1,5 @@
 import groovy.json.JsonOutput
+import java.util.zip.GZIPInputStream
 import org.jetbrains.kotlin.gradle.plugin.mpp.apple.XCFrameworkConfig
 
 plugins {
@@ -20,7 +21,10 @@ def registerAssetReader = { taskName, root, paths, functionName ->
                 writer.println("internal fun ${functionName}(path: String): String = when (path) {")
                 paths.each { path ->
                     writer.println("    ${JsonOutput.toJson(path)} -> listOf(")
-                    def contents = root.file(path).asFile.getText('UTF-8')
+                    def asset = root.file(path).asFile
+                    def contents = path.endsWith('.gz') ?
+                        asset.withInputStream { input -> new GZIPInputStream(input).getText('UTF-8') } :
+                        asset.getText('UTF-8')
                     contents.toList().collate(4000).each { chunk ->
                         def literal = JsonOutput.toJson(chunk.join()).replace('$', '\\$')
                         writer.println("        ${literal},")
@@ -36,8 +40,8 @@ def registerAssetReader = { taskName, root, paths, functionName ->
 }
 def coreAssets = registerAssetReader('embedCoreAssets', coreDir.dir('resources'),
     ['form_exercises.json', 'jumpscan/core/airborne-v1.txt'], 'readCoreAsset')
-def referenceClips = registerAssetReader('embedReferenceClips', layout.projectDirectory.dir('../../core/src/test/resources/learned'),
-    ['twente-front.txt', 'twente-side.txt', 'webcam.txt'], 'readReferenceClip')
+def referenceClips = registerAssetReader('embedReferenceClips', layout.projectDirectory.dir('../../core/src/test/resources'),
+    ['learned/twente-front.txt', 'learned/twente-side.txt', 'learned/webcam.txt', 'squat_jumps_one_person.csv.gz'], 'readReferenceClip')
 
 kotlin {
     jvmToolchain(17)
