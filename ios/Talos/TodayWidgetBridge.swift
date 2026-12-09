@@ -22,7 +22,7 @@ enum TodayWidgetBridge {
     }
 
     static func publish(_ snapshot: TodaySnapshot) {
-        guard let url = url(), let projection = TodayWidgetSnapshot(snapshot: snapshot),
+        guard let url = url(), let projection = TodayWidgetSnapshot(snapshot: snapshot, hidden: TodayLayoutStore.load(owner: snapshot.scope.owner).hidden),
               let data = try? JSONEncoder().encode(projection),
               (try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil else { return }
         // A failed grant write leaves an old grant whose nonce no longer matches the new projection.
