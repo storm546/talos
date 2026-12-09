@@ -47,7 +47,7 @@ kotlin {
     [iosArm64(), iosSimulatorArm64(), iosX64()].each { appleTarget ->
         appleTarget.binaries.framework {
             baseName = 'TalosMovement'
-            isStatic = true
+            isStatic = false
             framework.add(it)
         }
     }

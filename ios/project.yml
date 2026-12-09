@@ -31,7 +31,7 @@ targets:
         product: MediaPipeTasksVision
       - sdk: HealthKit.framework
       - framework: MovementCore/build/XCFrameworks/release/TalosMovement.xcframework
-        embed: false
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cloud.stormlabs.talos.ios

@@ -11,7 +11,7 @@ Install JDK 17, Xcode 26.4 or 26.4.1 with an iOS simulator runtime, and XcodeGen
 open Talos.xcodeproj
 ```
 
-Preparation assembles the shared Kotlin movement framework and generates the Xcode project. The Talos target links the static framework for the selected iOS device or simulator. The framework is generated locally and excluded from Git. Run `test-simulator.sh --prepare` from the iOS directory after changing Kotlin sources or assets.
+Preparation assembles the shared Kotlin movement framework and generates the Xcode project. The Talos target embeds the dynamic framework for the selected iOS device or simulator. The framework is generated locally and excluded from Git. Run `test-simulator.sh --prepare` from the iOS directory after changing Kotlin sources or assets.
 
 Select an iPhone or iPad simulator, then run or test the Talos scheme. Sign a device build with an Apple team that can enable HealthKit for the bundle ID in `project.yml` or for its replacement. Device steps are in the [Apple Watch integration draft](APPLE-WATCH.md).
 
