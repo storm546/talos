@@ -9,6 +9,7 @@ import UIKit
 struct LiveFormView: View {
     let exercise: RecordedFormExercise
     let side: String?
+    var diagnostics: DiagnosticTiming? = nil
     let onFinish: (RecordedFormAnalysis) -> Void
 
     private enum Stage: Equatable { case preparing, camera, denied, unavailable, interrupted, tooFewFrames, failed }
@@ -206,7 +207,7 @@ struct LiveFormView: View {
         }
         guard activeID == id, !Task.isCancelled, scenePhase != .background else { return }
         guard granted else { stage = .denied; return }
-        camera.open(exercise: exercise, side: side) { event in
+        camera.open(exercise: exercise, side: side, diagnostics: diagnostics) { event in
             guard activeID == id else { return }
             switch event {
             case .ready(let mirrored, let angle):

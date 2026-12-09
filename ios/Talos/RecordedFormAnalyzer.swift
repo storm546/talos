@@ -130,7 +130,7 @@ enum RecordedFormAnalyzer {
             .flatMap { $0.offersWorkoutCount ? $0 : nil }
     }
 
-    static func analyze(url: URL, exercise: RecordedFormExercise, side: String?,
+    static func analyze(url: URL, exercise: RecordedFormExercise, side: String?, diagnostics: DiagnosticTiming? = nil,
                         progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> RecordedFormAnalysis {
         #if TALOS_CAMERA
         try Task.checkCancellation()
@@ -141,7 +141,8 @@ enum RecordedFormAnalyzer {
         guard let model = RecordedPoseVideo.modelPath else { throw RecordedJumpError.unavailable }
 
         let work = Task.detached(priority: .userInitiated) {
-            let clip = try await RecordedPoseVideo.readClip(url, model: model, purpose: .form, progress: progress)
+            let clip = try await RecordedPoseVideo.readClip(url, model: model, purpose: .form, diagnostics: diagnostics,
+                                                           progress: progress)
             let result = try measure(clip, exercise: exercise, side: side)
             progress(1)
             return result
