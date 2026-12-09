@@ -122,6 +122,7 @@ required = {
     "testAthleteSavesManualTapeMeasurementAndRefetchesHistory",
     "testAthleteReplyAppearsInTheirThreadAfterRelaunch",
     "testAthleteRecordsAndTrainingLoadReadFromClub",
+    "testAthleteLeaderboardOptInNeedsCoachForMinor",
     "testAthleteLogsManualSessionAndConfirmsRestDay",
     "testAthleteLogsWeightAndRefetchesDiary",
     "testAthleteSavesMaintainGoalAndRefetchesNutritionPlan",

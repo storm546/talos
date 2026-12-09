@@ -128,6 +128,7 @@ private struct TalosTabs: View {
             case .load: TrainingLoadView()
             case .scanFood: FoodBarcodeView(day: route.day)
             case .feedback: AthleteFeedbackView()
+            case .leaderboard: ClubLeaderboardView()
             case .body: BodyMeasurementView()
             case .weight: AthleteWeightView()
             case .today, .nutrition: EmptyView()
@@ -375,6 +376,17 @@ private struct ProfileView: View {
                     }
                 } else {
                     Button("profile.signIn", action: requestSignIn)
+                }
+            }
+
+            if account.session != nil {
+                Section {
+                    NavigationLink {
+                        ClubLeaderboardView()
+                    } label: {
+                        Label { leaderboardText("leaderboard.title") } icon: { Image(systemName: "trophy") }
+                    }
+                    .accessibilityIdentifier("profile-leaderboard")
                 }
             }
 

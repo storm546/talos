@@ -11,7 +11,7 @@ enum TalosTool: String, Hashable {
     case formHistory = "form_history"
     case jumpHistory = "jump_history"
     case scanFood = "scan_food"
-    case weight
+    case weight, leaderboard
 
     var tab: TalosTab {
         switch self {
@@ -19,12 +19,14 @@ enum TalosTool: String, Hashable {
         case .jump, .form, .formHistory, .jumpHistory, .cardio: .technique
         case .timer, .calculators, .yoga, .workout, .records, .load: .training
         case .nutrition, .scanFood: .food
-        case .body, .weight: .profile
+        case .body, .weight, .leaderboard: .profile
         }
     }
 
     func access(role: String?) -> Access {
         switch self {
+        case .leaderboard:
+            return role == nil ? .signIn : .open
         case .feedback, .readiness, .checkin, .formHistory, .jumpHistory, .workout, .scanFood, .body, .records, .load, .weight:
             if role == "athlete" { return .open }
             return role == nil ? .signIn : .athleteRequired
