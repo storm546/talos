@@ -23,8 +23,10 @@
 "prefs.topic.lactose_intolerance" = "Lactose intolerance";
 "prefs.save" = "Save";
 "prefs.saved" = "Saved on this phone.";
+"prefs.save.failed" = "Couldn’t save your choices. Tap Save to try again.";
 "prefs.clear" = "Clear my choices";
 "prefs.clear.title" = "Clear your choices?";
 "prefs.clear.message" = "This removes the choices saved on this phone for this account.";
 "prefs.clear.confirm" = "Clear";
+"prefs.clear.failed" = "Couldn’t clear your choices. Tap Clear my choices to try again.";
 "prefs.cancel" = "Cancel";
