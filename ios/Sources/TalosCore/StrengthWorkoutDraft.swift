@@ -45,6 +45,7 @@ public struct StrengthWorkoutDraft: Codable, Equatable, Identifiable, Sendable {
         public let id: UUID
         public let exercise: TrainingExerciseName
         public var restSeconds: Int
+        public var superset: Int?
         public var sets: [LiftSet]
 
         public init(exercise: TrainingExerciseName) {
@@ -53,26 +54,66 @@ public struct StrengthWorkoutDraft: Codable, Equatable, Identifiable, Sendable {
             restSeconds = exercise.defaultRestSeconds
             sets = (0..<3).map { _ in LiftSet() }
         }
+
+        mutating func applyPrescription(sets count: Int, reps: Int, loadKg: Double?,
+                                        previous: [EffectiveDayPlan.PreviousSet], usePreviousLoad: Bool) {
+            sets = (0..<count).map { index in
+                let last = index < previous.count ? previous[index] : nil
+                let load = loadKg ?? (usePreviousLoad ? (last ?? previous.last)?.loadKg : nil)
+                var set = LiftSet()
+                set.reps = String(reps)
+                set.load = load.map { String($0) } ?? ""
+                set.previousReps = last?.reps
+                set.previousLoadKg = last?.loadKg
+                return set
+            }
+        }
     }
 
     public let id: UUID
     public let startedAt: Date
     public let day: String
     public let planId: Int?
+    public let templateId: Int?
     public var title: String
     public var notes = ""
     public var beforeFeeling: WorkoutReflection.Before?
     public var exercises: [Exercise] = []
 
-    public init(title: String, planId: Int? = nil, now: Date = Date(), timeZone: TimeZone = .current) {
+    public init(title: String, planId: Int? = nil, templateId: Int? = nil,
+                now: Date = Date(), timeZone: TimeZone = .current) {
         id = UUID()
         startedAt = Date(timeIntervalSince1970: floor(now.timeIntervalSince1970))
         day = talosDay(startedAt, timeZone: timeZone)
         self.planId = planId
+        self.templateId = templateId
         self.title = title
     }
 
     public var completedSets: Int { exercises.flatMap(\.sets).filter(\.completed).count }
+
+    public func restsAfter(exerciseID: UUID, setID: UUID) -> Bool {
+        guard let index = exercises.firstIndex(where: { $0.id == exerciseID }),
+              let setIndex = exercises[index].sets.firstIndex(where: { $0.id == setID }) else { return false }
+        guard let group = exercises[index].superset else { return true }
+        let start = exercises[..<index].lastIndex { $0.superset != group }.map { $0 + 1 } ?? 0
+        let end = exercises[index...].firstIndex { $0.superset != group } ?? exercises.endIndex
+        return exercises[start..<end].allSatisfy {
+            !$0.sets.indices.contains(setIndex) || $0.sets[setIndex].completed
+        }
+    }
+
+    fileprivate func templatePrescription(title: String) -> WorkoutTemplate.Prescription? {
+        let items: [WorkoutTemplate.Item] = exercises.compactMap { exercise in
+            let values = exercise.sets.filter(\.completed).compactMap(\.workValues)
+            guard let last = values.last else { return nil }
+            return WorkoutTemplate.Item(exerciseId: exercise.exercise.id, sets: values.count, reps: last.reps,
+                                        loadKg: values.compactMap(\.load).max(), restS: exercise.restSeconds,
+                                        superset: exercise.superset)
+        }
+        let prescription = WorkoutTemplate.Prescription(title: title, items: items)
+        return prescription.isValid ? prescription : nil
+    }
 
     public var volumeKg: Double {
         exercises.flatMap(\.sets).filter(\.completed).compactMap(\.values).reduce(0) {
@@ -120,11 +161,13 @@ public struct StrengthWorkoutSubmission: Codable, Equatable, Identifiable, Senda
     public let volumeKg: Double
     public let sets: [SetRequest]
     public let reflectionWorkout: WorkoutReflection.Workout?
+    public let templatePrescription: WorkoutTemplate.Prescription?
     public private(set) var receiptID: Int?
     public private(set) var syncedSets = 0
 
     let body: Data
     let notes: String
+    let templateId: Int?
     let startedAt: String
     let endedAt: String?
 
@@ -152,6 +195,7 @@ public struct StrengthWorkoutSubmission: Codable, Equatable, Identifiable, Senda
             let startedAt: String
             let endedAt: String?
             let title: String
+            let templateId: Int?
             let notes: String
             let clientId: String
         }
@@ -194,10 +238,12 @@ public struct StrengthWorkoutSubmission: Codable, Equatable, Identifiable, Senda
         volumeKg = draft.volumeKg
         sets = rows
         reflectionWorkout = draft.reflectionWorkout(completedOnly: true)
+        templatePrescription = draft.templatePrescription(title: title)
         notes = draft.notes
+        templateId = draft.templateId
         startedAt = startText
         endedAt = endText
-        body = try encoder.encode(WorkoutBody(startedAt: startText, endedAt: endText, title: title,
+        body = try encoder.encode(WorkoutBody(startedAt: startText, endedAt: endText, title: title, templateId: templateId,
                                               notes: draft.notes, clientId: key))
     }
 
@@ -207,7 +253,8 @@ public struct StrengthWorkoutSubmission: Codable, Equatable, Identifiable, Senda
 
     func matches(_ workout: TrainingWorkout, athleteID: Int) -> Bool {
         guard workout.id > 0, workout.athleteId == athleteID, workout.clientId == id.uuidString.lowercased(),
-              workout.title == title, workout.notes == notes else { return false }
+              workout.title == title, workout.notes == notes,
+              workout.templateId == templateId || workout.templateId == nil else { return false }
         let formatter = ISO8601DateFormatter()
         guard let actualStart = formatter.date(from: workout.startedAt), actualStart == formatter.date(from: startedAt)
         else { return false }

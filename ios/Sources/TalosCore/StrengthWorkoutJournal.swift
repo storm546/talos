@@ -68,6 +68,15 @@ public final class StrengthWorkoutJournal {
         }
     }
 
+    @discardableResult
+    public func begin(template: WorkoutTemplate, recent: [EffectiveDayPlan.PreviousSet], for session: ClubSession,
+                      now: Date = Date(), timeZone: TimeZone = .current) throws -> StrengthWorkoutDraft {
+        guard template.isVisible(to: session) else { throw JournalError.wrongAccount }
+        return try begin(for: session) { shelf in
+            try template.draft(catalogue: shelf.catalogue ?? [], recent: recent, now: now, timeZone: timeZone)
+        }
+    }
+
     private func begin(for session: ClubSession, make: (Shelf) throws -> StrengthWorkoutDraft) throws -> StrengthWorkoutDraft {
         var current = try shelf(for: session)
         if let draft = current.draft { return draft }

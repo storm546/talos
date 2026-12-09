@@ -12,6 +12,7 @@ public struct TrainingWorkout: Decodable, Identifiable, Sendable {
     public let exercises: Int
     public let volumeKg: Double
     public let clientId: String?
+    public let templateId: Int?
 }
 
 public struct TrainingWorkoutDetail: Decodable, Sendable {
@@ -177,7 +178,7 @@ public extension ClubAPI {
         }
     }
 
-    private func validateTrainingSession(_ session: ClubSession) throws {
+    internal func validateTrainingSession(_ session: ClubSession) throws {
         guard session.server == server, session.user.role == "athlete", session.user.id > 0 else {
             throw ClubError.invalidResponse
         }
