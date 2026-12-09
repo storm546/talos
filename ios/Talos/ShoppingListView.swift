@@ -40,11 +40,18 @@ struct ShoppingListView: View {
                         label("shopping.empty").foregroundStyle(.secondary)
                     }
                     ForEach(list.items) { item in
-                        Toggle(isOn: Binding(get: { item.checked }, set: { checked in
-                            change { $0.setChecked(checked, for: item.id) }
-                        })) {
-                            Text(verbatim: item.name)
+                        Button {
+                            change { $0.setChecked(!item.checked, for: item.id) }
+                        } label: {
+                            HStack {
+                                Image(systemName: item.checked ? "checkmark.circle.fill" : "circle")
+                                Text(verbatim: item.name).strikethrough(item.checked)
+                                Spacer()
+                            }
+                            .contentShape(Rectangle())
                         }
+                        .accessibilityLabel(Text(verbatim: item.name))
+                        .accessibilityAddTraits(item.checked ? .isSelected : [])
                         .accessibilityIdentifier("shopping-item-toggle")
                     }
                     if !list.items.isEmpty {
