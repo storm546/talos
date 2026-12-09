@@ -74,6 +74,14 @@ public struct ClubAPI: Sendable {
         return try TodaySnapshot(scope: scope, response: data)
     }
 
+    public func athleteDataExport(session: ClubSession) async throws -> Data {
+        guard session.server == server else { throw ClubError.invalidResponse }
+        let data = try await send("/api/me/export", method: "GET", token: session.token,
+                                  timeout: 120, maxBytes: AthleteDataExport.maxBytes)
+        try AthleteDataExport.validate(data, session: session)
+        return data
+    }
+
     public func logout(token: String) async throws {
         _ = try await send("/api/auth/logout", method: "POST", token: token)
     }
@@ -93,7 +101,8 @@ public struct ClubAPI: Sendable {
     }
 
     private func send(_ path: String, method: String, token: String?, query: [URLQueryItem] = [],
-                      body: Data? = nil, timeout: TimeInterval = 30) async throws -> Data {
+                      body: Data? = nil, timeout: TimeInterval = 30,
+                      maxBytes: Int = 1_048_576) async throws -> Data {
         let validated = try Self.serverURL(server.absoluteString)
         guard var url = URLComponents(url: validated, resolvingAgainstBaseURL: false), path.hasPrefix("/") else {
             throw ClubError.invalidServer
@@ -113,7 +122,7 @@ public struct ClubAPI: Sendable {
         #if canImport(FoundationNetworking)
         let (data, response) = try await Self.network.data(for: request)
         let status = try Self.readableStatus(response)
-        guard data.count <= 1_048_576 else { throw ClubError.tooLarge }
+        guard data.count <= maxBytes else { throw ClubError.tooLarge }
         try Self.validate(status: status, body: data)
         return data
         #else
@@ -121,7 +130,7 @@ public struct ClubAPI: Sendable {
         let status = try Self.readableStatus(response)
         var data = Data()
         for try await byte in bytes {
-            guard data.count < 1_048_576 else { throw ClubError.tooLarge }
+            guard data.count < maxBytes else { throw ClubError.tooLarge }
             data.append(byte)
         }
         try Self.validate(status: status, body: data)
