@@ -102,3 +102,10 @@
 "nutrition.copyErased" = "This meal copy was previously erased and cannot be restored.";
 "nutrition.copyRejected" = "The club could not copy that meal.";
 "nutrition.copyStorage" = "Could not save this meal copy on the device.";
+"nutrition.editEntry" = "Edit food entry";
+"nutrition.editNamed %@" = "Edit %@";
+"nutrition.editGrams" = "Amount (g)";
+"nutrition.invalidEdit" = "Check the amount, name, calories and macros.";
+"nutrition.entryGone" = "This food entry has been removed.";
+"nutrition.entryUpdated" = "Food entry updated.";
+"nutrition.editFailed" = "Could not update this food entry.";

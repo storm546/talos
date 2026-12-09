@@ -53,6 +53,13 @@ struct NutritionTodayView: View {
         var id: NutritionDiary.Meal { meal.id }
     }
 
+    private struct EntryEdit: Identifiable {
+        let selection: Request
+        let entry: NutritionDiary.Entry
+
+        var id: Int { entry.id }
+    }
+
     @Environment(ClubAccount.self) private var account
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
@@ -63,6 +70,7 @@ struct NutritionTodayView: View {
     @State private var loaded: (request: Request, diary: NutritionDiary)?
     @State private var recent: (Request, [NutritionDiary.RecentMeal])?
     @State private var mealCopy: MealCopy?
+    @State private var editingEntry: EntryEdit?
     @State private var loggingDay: LoggingDay?
     @State private var confirmation: Confirmation?
     @State private var confirming = false
@@ -127,6 +135,7 @@ struct NutritionTodayView: View {
             confirming = false
             confirmation = nil
             mealCopy = nil
+            editingEntry = nil
         }
         .onDisappear { mutation?.cancel() }
         .onChange(of: PendingFoodLogs.queue.serverRevision(for: account.session)) { _, _ in
@@ -149,6 +158,13 @@ struct NutritionTodayView: View {
         .sheet(item: $mealCopy) { preview in
             RepeatMealReview(meal: preview.meal, destination: preview.selection.day) {
                 try enqueueCopy(preview)
+            }
+        }
+        .sheet(item: $editingEntry) { edit in
+            NutritionEntryEditor(entry: edit.entry, owner: edit.selection.sessionID) {
+                loaded = nil
+                revision += 1
+                show("nutrition.entryUpdated", for: edit.selection)
             }
         }
         .navigationDestination(for: BarcodeDay.self) { selected in
@@ -352,6 +368,17 @@ struct NutritionTodayView: View {
             }
             .accessibilityElement(children: .combine)
 
+            Button {
+                editingEntry = EntryEdit(selection: selection, entry: entry)
+            } label: {
+                Image(systemName: "pencil")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(label("nutrition.editNamed \(name)"))
+            .accessibilityIdentifier("nutrition-edit-\(entry.id)")
+            .disabled(mutation != nil || selection != request)
             Button {
                 confirm(.delete(entry), selection: selection)
             } label: {
