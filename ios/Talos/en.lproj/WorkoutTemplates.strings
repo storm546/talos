@@ -22,4 +22,4 @@
 "programs.noAdded" = "No new workout templates were added.";
 "programs.missing" = "Exercises unavailable in this club";
 "programs.adoptFailed" = "Couldn’t add the program. Try again.";
-"programs.holds %lld" = "Holds: %lld";
+"programs.holds %lld" = "%lld × 30–45 s hold";

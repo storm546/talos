@@ -22,4 +22,4 @@
 "programs.noAdded" = "Няма добавени нови тренировъчни шаблони.";
 "programs.missing" = "Упражнения, които не са налични в този клуб";
 "programs.adoptFailed" = "Програмата не можа да се добави. Опитайте отново.";
-"programs.holds %lld" = "Задържания: %lld";
+"programs.holds %lld" = "%lld × 30–45 сек. задържане";
