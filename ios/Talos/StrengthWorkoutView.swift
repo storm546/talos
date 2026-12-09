@@ -82,6 +82,12 @@ struct StrengthWorkoutView: View {
                         if let session = account.session {
                             EffectiveDayPlanSection(session: session, start: begin(plan:id:), loaded: launchPrescribedWorkout)
                                 .id(account.sessionID)
+                            NavigationLink {
+                                WorkoutTemplatesView(session: session, sessionID: account.sessionID, start: begin(template:recent:))
+                            } label: {
+                                workoutTemplateText("templates.title")
+                            }
+                            .accessibilityIdentifier("workout-templates-link")
                         }
                         if let workout = (completed ?? pending.last)?.reflectionWorkout, let session = account.session {
                             WorkoutReflectionAfterSection(workout: workout, session: session, sessionID: account.sessionID)
@@ -222,7 +228,10 @@ struct StrengthWorkoutView: View {
                     ask(.discardExercise(exercise.id))
                 } label: { strengthText("strength.removeExercise") }
             } header: {
-                Text(verbatim: exercise.exercise.title(language: language))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: catalogueEntry(for: exercise.exercise).title(language: language))
+                    if let group = exercise.superset { workoutTemplateText("templates.superset \(group)") }
+                }
                     .accessibilityAddTraits(.isHeader)
             }
         }
@@ -298,6 +307,10 @@ struct StrengthWorkoutView: View {
                                           maximumUnitCount: 2).locale(locale)))
                         .monospacedDigit()
                 } label: { strengthText("strength.duration") }
+            }
+            if let prescription = entry.templatePrescription, !pending.contains(where: { $0.id == entry.id }) {
+                SaveWorkoutTemplateButton(prescription: prescription)
+                    .id(entry.id)
             }
         } header: {
             strengthText("strength.summary")
@@ -439,7 +452,7 @@ struct StrengthWorkoutView: View {
     }
 
     private var needsCatalogueRefresh: Bool {
-        if draft?.planId != nil && catalogue == nil { return true }
+        if catalogue == nil, draft?.planId != nil || draft?.templateId != nil { return true }
         return draft?.exercises.contains { exercise in
             let item = exercise.exercise
             return item.isSharedCatalogueExercise == nil && catalogueEntry(for: item).isSharedCatalogueExercise == nil &&
@@ -519,6 +532,15 @@ struct StrengthWorkoutView: View {
         if offline, issue == nil { issue = "strength.offlinePlan" }
     }
 
+    private func begin(template: WorkoutTemplate, recent: [EffectiveDayPlan.PreviousSet]) throws {
+        guard displayedSessionID == account.sessionID, let session = account.session else {
+            throw StrengthWorkoutJournal.JournalError.wrongAccount
+        }
+        draft = try journal.begin(template: template, recent: recent, for: session)
+        completed = nil
+        issue = nil
+    }
+
     private func edit(_ change: (inout StrengthWorkoutDraft) -> Void) {
         guard let session = account.session, let previous = draft else { return }
         var next = previous
@@ -588,7 +610,7 @@ struct StrengthWorkoutView: View {
         guard issue == nil else { return }
         if set.completed {
             if restSet == set.id { stopRest() }
-        } else if exercise.restSeconds > 0 {
+        } else if exercise.restSeconds > 0, draft?.restsAfter(exerciseID: exercise.id, setID: set.id) == true {
             if let run = timer.run, run.status != .finished, run.plan.mode != .rest { return }
             restSet = set.id
             timer.start(IntervalPlan(mode: .rest, rest: exercise.restSeconds), voice: voiceCues, locale: locale)

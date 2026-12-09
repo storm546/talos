@@ -118,6 +118,20 @@ with database(database_path()) as db:
         "VALUES (?, ?, ?, 3, 5, 5, 50, 0)",
         ((plan_id, exercise_id, weekday) for weekday in range(7)),
     )
+    template_owner, template_club = db.execute(
+        "SELECT id, club_id FROM users WHERE email = ?", ("athlete4@demo.test",)
+    ).fetchone()
+    template_items = []
+    for name in ("Fixture template squat", "Fixture template row"):
+        exercise = db.execute(
+            "INSERT INTO exercises(club_id, name, kind) VALUES (?, ?, 'strength')", (template_club, name)
+        ).lastrowid
+        template_items.append({"exercise_id": exercise, "sets": 2, "reps": 5,
+                               "load_kg": 45, "rest_s": 70, "superset": 1})
+    db.execute(
+        "INSERT INTO workout_templates(owner_id, title, items) VALUES (?, ?, ?)",
+        (template_owner, "Fixture superset template", json.dumps(template_items)),
+    )
 with socket.socket() as listener:
     listener.bind(("127.0.0.1", 0))
     listener.listen()

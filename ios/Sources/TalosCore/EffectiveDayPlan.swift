@@ -58,6 +58,16 @@ public struct EffectiveDayPlan: Codable, Equatable, Sendable {
         let setNo: Int
         public let reps: Int
         public let loadKg: Double?
+
+        static func latest(_ rows: [Self], exerciseID: Int, through day: String) -> [Self] {
+            let matching = rows.filter {
+                $0.exerciseId == exerciseID && $0.day <= day && (1...50).contains($0.setNo) &&
+                    (1...200).contains($0.reps) && ($0.loadKg.map { (0...1_000).contains($0) } ?? true)
+            }
+            guard let newest = matching.max(by: { ($0.day, $0.id) < ($1.day, $1.id) }) else { return [] }
+            return matching.filter { $0.day == newest.day && $0.workoutId == newest.workoutId }
+                .sorted { ($0.setNo, $0.id) < ($1.setNo, $1.id) }
+        }
     }
 
     public let day: String
@@ -95,16 +105,6 @@ public struct EffectiveDayPlan: Codable, Equatable, Sendable {
                         recentSets: recent.filter { exercises.contains($0.exerciseId) }).validated(day: day)
     }
 
-    func previousSets(for id: Int) -> [PreviousSet] {
-        let matching = (recentSets ?? []).filter {
-            $0.exerciseId == id && $0.day <= day && (1...50).contains($0.setNo) &&
-                (1...200).contains($0.reps) && ($0.loadKg.map { (0...1_000).contains($0) } ?? true)
-        }
-        guard let latest = matching.max(by: { ($0.day, $0.id) < ($1.day, $1.id) }) else { return [] }
-        return matching.filter { $0.day == latest.day && $0.workoutId == latest.workoutId }
-            .sorted { ($0.setNo, $0.id) < ($1.setNo, $1.id) }
-    }
-
     func draft(for planID: Int, catalogue: [TrainingExerciseName], now: Date, timeZone: TimeZone) throws -> StrengthWorkoutDraft {
         guard day == talosDay(now, timeZone: timeZone), let plan = plans.first(where: { $0.id == planID }) else {
             throw ClubError.invalidResponse
@@ -114,17 +114,9 @@ public struct EffectiveDayPlan: Codable, Equatable, Sendable {
             let exercise = catalogue.first { $0.id == item.exerciseId } ??
                 TrainingExerciseName(id: item.exerciseId, name: item.exercise, nameEn: nil, kind: nil)
             var block = StrengthWorkoutDraft.Exercise(exercise: exercise)
-            let previous = previousSets(for: item.exerciseId)
-            block.sets = (0..<item.sets).map { index in
-                let last = index < previous.count ? previous[index] : nil
-                var set = StrengthWorkoutDraft.LiftSet()
-                set.reps = String(item.reps)
-                let load = item.loadKg ?? (mode == .lighter ? nil : (last ?? previous.last)?.loadKg)
-                set.load = load.map { String($0) } ?? ""
-                set.previousReps = last?.reps
-                set.previousLoadKg = last?.loadKg
-                return set
-            }
+            let previous = PreviousSet.latest(recentSets ?? [], exerciseID: item.exerciseId, through: day)
+            block.applyPrescription(sets: item.sets, reps: item.reps, loadKg: item.loadKg,
+                                    previous: previous, usePreviousLoad: mode != .lighter)
             return block
         }
         return draft
@@ -157,8 +149,7 @@ public extension ClubAPI {
             guard !effective.plans.isEmpty else { return effective }
             let recent: [EffectiveDayPlan.PreviousSet]
             do {
-                recent = try await request("/api/set-logs", token: session.token,
-                    query: [URLQueryItem(name: "to", value: day), URLQueryItem(name: "limit", value: "500")])
+                recent = try await recentStrengthSets(through: day, session: session)
             } catch ClubError.http(let status) where status == 401 || status == 403 {
                 throw ClubError.http(status)
             } catch is CancellationError {

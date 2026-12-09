@@ -218,6 +218,51 @@ final class StrengthWorkoutJournalTests: XCTestCase {
         XCTAssertEqual(try object(submission.sets[0].body)["plan_id"] as? Int, 4)
     }
 
+    @MainActor
+    func testTemplateStartsAndSavesTheSupersetPrescription() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let journal = StrengthWorkoutJournal { _ in directory.appendingPathComponent("workout.json") }
+        let athlete = try session(id: 1)
+        let today = try XCTUnwrap(AthleteWeightHistory.date("2026-12-09"))
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let template = try decoder.decode(WorkoutTemplate.self, from: Data("""
+        {"id":22,"owner_id":2,"club_id":1,"title":"Superset plan","items":[
+          {"exercise_id":85,"exercise":"Squat","sets":2,"reps":5,"load_kg":40,"rest_s":70,"superset":1},
+          {"exercise_id":86,"exercise":"Row","sets":2,"reps":8,"rest_s":45,"superset":1}
+        ]}
+        """.utf8))
+        let recent = try decoder.decode([EffectiveDayPlan.PreviousSet].self, from: Data("""
+        [{"id":9,"day":"2026-12-08","exercise_id":86,"workout_id":3,"set_no":1,"reps":7,"load_kg":20}]
+        """.utf8))
+
+        let open = try journal.begin(title: "In progress", for: athlete)
+        XCTAssertEqual(try journal.begin(template: template, recent: recent, for: athlete), open)
+        try journal.discardDraft(open.id, for: athlete)
+        var draft = try journal.begin(template: template, recent: recent, for: athlete, now: today, timeZone: .gmt)
+        XCTAssertEqual(try journal.shelf(for: athlete).draft, draft)
+        XCTAssertEqual(draft.templateId, 22)
+        XCTAssertEqual(draft.exercises.map(\.restSeconds), [70, 45])
+        XCTAssertEqual(draft.exercises[1].sets.map(\.load), ["20.0", "20.0"])
+        XCTAssertEqual(draft.exercises[1].sets[0].previousReps, 7)
+        draft.exercises[0].sets[0].completed = true
+        XCTAssertFalse(draft.restsAfter(exerciseID: draft.exercises[0].id, setID: draft.exercises[0].sets[0].id))
+        draft.exercises[1].sets[0].completed = true
+        XCTAssertTrue(draft.restsAfter(exerciseID: draft.exercises[1].id, setID: draft.exercises[1].sets[0].id))
+
+        let submission = try StrengthWorkoutSubmission(draft: draft, now: today.addingTimeInterval(60))
+        XCTAssertEqual(try object(submission.body)["template_id"] as? Int, 22)
+        let copy = try XCTUnwrap(submission.templatePrescription)
+        XCTAssertEqual(copy.items.map(\.sets), [1, 1])
+        XCTAssertEqual(copy.items.map(\.reps), [5, 8])
+        XCTAssertEqual(copy.items.map(\.superset), [1, 1])
+        XCTAssertEqual(copy.items.map(\.loadKg), [40, 20])
+        XCTAssertEqual(copy.items.map(\.restS), [70, 45])
+        XCTAssertTrue(copy.items.allSatisfy { $0.exercise == nil })
+    }
+
     private func exercise() -> StrengthWorkoutDraft.Exercise {
         var exercise = StrengthWorkoutDraft.Exercise(exercise: TrainingExerciseName(
             id: 85, name: "Клек", nameEn: "Squat", kind: "strength"
