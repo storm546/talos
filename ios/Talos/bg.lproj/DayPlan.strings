@@ -14,7 +14,6 @@
 "dayPlan.aches" = "Болки или мускулна треска";
 "dayPlan.tired" = "Умора";
 "dayPlan.busy" = "Недостиг на време";
-"dayPlan.cancel" = "Откажете";
 "dayPlan.save" = "Запазете промяната";
 "dayPlan.retry" = "Опитайте отново";
 "dayPlan.offline" = "Няма връзка. Показва се планът, запазен на устройството.";

@@ -57,14 +57,16 @@ struct EffectiveDayPlanSection: View {
                         }
                     }
                 }
-                if !snapshot.offline && plan.mode != .rest && !plan.plans.isEmpty {
+                if !snapshot.offline {
                     NavigationLink {
-                        DayPlanAdjustmentView { mode, reason in save(mode, reason: reason) }
+                        DayPlanAdjustmentView(currentMode: plan.mode) { mode, reason in
+                            save(mode, reason: reason, day: plan.day)
+                        }
                     } label: { planText("dayPlan.adjust") }
                     .accessibilityIdentifier("day-plan-adjust")
                 }
                 if !snapshot.offline && plan.mode != nil {
-                    Button { save(nil, reason: .tired) } label: { planText("dayPlan.restore") }
+                    Button { save(nil, reason: nil, day: plan.day) } label: { planText("dayPlan.restore") }
                         .accessibilityIdentifier("day-plan-restore")
                 }
             } else if loadFailed {
@@ -131,9 +133,8 @@ struct EffectiveDayPlanSection: View {
         }
     }
 
-    private func save(_ choice: EffectiveDayPlan.Mode?, reason: EffectiveDayPlan.Reason) {
-        guard !saving, account.session == session else { return }
-        let selectedDay = day
+    private func save(_ choice: EffectiveDayPlan.Mode?, reason: EffectiveDayPlan.Reason?, day selectedDay: String) {
+        guard !saving, account.session == session, choice == nil || reason != nil else { return }
         guard selectedDay == talosDay(Date()) else {
             date = Date()
             return
@@ -149,7 +150,7 @@ struct EffectiveDayPlanSection: View {
             }
             let api = ClubAPI(server: session.server)
             do {
-                if let choice {
+                if let choice, let reason {
                     try await api.adjustDayPlan(selectedDay, mode: choice, reason: reason, session: session)
                 } else {
                     try await api.clearDayPlanAdjustment(selectedDay, session: session)
@@ -171,32 +172,57 @@ private struct DayPlanAdjustmentView: View {
     let save: (EffectiveDayPlan.Mode, EffectiveDayPlan.Reason) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @State private var mode = EffectiveDayPlan.Mode.lighter
-    @State private var reason = EffectiveDayPlan.Reason.tired
+    @State private var mode: EffectiveDayPlan.Mode?
+    @State private var reason: EffectiveDayPlan.Reason?
+
+    init(currentMode: EffectiveDayPlan.Mode?, save: @escaping (EffectiveDayPlan.Mode, EffectiveDayPlan.Reason) -> Void) {
+        _mode = State(initialValue: currentMode)
+        self.save = save
+    }
 
     var body: some View {
         Form {
-            Picker(selection: $mode) {
-                planText("dayPlan.lighter").tag(EffectiveDayPlan.Mode.lighter)
-                planText("dayPlan.rest").tag(EffectiveDayPlan.Mode.rest)
-            } label: { planText("dayPlan.choice") }
-            .pickerStyle(.inline)
-            .accessibilityIdentifier("day-plan-mode")
-            Picker(selection: $reason) {
-                planText("dayPlan.ill").tag(EffectiveDayPlan.Reason.ill)
-                planText("dayPlan.aches").tag(EffectiveDayPlan.Reason.aches)
-                planText("dayPlan.tired").tag(EffectiveDayPlan.Reason.tired)
-                planText("dayPlan.busy").tag(EffectiveDayPlan.Reason.busy)
-            } label: { planText("dayPlan.reason") }
-            Button {
-                save(mode, reason)
-                dismiss()
-            } label: { planText("dayPlan.save") }
-            .accessibilityIdentifier("day-plan-save")
+            Section {
+                option("dayPlan.lighter", .lighter, selection: $mode)
+                option("dayPlan.rest", .rest, selection: $mode)
+            } header: { planText("dayPlan.choice") }
+            Section {
+                option("dayPlan.ill", .ill, selection: $reason)
+                option("dayPlan.aches", .aches, selection: $reason)
+                option("dayPlan.tired", .tired, selection: $reason)
+                option("dayPlan.busy", .busy, selection: $reason)
+            } header: { planText("dayPlan.reason") }
         }
         .navigationTitle(planText("dayPlan.adjust"))
         .navigationBarTitleDisplayMode(.inline)
         .privacySensitive()
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    if let mode, let reason {
+                        save(mode, reason)
+                        dismiss()
+                    }
+                } label: { planText("dayPlan.save") }
+                .disabled(mode == nil || reason == nil)
+                .accessibilityIdentifier("day-plan-save")
+            }
+        }
+    }
+
+    private func option<Value: Equatable>(_ title: LocalizedStringKey, _ option: Value,
+                                          selection: Binding<Value?>) -> some View {
+        let selected = selection.wrappedValue == option
+        return Button {
+            selection.wrappedValue = option
+        } label: {
+            HStack {
+                planText(title)
+                Spacer()
+                if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+            }
+        }
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 }
 
