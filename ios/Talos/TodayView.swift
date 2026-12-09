@@ -146,7 +146,9 @@ struct TodayView: View {
                     Section {
                         if account.session == nil {
                             NavigationLink {
-                                StarterWorkoutView()
+                                StarterWorkoutView(
+                                    prefersUntrackedMovement: StarterPreferencesStore.load(owner: nil).untrackedMovement
+                                )
                             } label: {
                                 Label { Text("starter.today", tableName: "StarterWorkout") } icon: { Image(systemName: "figure.strengthtraining.functional") }
                             }
