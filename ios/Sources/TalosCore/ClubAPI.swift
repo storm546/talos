@@ -85,6 +85,11 @@ public struct ClubAPI: Sendable {
         return try decoder.decode(Response.self, from: data)
     }
 
+    func requestWithoutResponse(_ path: String, method: String, token: String) async throws {
+        let data = try await send(path, method: method, token: token)
+        guard data.isEmpty else { throw ClubError.invalidResponse }
+    }
+
     private func send(_ path: String, method: String, token: String?, query: [URLQueryItem] = [],
                       body: Data? = nil) async throws -> Data {
         let validated = try Self.serverURL(server.absoluteString)

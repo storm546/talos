@@ -9,6 +9,43 @@ struct NutritionTodayView: View {
         let revision: Int
     }
 
+    private enum Mutation {
+        case delete(NutritionDiary.Entry), complete, reopen
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .delete: "nutrition.deleteTitle"
+            case .complete: "nutrition.completeTitle"
+            case .reopen: "nutrition.reopenTitle"
+            }
+        }
+
+        var button: LocalizedStringKey {
+            switch self {
+            case .delete: "nutrition.deleteEntry"
+            case .complete: "nutrition.completeDay"
+            case .reopen: "nutrition.reopenDay"
+            }
+        }
+
+        var role: ButtonRole? {
+            if case .delete = self { return .destructive }
+            return nil
+        }
+    }
+
+    private struct Confirmation {
+        let selection: Request
+        let date: Date
+        let mutation: Mutation
+    }
+
+    private struct Notice {
+        let sessionID: UUID
+        let day: String
+        let title: LocalizedStringKey
+    }
+
     @Environment(ClubAccount.self) private var account
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
@@ -18,6 +55,10 @@ struct NutritionTodayView: View {
     @State private var failed: Request?
     @State private var loaded: (request: Request, diary: NutritionDiary)?
     @State private var loggingDay: LoggingDay?
+    @State private var confirmation: Confirmation?
+    @State private var confirming = false
+    @State private var mutation: Task<Void, Never>?
+    @State private var notice: Notice?
 
     private struct LoggingDay: Identifiable {
         let id: String
@@ -33,10 +74,16 @@ struct NutritionTodayView: View {
         let current = request
         List {
             dateControls
+            if let notice, notice.sessionID == current.sessionID, notice.day == current.day {
+                Section { label(notice.title).foregroundStyle(.secondary) }
+            }
+            if mutation != nil {
+                Section { ProgressView { label("nutrition.updatingDiary") } }
+            }
 
             if let loaded, loaded.request.sessionID == current.sessionID,
                loaded.request.day == current.day, failed != current {
-                diaryRows(loaded.diary)
+                diaryRows(loaded.diary, selection: loaded.request)
             } else if failed == current {
                 Section {
                     label("nutrition.loadError").foregroundStyle(.secondary)
@@ -48,6 +95,20 @@ struct NutritionTodayView: View {
                 }
             }
         }
+        .alert(label(confirmation?.mutation.title ?? "nutrition.deleteTitle"), isPresented: $confirming,
+               presenting: confirmation) { action in
+            Button(role: action.mutation.role) {
+                perform(action)
+            } label: { label(action.mutation.button) }
+            Button(role: .cancel) { confirmation = nil } label: { label("nutrition.cancel") }
+        } message: { action in
+            mutationMessage(action)
+        }
+        .onChange(of: current) { _, _ in
+            confirming = false
+            confirmation = nil
+        }
+        .onDisappear { mutation?.cancel() }
         .onChange(of: PendingFoodLogs.queue.serverRevision(for: account.session)) { _, _ in
             loaded = nil
             revision += 1
@@ -126,7 +187,7 @@ struct NutritionTodayView: View {
     }
 
     @ViewBuilder
-    private func diaryRows(_ diary: NutritionDiary) -> some View {
+    private func diaryRows(_ diary: NutritionDiary, selection: Request) -> some View {
         Section {
             if diary.meals.isEmpty {
                 label("nutrition.emptyDay")
@@ -148,12 +209,27 @@ struct NutritionTodayView: View {
                 if entries.isEmpty {
                     label("nutrition.emptyMeal").foregroundStyle(.secondary)
                 } else {
-                    ForEach(entries, content: entryRow)
+                    ForEach(entries) { entry in
+                        entryRow(entry, selection: selection)
+                    }
                 }
             } header: {
                 mealHeading(meal, kcal: entries.isEmpty ? nil : diary.summary.byMealKcal[meal.rawValue])
             }
         }
+        Section {
+            Button {
+                confirm(.complete, selection: selection)
+            } label: { label("nutrition.completeDay") }
+            Button {
+                confirm(.reopen, selection: selection)
+            } label: { label("nutrition.reopenDay") }
+        } header: {
+            label("nutrition.dayCompletion")
+        } footer: {
+            label("nutrition.completeNote")
+        }
+        .disabled(mutation != nil || selection != request)
     }
 
     private func mealHeading(_ meal: NutritionDiary.Meal, kcal: Double?) -> some View {
@@ -165,21 +241,154 @@ struct NutritionTodayView: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    private func entryRow(_ entry: NutritionDiary.Entry) -> some View {
-        let name = entry.name(in: locale.language.languageCode?.identifier ?? "en")
-        return LabeledContent {
-            calories(entry.kcal).monospacedDigit()
-        } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                name.map { Text(verbatim: $0) } ?? label("nutrition.quickEntry")
-                if let amount = entry.grams {
-                    grams(amount).foregroundStyle(.secondary)
-                } else if name != nil {
-                    label("nutrition.quickEntry").foregroundStyle(.secondary)
+    private func entryRow(_ entry: NutritionDiary.Entry, selection: Request) -> some View {
+        let name = foodName(entry)
+        HStack {
+            LabeledContent {
+                calories(entry.kcal).monospacedDigit()
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    name
+                    if let amount = entry.grams {
+                        grams(amount).foregroundStyle(.secondary)
+                    } else if entry.name(in: language) != nil {
+                        label("nutrition.quickEntry").foregroundStyle(.secondary)
+                    }
                 }
             }
+            .accessibilityElement(children: .combine)
+
+            Button {
+                confirm(.delete(entry), selection: selection)
+            } label: {
+                Image(systemName: "trash")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.red)
+            .accessibilityLabel(label("nutrition.deleteNamed \(name)"))
+            .accessibilityIdentifier("nutrition-delete-\(entry.id)")
+            .disabled(mutation != nil || selection != request)
         }
-        .accessibilityElement(children: .combine)
+    }
+
+    private var language: String { locale.language.languageCode?.identifier ?? "en" }
+
+    private func foodName(_ entry: NutritionDiary.Entry) -> Text {
+        entry.name(in: language).map { Text(verbatim: $0) } ?? label("nutrition.quickEntry")
+    }
+
+    private func confirm(_ action: Mutation, selection: Request) {
+        guard selection == request, mutation == nil else { return }
+        confirmation = Confirmation(selection: selection, date: date, mutation: action)
+        confirming = true
+    }
+
+    private func mutationMessage(_ action: Confirmation) -> Text {
+        let dateText = action.date.formatted(.dateTime.day().month(.wide).year().locale(locale))
+        switch action.mutation {
+        case .delete(let entry):
+            let amount = entry.grams.map(grams) ?? calories(entry.kcal)
+            let meal = label(nutritionMealName(entry.meal))
+            return label("nutrition.deleteDescription \(foodName(entry)) \(amount) \(meal) \(dateText)")
+        case .complete:
+            return label("nutrition.completeDescription \(dateText)")
+        case .reopen:
+            return label("nutrition.reopenDescription \(dateText)")
+        }
+    }
+
+    private func perform(_ action: Confirmation) {
+        confirmation = nil
+        let selection = action.selection
+        guard mutation == nil, selection == request, let session = account.session,
+              session.user.role == "athlete" else { return }
+        notice = nil
+
+        switch action.mutation {
+        case .delete(let entry):
+            guard loaded?.request == selection,
+                  loaded?.diary.meals[entry.meal]?.contains(where: { $0.id == entry.id }) == true else { return }
+        case .complete, .reopen:
+            break
+        }
+
+        mutation = Task {
+            defer { mutation = nil }
+            guard !Task.isCancelled, request == selection else { return }
+            let api = ClubAPI(server: session.server)
+            let title: LocalizedStringKey
+            do {
+                let queue = PendingFoodLogs.queue
+                switch action.mutation {
+                case .delete(let entry):
+                    // If the server accepted a queued entry but its response was lost, retire the
+                    // same local retry so an older server cannot recreate the entry after deletion.
+                    if let id = entry.submissionID,
+                       let retry = try queue.entries(for: session).first(where: { $0.id == id }) {
+                        guard !queue.isSending(for: session) else {
+                            show("nutrition.deleteSyncing", for: selection)
+                            return
+                        }
+                        try queue.discard(retry, for: session)
+                    }
+                    try await api.deleteNutritionEntry(entry, day: selection.day, session: session)
+                    title = "nutrition.deleted"
+                case .complete:
+                    if try queue.entries(for: session).contains(where: { $0.day == selection.day }) {
+                        show("nutrition.completeQueued", for: selection)
+                        return
+                    }
+                    try await api.completeNutritionDay(selection.day, session: session)
+                    title = "nutrition.completed"
+                case .reopen:
+                    try await api.reopenNutritionDay(selection.day, session: session)
+                    title = "nutrition.reopened"
+                }
+            } catch {
+                if error as? ClubError == .http(401) {
+                    try? account.expire(selection.sessionID)
+                    return
+                }
+                if error as? ClubError == .http(404) {
+                    switch action.mutation {
+                    case .delete: title = "nutrition.deleteMissing"
+                    case .reopen: title = "nutrition.reopenMissing"
+                    case .complete:
+                        show("nutrition.completionUnavailable", for: selection)
+                        return
+                    }
+                } else {
+                    if !Task.isCancelled {
+                        show(failureTitle(action.mutation, error: error as? ClubError), for: selection)
+                    }
+                    return
+                }
+            }
+
+            TodayOfflineCache.snapshot.invalidate(for: session)
+            guard !Task.isCancelled, account.sessionID == selection.sessionID else { return }
+            if request.day == selection.day {
+                loaded = nil
+                revision += 1
+                show(title, for: selection)
+            }
+        }
+    }
+
+    private func show(_ title: LocalizedStringKey, for selection: Request) {
+        guard account.sessionID == selection.sessionID, request.day == selection.day else { return }
+        notice = Notice(sessionID: selection.sessionID, day: selection.day, title: title)
+    }
+
+    private func failureTitle(_ mutation: Mutation, error: ClubError?) -> LocalizedStringKey {
+        if error == .http(403) { return "nutrition.editForbidden" }
+        switch mutation {
+        case .delete: return "nutrition.deleteFailed"
+        case .complete: return error == .http(422) ? "nutrition.invalidCompleteDay" : "nutrition.completionFailed"
+        case .reopen: return "nutrition.completionFailed"
+        }
     }
 
     private func valueRow(_ title: LocalizedStringKey, _ reading: Text) -> some View {
