@@ -84,8 +84,15 @@ final class TodayWidgetSnapshotTests: XCTestCase {
         let shown = try XCTUnwrap(project(findings: findings))
         XCTAssertEqual(shown.findingTitle, "Sleep")
         XCTAssertNotNil(shown.checkInURL)
+        XCTAssertEqual(shown.readinessVisible, true)
+        let old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(shown)) as? [String: Any] ?? [:]
+        var legacy = old
+        legacy["readinessVisible"] = nil
+        let decoded = try JSONDecoder().decode(TodayWidgetSnapshot.self, from: JSONSerialization.data(withJSONObject: legacy))
+        XCTAssertNil(decoded.readinessVisible)
         for card in [TodayCard.readiness, .sleep, .checkIn] {
             XCTAssertNil(try project(hidden: [card])?.readiness, card.rawValue)
+            XCTAssertEqual(try project(hidden: [card])?.readinessVisible, false, card.rawValue)
         }
         let noCheckIn = try XCTUnwrap(project(hidden: [.checkIn]))
         XCTAssertNil(noCheckIn.checkedIn)
