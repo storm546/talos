@@ -245,6 +245,7 @@ struct StrengthWorkoutView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: catalogueEntry(for: exercise.exercise).title(language: language))
                     if let group = exercise.superset { workoutTemplateText("templates.superset \(group)") }
+                    if let name = guideName(for: exercise.exercise) { ExerciseGuideLink(names: [name]) }
                 }
                     .accessibilityAddTraits(.isHeader)
             }
@@ -476,6 +477,14 @@ struct StrengthWorkoutView: View {
 
     private func catalogueEntry(for exercise: TrainingExerciseName) -> TrainingExerciseName {
         catalogue?.first(where: { $0.id == exercise.id && $0.isSharedCatalogueExercise != nil }) ?? exercise
+    }
+
+    /// Built-in guide name only for an exercise the cached catalogue verifies as shared; a private name collision gets none.
+    private func guideName(for exercise: TrainingExerciseName) -> String? {
+        let entry = catalogueEntry(for: exercise)
+        guard entry.isSharedCatalogueExercise == true, exercise.isSharedCatalogueExercise != false,
+              let name = entry.nameEn, exercise.nameEn.map({ $0.lowercased() == name.lowercased() }) ?? true else { return nil }
+        return name
     }
 
     private func workoutForm(for exercise: TrainingExerciseName) -> RecordedFormExercise? {
