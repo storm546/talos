@@ -115,6 +115,7 @@ public struct TodaySummary: Decodable, Sendable {
     public struct Finding: Decodable, Sendable {
         public let title: String
         public let text: String
+        public let tone: String?
     }
 
     public let day: String
