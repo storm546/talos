@@ -7,9 +7,13 @@ enum StrengthWorkoutStore {
     static let journal = StrengthWorkoutJournal(
         onServerChange: { TodayOfflineCache.snapshot.invalidate(for: $0) }
     ) { session in
+        try protectedFile(in: "StrengthWorkouts", for: session)
+    }
+
+    static func protectedFile(in namespace: String, for session: ClubSession) throws -> URL {
         var directory = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                                      appropriateFor: nil, create: true)
-            .appendingPathComponent("StrengthWorkouts", isDirectory: true)
+            .appendingPathComponent(namespace, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         var attributes = URLResourceValues()
         attributes.isExcludedFromBackup = true

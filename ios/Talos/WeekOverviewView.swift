@@ -70,6 +70,7 @@ private struct WeekOverviewContent: View {
         let selected = request
         List {
             dateNavigation(selected.range)
+            WorkoutReflectionHistorySection(range: selected.range, session: session, sessionID: sessionID)
             if failure == selected {
                 Section {
                     weekText("week.loadFailed")

@@ -37,6 +37,7 @@ struct StrengthWorkoutView: View {
     @State private var completed: StrengthWorkoutSubmission?
     @State private var pending: [StrengthWorkoutSubmission] = []
     @State private var catalogue: [TrainingExerciseName]?
+    @State private var displayedSessionID: UUID?
     @State private var open = false
     @State private var choosingExercise = false
     @State private var catalogueFailed = false
@@ -55,30 +56,39 @@ struct StrengthWorkoutView: View {
 
     var body: some View {
         Form {
-            if let issue {
-                strengthText(issue).foregroundStyle(.secondary)
-            }
-            if open {
-                if let draft {
-                    editor(draft)
-                } else {
-                    Button(action: begin) { strengthText("strength.start") }
-                        .accessibilityIdentifier("strength-start")
+            if displayedSessionID == account.sessionID {
+                if let issue {
+                    strengthText(issue).foregroundStyle(.secondary)
                 }
-                if let completed { savedSummary(completed) }
-                uploads
-            } else if issue == nil {
+                if open {
+                    if let draft {
+                        editor(draft)
+                    } else {
+                        Button(action: begin) { strengthText("strength.start") }
+                            .accessibilityIdentifier("strength-start")
+                        if let workout = (completed ?? pending.last)?.reflectionWorkout, let session = account.session {
+                            WorkoutReflectionAfterSection(workout: workout, session: session, sessionID: account.sessionID)
+                                .id(workout.id)
+                        }
+                    }
+                    if let completed { savedSummary(completed) }
+                    uploads
+                } else if issue == nil {
+                    ProgressView()
+                } else {
+                    Button {
+                        if let session = account.session { restore(session) }
+                    } label: { strengthText("strength.retry") }
+                }
+            } else if account.session?.user.role == "athlete" {
                 ProgressView()
-            } else {
-                Button {
-                    if let session = account.session { restore(session) }
-                } label: { strengthText("strength.retry") }
             }
         }
         .privacySensitive()
         .navigationTitle(strengthText("strength.title"))
         .safeAreaInset(edge: .bottom) {
-            if let restSet, let run = timer.run, run.plan.mode == .rest, run.status == .running,
+            if displayedSessionID == account.sessionID,
+               let restSet, let run = timer.run, run.plan.mode == .rest, run.status == .running,
                draft?.exercises.contains(where: { $0.sets.contains(where: { $0.id == restSet }) }) == true {
                 restBar(run)
             }
@@ -92,12 +102,20 @@ struct StrengthWorkoutView: View {
             }
         }
         .task(id: account.sessionID) {
+            stopRest()
+            upload?.cancel()
             draft = nil
             completed = nil
             pending = []
             catalogue = nil
             open = false
-            if let session = account.session { restore(session) }
+            choosingExercise = false
+            search = ""
+            confirmation = nil
+            confirms = false
+            issue = nil
+            displayedSessionID = account.sessionID
+            if let session = account.session, session.user.role == "athlete" { restore(session) }
         }
         .alert(strengthText(confirmation?.title ?? "strength.discardDraftTitle"), isPresented: $confirms,
                presenting: confirmation) { action in
@@ -140,6 +158,15 @@ struct StrengthWorkoutView: View {
             LabeledContent {
                 strengthText("strength.kg \(number(draft.volumeKg))").monospacedDigit()
             } label: { strengthText("strength.volume") }
+            if draft.completedSets == 0 || draft.beforeFeeling != nil, let session = account.session {
+                WorkoutReflectionBeforeButton(draft: draft, session: session, sessionID: account.sessionID) { feeling in
+                    guard let current = self.draft, current.id == draft.id else { throw CancellationError() }
+                    var updated = current
+                    updated.beforeFeeling = feeling
+                    try saveDraft(updated, replacing: current, session: session)
+                }
+                .id(draft.id)
+            }
         }
         ForEach(draft.exercises) { exercise in
             Section {
@@ -375,15 +402,20 @@ struct StrengthWorkoutView: View {
         var next = previous
         change(&next)
         do {
-            try journal.update(next, replacing: previous, for: session)
-            draft = next
-            issue = nil
+            try saveDraft(next, replacing: previous, session: session)
         } catch StrengthWorkoutJournal.JournalError.draftChanged {
             restore(session)
             issue = "strength.draftChanged"
         } catch {
             issue = "strength.storageFailed"
         }
+    }
+
+    private func saveDraft(_ next: StrengthWorkoutDraft, replacing previous: StrengthWorkoutDraft,
+                           session: ClubSession) throws {
+        try journal.update(next, replacing: previous, for: session)
+        draft = next
+        issue = nil
     }
 
     private func editExercise(_ id: UUID, _ change: (inout StrengthWorkoutDraft.Exercise) -> Void) {
@@ -453,6 +485,7 @@ struct StrengthWorkoutView: View {
             let entry = try journal.finish(draft.id, for: session, acceptWithoutDuration: acceptWithoutDuration)
             stopRest()
             restore(session, clearIssue: true)
+            completed = entry
             if upload == nil { sync(entry.id) }
         } catch StrengthWorkoutSubmission.PrepareError.durationTooLong {
             ask(.duration)
@@ -490,6 +523,7 @@ struct StrengthWorkoutView: View {
         guard let session = account.session else { return }
         do {
             try journal.discardSubmission(id, for: session)
+            if completed?.id == id { completed = nil }
             restore(session, clearIssue: true)
         } catch {
             issue = "strength.storageFailed"
@@ -508,7 +542,8 @@ struct StrengthWorkoutView: View {
                 let sent = try await journal.sync(id, for: session)
                 guard !Task.isCancelled, account.sessionID == sessionID else { return }
                 restore(session)
-                if sent == .saved { completed = attempted }
+                if sent == .saved, completed == nil, draft == nil { completed = attempted }
+                if sent == .erased, completed?.id == id { completed = nil }
                 issue = sent == .saved ? "strength.saved" : "strength.erased"
             } catch {
                 guard !Task.isCancelled, account.sessionID == sessionID else { return }

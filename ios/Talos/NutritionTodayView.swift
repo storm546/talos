@@ -68,6 +68,10 @@ struct NutritionTodayView: View {
         let day: String
     }
 
+    private struct NutritionLabelDay: Hashable {
+        let day: String
+    }
+
     private var date: Date { selectedDate ?? today }
 
     private var request: Request {
@@ -136,6 +140,12 @@ struct NutritionTodayView: View {
                 revision += 1
             }
         }
+        .navigationDestination(for: NutritionLabelDay.self) { selected in
+            FoodNutritionLabelView(day: selected.day) {
+                loaded = nil
+                revision += 1
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { revision += 1 } label: { Image(systemName: "arrow.clockwise") }
@@ -169,6 +179,9 @@ struct NutritionTodayView: View {
             }
             NavigationLink(value: BarcodeDay(day: request.day)) {
                 Label { barcodeText("foodBarcode.title") } icon: { Image(systemName: "barcode.viewfinder") }
+            }
+            NavigationLink(value: NutritionLabelDay(day: request.day)) {
+                Label { nutritionLabelText("foodNutritionLabel.title") } icon: { Image(systemName: "text.viewfinder") }
             }
         }
     }

@@ -17,10 +17,14 @@ public struct StrengthWorkoutDraft: Codable, Equatable, Identifiable, Sendable {
         }
 
         fileprivate var values: Values? {
+            guard let workValues, let effort = Self.number(effort, in: 0...10) else { return nil }
+            return Values(reps: workValues.reps, load: workValues.load, effort: effort)
+        }
+
+        fileprivate var workValues: (reps: Int, load: Double?)? {
             guard let reps = Int(reps.trimmingCharacters(in: .whitespacesAndNewlines)), (1...200).contains(reps),
-                  let load = Self.number(load, in: 0...1000),
-                  let effort = Self.number(effort, in: 0...10) else { return nil }
-            return Values(reps: reps, load: load, effort: effort)
+                  let load = Self.number(load, in: 0...1000) else { return nil }
+            return (reps, load)
         }
 
         public var canComplete: Bool { values != nil }
@@ -54,6 +58,7 @@ public struct StrengthWorkoutDraft: Codable, Equatable, Identifiable, Sendable {
     public let day: String
     public var title: String
     public var notes = ""
+    public var beforeFeeling: WorkoutReflection.Before?
     public var exercises: [Exercise] = []
 
     public init(title: String, now: Date = Date(), timeZone: TimeZone = .current) {
@@ -69,6 +74,21 @@ public struct StrengthWorkoutDraft: Codable, Equatable, Identifiable, Sendable {
         exercises.flatMap(\.sets).filter(\.completed).compactMap(\.values).reduce(0) {
             $0 + (($1.load ?? 0) * Double($1.reps))
         }
+    }
+
+    public func reflectionWorkout(completedOnly: Bool) -> WorkoutReflection.Workout? {
+        var blocks: [WorkoutReflection.Exercise] = []
+        for exercise in exercises {
+            var sets: [WorkoutReflection.Exercise.Set] = []
+            for (index, set) in exercise.sets.enumerated() where !completedOnly || set.completed {
+                guard (0..<50).contains(index), exercise.exercise.id > 0, let values = set.workValues else { return nil }
+                sets.append(WorkoutReflection.Exercise.Set(number: index + 1, reps: values.reps, load: values.load))
+            }
+            if !sets.isEmpty { blocks.append(WorkoutReflection.Exercise(id: exercise.exercise.id, sets: sets)) }
+        }
+        return WorkoutReflection.Workout(id: id, startedAt: startedAt, day: day,
+                                         title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+                                         before: beforeFeeling, exercises: blocks)
     }
 }
 
@@ -94,6 +114,7 @@ public struct StrengthWorkoutSubmission: Codable, Equatable, Identifiable, Senda
     public let duration: TimeInterval?
     public let volumeKg: Double
     public let sets: [SetRequest]
+    public let reflectionWorkout: WorkoutReflection.Workout?
     public private(set) var receiptID: Int?
     public private(set) var syncedSets = 0
 
@@ -166,6 +187,7 @@ public struct StrengthWorkoutSubmission: Codable, Equatable, Identifiable, Senda
         duration = endText == nil ? nil : elapsed
         volumeKg = draft.volumeKg
         sets = rows
+        reflectionWorkout = draft.reflectionWorkout(completedOnly: true)
         notes = draft.notes
         startedAt = startText
         endedAt = endText

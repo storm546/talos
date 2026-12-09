@@ -118,6 +118,7 @@ required = {
     "testAthleteWorkoutResumesAfterRelaunchAndSavesCompletedSet",
     "testCheckInURLContinuesAfterSignIn",
     "testAthleteWeekRestoresSelectedWeekAfterRelaunch",
+    "testAthleteReflectionSavesEditsAndDeletesInWeekHistory",
 }
 
 def collect_passes(node):
