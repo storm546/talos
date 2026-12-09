@@ -21,11 +21,11 @@ final class EffectiveDayPlanUITests: XCTestCase {
         let restore = app.buttons["day-plan-restore"]
         let save = app.buttons["day-plan-save"]
         try fixture.tap(adjust)
+        XCTAssertTrue(app.navigationBars["Adjust today’s plan"].waitForExistence(timeout: 8))
         try fixture.tap(save)
         XCTAssertTrue(app.staticTexts["Lighter workout"].waitForExistence(timeout: 12))
         try fixture.tap(adjust)
-        try fixture.tap(app.buttons["day-plan-mode"])
-        try fixture.tap(app.buttons["Rest day"])
+        try fixture.tap(app.buttons["Rest day"].firstMatch)
         try fixture.tap(save)
         XCTAssertTrue(app.staticTexts["Rest day"].waitForExistence(timeout: 12))
         XCTAssertFalse(planTitle.exists)
