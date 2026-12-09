@@ -263,6 +263,56 @@ final class StrengthWorkoutJournalTests: XCTestCase {
         XCTAssertTrue(copy.items.allSatisfy { $0.exercise == nil })
     }
 
+    func testExerciseOrderAndSupersetLinksKeepIdentitiesAndValues() throws {
+        var draft = StrengthWorkoutDraft(title: "Training")
+        draft.exercises = (0..<4).map { index in
+            var item = StrengthWorkoutDraft.Exercise(exercise: TrainingExerciseName(
+                id: 80 + index, name: "E\(index)", nameEn: "E\(index)", kind: "strength"))
+            item.sets[0].reps = String(index + 1)
+            return item
+        }
+        let original = draft.exercises
+        let ids = original.map(\.id)
+        XCTAssertTrue(draft.toggleSupersetWithNext(ids[0]))
+        XCTAssertTrue(draft.toggleSupersetWithNext(ids[1]))
+        XCTAssertEqual(draft.exercises.map(\.superset), [1, 1, 1, nil])
+        XCTAssertTrue(draft.isLinkedToNext(exerciseID: ids[1]))
+        XCTAssertFalse(draft.isLinkedToNext(exerciseID: ids[2]))
+
+        // Unlinking the middle pair leaves a lone member, which is not a superset.
+        XCTAssertTrue(draft.toggleSupersetWithNext(ids[1]))
+        XCTAssertEqual(draft.exercises.map(\.superset), [1, 1, nil, nil])
+        XCTAssertTrue(draft.toggleSupersetWithNext(ids[0]))
+        XCTAssertEqual(draft.exercises.map(\.superset), [nil, nil, nil, nil])
+        XCTAssertFalse(draft.moveExercise(ids[0], by: -1))
+        XCTAssertTrue(draft.moveExercise(ids[0], by: 2))
+        XCTAssertEqual(draft.exercises.map(\.id), [ids[1], ids[2], ids[0], ids[3]])
+        XCTAssertEqual(Set(draft.exercises.map(\.id)), Set(ids))
+        for item in original {
+            let moved = try XCTUnwrap(draft.exercises.first { $0.id == item.id })
+            XCTAssertEqual(moved.sets, item.sets)
+        }
+    }
+
+    func testRepeatedGroupIDsSplitWhenMovedAndRemovalRepairsGroups() {
+        var draft = StrengthWorkoutDraft(title: "Training")
+        draft.exercises = (0..<5).map { index in
+            var item = StrengthWorkoutDraft.Exercise(exercise: TrainingExerciseName(
+                id: 90 + index, name: "E\(index)", nameEn: nil, kind: nil))
+            item.superset = [1, 1, nil, 1, 1][index]
+            return item
+        }
+        let ids = draft.exercises.map(\.id)
+        // Legacy drafts may reuse an id for separate runs; touching the order gives each run its own group.
+        draft.moveExercise(ids[0], by: 1)
+        XCTAssertEqual(draft.exercises.map(\.superset), [1, 1, nil, 2, 2])
+        draft.removeExercise(draft.exercises[0].id)
+        XCTAssertEqual(draft.exercises.map(\.superset), [nil, nil, 2, 2])
+        // Linking an exercise to a neighbouring group absorbs the whole group.
+        XCTAssertTrue(draft.toggleSupersetWithNext(draft.exercises[1].id))
+        XCTAssertEqual(draft.exercises.map(\.superset), [nil, 3, 3, 3])
+    }
+
     private func exercise() -> StrengthWorkoutDraft.Exercise {
         var exercise = StrengthWorkoutDraft.Exercise(exercise: TrainingExerciseName(
             id: 85, name: "Клек", nameEn: "Squat", kind: "strength"
