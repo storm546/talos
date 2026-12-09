@@ -1,0 +1,15 @@
+"jumpUpload.title" = "Pending jump uploads";
+"jumpUpload.save" = "Save to my club";
+"jumpUpload.privacy" = "Only the jump measurements are sent to your club. The video and pose data stay on this device.";
+"jumpUpload.sending" = "Sending jump measurements";
+"jumpUpload.saved" = "Jump saved to your club.";
+"jumpUpload.erased" = "This jump was previously erased and cannot be uploaded again.";
+"jumpUpload.pending" = "Jump saved on this device. You can retry from Pending jump uploads.";
+"jumpUpload.retry" = "Retry upload";
+"jumpUpload.consent" = "Your club needs to record consent before you can upload jumps. The jump is saved on this device.";
+"jumpUpload.rejected" = "The club rejected these measurements. The jump is saved on this device.";
+"jumpUpload.storageFailed" = "Could not access the jump saved on this device.";
+"jumpUpload.empty" = "No jumps are waiting to upload.";
+"jumpUpload.discardTitle" = "Discard this pending jump?";
+"jumpUpload.discard" = "Discard pending jump";
+"jumpUpload.removeFailed" = "Could not discard the pending jump. Wait for any upload to finish and try again.";

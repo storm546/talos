@@ -49,7 +49,7 @@ public struct ReadinessJumpObservation: Sendable {
     }
 }
 
-public struct ReadinessJumpSubmission: Codable, Identifiable, Sendable {
+public struct JumpSubmission: Codable, Identifiable, Sendable {
     public enum Disposition: String, Codable, Sendable {
         case valid, uncertain, unknownDate
     }
@@ -58,11 +58,21 @@ public struct ReadinessJumpSubmission: Codable, Identifiable, Sendable {
     public let day: String?
     public let heightCm: Double
     public let disposition: Disposition
+    public let techniqueTest: String?
     let body: Data
 
     public init(metricsJSON: Data, observation: ReadinessJumpObservation?, id: UUID = UUID()) throws {
+        try self.init(metricsJSON: metricsJSON, observation: observation, readiness: true, id: id)
+    }
+
+    public init(techniqueMetricsJSON: Data, id: UUID = UUID()) throws {
+        try self.init(metricsJSON: techniqueMetricsJSON, observation: nil, readiness: false, id: id)
+    }
+
+    private init(metricsJSON: Data, observation: ReadinessJumpObservation?, readiness: Bool, id: UUID) throws {
         guard let metrics = try JSONSerialization.jsonObject(with: metricsJSON) as? [String: Any],
-              metrics["test"] as? String == "cmj", let flight = metrics["flight_time_ms"] as? Double,
+              let test = metrics["test"] as? String, test == "cmj" || (!readiness && test == "drop_jump"),
+              let flight = metrics["flight_time_ms"] as? Double,
               (0...1_500).contains(flight), flight > 0,
               let height = metrics["jump_height_cm"] as? Double, (0...150).contains(height), height > 0,
               let warnings = metrics["warnings"] as? [String], !warnings.contains("no_flight_detected") else {
@@ -72,7 +82,7 @@ public struct ReadinessJumpSubmission: Codable, Identifiable, Sendable {
         let metricKeys = ["fps", "flight_time_ms", "jump_height_cm", "knee_flexion_contact_l",
                           "knee_flexion_contact_r", "knee_flexion_peak_l", "knee_flexion_peak_r", "fppa_peak_l",
                           "fppa_peak_r", "knee_ankle_ratio", "flexion_asymmetry_pct", "quality", "warnings"]
-        var payload: [String: Any] = ["test": "readiness", "client_id": id.uuidString.lowercased()]
+        var payload: [String: Any] = ["test": readiness ? "readiness" : test, "client_id": id.uuidString.lowercased()]
         for key in metricKeys {
             guard let value = metrics[key] else { throw ClubError.invalidResponse }
             payload[key] = value
@@ -82,14 +92,15 @@ public struct ReadinessJumpSubmission: Codable, Identifiable, Sendable {
             formatter.timeZone = observation.timeZone
             payload["observation_source"] = "camera"
             payload["observed_at"] = formatter.string(from: observation.date)
-        } else {
+        } else if readiness {
             payload["observation_source"] = "unknown"
         }
 
         self.id = id
         day = observation.map { talosDay($0.date, timeZone: $0.timeZone) }
         heightCm = height
-        disposition = observation == nil ? .unknownDate : warnings.isEmpty ? .valid : .uncertain
+        techniqueTest = readiness ? nil : test
+        disposition = readiness && observation == nil ? .unknownDate : warnings.isEmpty ? .valid : .uncertain
         body = try JSONSerialization.data(withJSONObject: payload, options: .sortedKeys)
     }
 }
@@ -105,7 +116,7 @@ public extension ClubAPI {
         return dayRow
     }
 
-    func saveReadinessJump(_ entry: ReadinessJumpSubmission, session: ClubSession) async throws {
+    func saveJump(_ entry: JumpSubmission, session: ClubSession) async throws {
         struct Receipt: Decodable { let id: Int }
         try validateReadinessOwner(session)
         let result: Receipt = try await request("/api/jumps", method: "POST", token: session.token, body: entry.body)

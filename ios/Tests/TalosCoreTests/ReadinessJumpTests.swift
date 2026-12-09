@@ -6,9 +6,9 @@ final class ReadinessJumpTests: XCTestCase {
     func testReadinessUploadPreservesCameraDayAndStableMetricsOnlyPayload() throws {
         let start = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-09T22:15:00Z"))
         let zone = try XCTUnwrap(TimeZone(secondsFromGMT: 7_200))
-        let attempt = try ReadinessJumpSubmission(metricsJSON: metrics(warnings: []),
+        let attempt = try JumpSubmission(metricsJSON: metrics(warnings: []),
             observation: ReadinessJumpObservation(date: start, timeZone: zone))
-        let stored = try JSONDecoder().decode(ReadinessJumpSubmission.self, from: JSONEncoder().encode(attempt))
+        let stored = try JSONDecoder().decode(JumpSubmission.self, from: JSONEncoder().encode(attempt))
         XCTAssertEqual(stored.id, attempt.id)
         XCTAssertEqual(stored.body, attempt.body)
         XCTAssertEqual(stored.day, "2026-12-10")
@@ -26,16 +26,16 @@ final class ReadinessJumpTests: XCTestCase {
     func testWarningsAndImportedClipDateDoNotQualifyForBestJump() throws {
         let observation = ReadinessJumpObservation(date: Date(), timeZone: .gmt)
         for warning in ["uncertain_timing", "manual_edges", "single_leg_view"] {
-            let item = try ReadinessJumpSubmission(metricsJSON: metrics(warnings: [warning]), observation: observation)
+            let item = try JumpSubmission(metricsJSON: metrics(warnings: [warning]), observation: observation)
             XCTAssertEqual(item.disposition, .uncertain)
         }
-        let imported = try ReadinessJumpSubmission(metricsJSON: metrics(warnings: []), observation: nil)
+        let imported = try JumpSubmission(metricsJSON: metrics(warnings: []), observation: nil)
         XCTAssertNil(imported.day)
         XCTAssertEqual(imported.disposition, .unknownDate)
         let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: imported.body) as? [String: Any])
         XCTAssertEqual(fields["observation_source"] as? String, "unknown")
         XCTAssertNil(fields["observed_at"])
-        XCTAssertThrowsError(try ReadinessJumpSubmission(metricsJSON: metrics(warnings: ["no_flight_detected"]),
+        XCTAssertThrowsError(try JumpSubmission(metricsJSON: metrics(warnings: ["no_flight_detected"]),
                                                          observation: observation))
     }
 
@@ -55,9 +55,27 @@ final class ReadinessJumpTests: XCTestCase {
         XCTAssertEqual(date.jump.baseline.mean, 30.5)
     }
 
-    private func metrics(warnings: [String]) throws -> Data {
+    func testTechniqueJumpPreservesTestAndStableMetricsOnlyPayload() throws {
+        for test in ["cmj", "drop_jump"] {
+            let entry = try JumpSubmission(techniqueMetricsJSON: metrics(warnings: ["manual_edges"], test: test))
+            let restored = try JSONDecoder().decode(JumpSubmission.self, from: JSONEncoder().encode(entry))
+            let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: restored.body) as? [String: Any])
+            XCTAssertEqual(restored.techniqueTest, test)
+            XCTAssertEqual(restored.disposition, .uncertain)
+            XCTAssertEqual(restored.id, entry.id)
+            XCTAssertEqual(fields["test"] as? String, test)
+            XCTAssertEqual(fields["client_id"] as? String, entry.id.uuidString.lowercased())
+            XCTAssertEqual(fields["flight_time_ms"] as? Double, 400)
+            XCTAssertNil(fields["observed_at"])
+            XCTAssertNil(fields["landmarks"])
+            XCTAssertNil(fields["media_path"])
+        }
+        XCTAssertThrowsError(try JumpSubmission(techniqueMetricsJSON: metrics(warnings: ["no_flight_detected"])))
+    }
+
+    private func metrics(warnings: [String], test: String = "cmj") throws -> Data {
         try JSONSerialization.data(withJSONObject: [
-            "test": "cmj", "fps": 60, "flight_time_ms": 400, "jump_height_cm": 19.61,
+            "test": test, "fps": 60, "flight_time_ms": 400, "jump_height_cm": 19.61,
             "knee_flexion_contact_l": 16, "knee_flexion_contact_r": 16, "knee_flexion_peak_l": 61,
             "knee_flexion_peak_r": 63, "fppa_peak_l": NSNull(), "fppa_peak_r": NSNull(),
             "knee_ankle_ratio": 1.1, "flexion_asymmetry_pct": 2.4, "quality": 0.94,
