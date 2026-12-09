@@ -6,6 +6,10 @@ import TalosCore
 struct TodayMuscleFigureView: View {
     let figure: TodayMuscleFigure
     let nutrition: TodaySummary.Nutrition?
+    /// Hidden Today cards must not leak through the figure: training drives the diagram, nutrition the bars,
+    /// and a hidden body card stops the automatic body type from reading the athlete's sex.
+    var showsTraining = true
+    var showsBody = true
 
     @AppStorage("today.figure.back") private var back = false
     @AppStorage("today.figure.body") private var bodyType = "auto"
@@ -13,7 +17,7 @@ struct TodayMuscleFigureView: View {
     @Environment(\.locale) private var locale
     @Environment(\.colorScheme) private var colorScheme
 
-    private var female: Bool { bodyType == "female" || (bodyType == "auto" && figure.sex == "female") }
+    private var female: Bool { bodyType == "female" || (bodyType == "auto" && showsBody && figure.sex == "female") }
     private var geometry: BodyFigureGeometry? { BodyFigureGeometry.load(female: female, back: back) }
     private let accent = Color(red: 1, green: 0.83, blue: 0)
 
@@ -49,6 +53,10 @@ struct TodayMuscleFigureView: View {
     }
 
     var body: some View {
+        if showsTraining { full } else { progress }
+    }
+
+    private var full: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("figure.title", tableName: "TodayMuscleFigure")
                 .font(.headline)

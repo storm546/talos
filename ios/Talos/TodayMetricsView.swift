@@ -18,21 +18,32 @@ struct TodayMetricsView: View {
         return min(max(value, 0), 100)
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            NavigationLink { AthleteRecordsView() } label: { records }
-                .accessibilityIdentifier("today-records")
-            if let body = summary.body, let pct = percent(body.pct) {
-                NavigationLink { BodyMeasurementView() } label: { bodyRow(pct, error: percent(body.errorPct)) }
-                    .accessibilityIdentifier("today-body")
-            }
-            if let form = summary.form {
-                NavigationLink { TechniqueHistoryView(kind: .form, requestSignIn: requestSignIn) } label: { formRow(form) }
-                    .accessibilityIdentifier("today-technique")
-            }
-            if let consistency = summary.week?.consistency {
-                NavigationLink { WeekOverviewView() } label: { consistencyRow(consistency) }
-                    .accessibilityIdentifier("today-consistency")
+    /// Which of the metric rows to draw; Today places each row by the saved card layout.
+    let card: TodayCard
+
+    @ViewBuilder var body: some View {
+        Group {
+            switch card {
+            case .records:
+                NavigationLink { AthleteRecordsView() } label: { records }
+                    .accessibilityIdentifier("today-records")
+            case .body:
+                if let body = summary.body, let pct = percent(body.pct) {
+                    NavigationLink { BodyMeasurementView() } label: { bodyRow(pct, error: percent(body.errorPct)) }
+                        .accessibilityIdentifier("today-body")
+                }
+            case .form:
+                if let form = summary.form {
+                    NavigationLink { TechniqueHistoryView(kind: .form, requestSignIn: requestSignIn) } label: { formRow(form) }
+                        .accessibilityIdentifier("today-technique")
+                }
+            case .week:
+                if let consistency = summary.week?.consistency {
+                    NavigationLink { WeekOverviewView() } label: { consistencyRow(consistency) }
+                        .accessibilityIdentifier("today-consistency")
+                }
+            default:
+                EmptyView()
             }
         }
         .monospacedDigit()

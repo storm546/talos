@@ -1,40 +1,5 @@
 import SwiftUI
-
-public enum TodayCard: String, CaseIterable, Identifiable, Codable, Sendable {
-    case readiness, plan, checkIn = "checkin", sleep, nutrition, training, weight, steps
-    case body, form, week, records, nextSession = "next_session", messages
-
-    public var id: String { rawValue }
-}
-
-public struct TodayLayout: Codable, Equatable, Sendable {
-    public private(set) var ordered: [TodayCard]
-    public private(set) var hidden: Set<TodayCard>
-
-    public init() {
-        ordered = TodayCard.allCases
-        hidden = []
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        let stored = try container.decodeIfPresent([TodayCard].self, forKey: .ordered) ?? []
-        var seen = Set<TodayCard>()
-        // Drop duplicates and append cards missing from older saved layouts.
-        ordered = (stored + TodayCard.allCases).filter { seen.insert($0).inserted }
-        hidden = try container.decodeIfPresent(Set<TodayCard>.self, forKey: .hidden) ?? []
-    }
-
-    public var visible: [TodayCard] { ordered.filter { !hidden.contains($0) } }
-
-    public mutating func setHidden(_ hidden: Bool, card: TodayCard) {
-        if hidden { self.hidden.insert(card) } else { self.hidden.remove(card) }
-    }
-
-    public mutating func move(_ source: IndexSet, to destination: Int) {
-        ordered.move(fromOffsets: source, toOffset: destination)
-    }
-}
+import TalosCore
 
 struct TodayLayoutSettingsView: View {
     @Binding var layout: TodayLayout
