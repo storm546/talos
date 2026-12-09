@@ -1,14 +1,13 @@
 import Foundation
 
 enum TalosTab: Hashable {
-    case feedback
     case today, technique, food, training, profile
 }
 
 enum TalosTool: String, Hashable {
     enum Access: Equatable { case open, signIn, athleteRequired }
 
-    case today, jump, form, readiness, timer, calculators, yoga, checkin, workout, nutrition, cardio, body, records, load
+    case today, jump, form, readiness, timer, calculators, yoga, checkin, workout, nutrition, cardio, body, records, load, feedback
     case formHistory = "form_history"
     case jumpHistory = "jump_history"
     case scanFood = "scan_food"
