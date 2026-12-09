@@ -1,0 +1,56 @@
+import XCTest
+@testable import TalosCore
+
+final class StarterPreferencesTests: XCTestCase {
+    private func decode(_ json: String) throws -> StarterPreferences {
+        try JSONDecoder().decode(StarterPreferences.self, from: Data(json.utf8))
+    }
+
+    func testDefaults() {
+        let p = StarterPreferences()
+        XCTAssertEqual(p.age, .unspecified)
+        XCTAssertFalse(p.movementPlan || p.foodPlan || p.simpleToday || p.done)
+        XCTAssertTrue(p.topics.isEmpty)
+        XCTAssertFalse(p.untrackedMovement)
+    }
+
+    func testRawValuesMatchAndroidKeys() {
+        XCTAssertEqual(StarterTopic.allCases.map(\.rawValue).sorted(), [
+            "asthma", "celiac", "chronic_kidney_disease", "diabetes", "eating_disorder",
+            "food_allergy", "hypertension", "joint_pain", "lactose_intolerance", "pregnancy",
+        ])
+        XCTAssertEqual(StarterPreferences.AgeBand.allCases.map(\.rawValue),
+                       ["unspecified", "minor", "adult", "older"])
+    }
+
+    func testSerializedShapeAndRoundTrip() throws {
+        var p = StarterPreferences()
+        p.age = .older
+        p.movementPlan = true
+        p.simpleToday = true
+        p.done = true
+        p.topics = [.pressure, .eatingDisorder]
+        let json = try JSONEncoder().encode(p)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: json) as? [String: Any])
+        XCTAssertEqual(object["age"] as? String, "older")
+        XCTAssertEqual(object["condition_topics"] as? [String], ["eating_disorder", "hypertension"])
+        XCTAssertEqual(object["enabled"] as? Bool, true)
+        XCTAssertEqual(object["food_plan"] as? Bool, false)
+        XCTAssertEqual(try JSONDecoder().decode(StarterPreferences.self, from: json), p)
+        XCTAssertTrue(p.untrackedMovement)
+    }
+
+    func testLegacyAndUnknownDataDecodeGracefully() throws {
+        XCTAssertEqual(try decode("{}"), StarterPreferences())
+        XCTAssertEqual(try decode("[]"), StarterPreferences())
+        let p = try decode("""
+        {"age":"teen","movement_plan":"yes","food_plan":true,"future":1,
+         "condition_topics":["asthma","unknown",7,"celiac"],"done":true}
+        """)
+        XCTAssertEqual(p.age, .unspecified)
+        XCTAssertFalse(p.movementPlan)
+        XCTAssertTrue(p.foodPlan && p.done)
+        XCTAssertEqual(p.topics, [.asthma, .celiac])
+        XCTAssertEqual(try decode(#"{"condition_topics":"asthma","age":"minor"}"#).age, .minor)
+    }
+}
