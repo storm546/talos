@@ -17,15 +17,18 @@ final class TalosLaunchTests: XCTestCase {
         field.tap()
         field.typeText(item)
         app.buttons["shopping-add"].tap()
-        let row = app.switches.matching(identifier: "shopping-item-toggle")
+        let row = app.buttons.matching(identifier: "shopping-item-toggle")
             .matching(NSPredicate(format: "label == %@", item)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         app.terminate()
         openList()
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.tap()
-        app.buttons["shopping-remove-checked"].tap()
-        XCTAssertFalse(row.exists)
+        let remove = app.buttons["shopping-remove-checked"]
+        XCTAssertTrue(row.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        XCTAssertTrue(remove.isEnabled)
+        remove.tap()
+        XCTAssertTrue(row.waitForNonExistence(timeout: 5))
     }
 
     @MainActor
