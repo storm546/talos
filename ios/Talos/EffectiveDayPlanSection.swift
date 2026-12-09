@@ -1,5 +1,6 @@
 import SwiftUI
 import TalosCore
+import UIKit
 
 struct EffectiveDayPlanSection: View {
     let session: ClubSession
@@ -87,6 +88,9 @@ struct EffectiveDayPlanSection: View {
                 revision += 1
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            date = Date()
+        }
     }
 
     private func exercise(_ item: EffectiveDayPlan.Item) -> some View {
@@ -137,6 +141,7 @@ struct EffectiveDayPlanSection: View {
         guard !saving, account.session == session, choice == nil || reason != nil else { return }
         guard selectedDay == talosDay(Date()) else {
             date = Date()
+            changeFailed = true
             return
         }
         let sessionID = account.sessionID
