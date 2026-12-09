@@ -11,6 +11,10 @@ enum StrengthWorkoutStore {
     }
 
     static func protectedFile(in namespace: String, for session: ClubSession) throws -> URL {
+        try protectedFile(in: namespace, owner: session.owner)
+    }
+
+    static func protectedFile(in namespace: String, owner: String) throws -> URL {
         var directory = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                                      appropriateFor: nil, create: true)
             .appendingPathComponent(namespace, isDirectory: true)
@@ -19,7 +23,7 @@ enum StrengthWorkoutStore {
         attributes.isExcludedFromBackup = true
         try directory.setResourceValues(attributes)
 
-        let digest = SHA256.hash(data: Data(session.owner.utf8)).map { String(format: "%02x", $0) }.joined()
+        let digest = SHA256.hash(data: Data(owner.utf8)).map { String(format: "%02x", $0) }.joined()
         return directory.appendingPathComponent(digest).appendingPathExtension("json")
     }
 }

@@ -53,7 +53,10 @@ private struct TalosTabs: View {
         }
         .id(account.sessionID)
         .tint(scheme == .dark ? Color(red: 1, green: 0.83, blue: 0) : Color(red: 0.48, green: 0.35, blue: 0))
-        .onChange(of: account.sessionID, initial: true) { _, _ in resetForSession() }
+        .onChange(of: account.sessionID, initial: true) { _, _ in
+            OutdoorCardioRecorder.shared.selectSession(account)
+            resetForSession()
+        }
         .onOpenURL { url in
             if let tool = TalosTool.link(url) { open(tool) }
         }
@@ -104,6 +107,7 @@ private struct TalosTabs: View {
             switch tool {
             case .jump: RecordedJumpView()
             case .form: RecordedFormCatalogueView()
+            case .cardio: OutdoorCardioView()
             case .formHistory: TechniqueHistoryView(kind: .form)
             case .jumpHistory: TechniqueHistoryView(kind: .jumps)
             case .readiness: ReadinessJumpView()
@@ -113,6 +117,7 @@ private struct TalosTabs: View {
             case .checkin: CheckInView(day: route.day) {}
             case .workout: StrengthWorkoutView()
             case .scanFood: FoodBarcodeView(day: route.day)
+            case .body: BodyMeasurementView()
             case .today, .nutrition: EmptyView()
             }
         }
@@ -165,6 +170,7 @@ private struct TechniqueView: View {
                 List {
                     importJump
                     importForm
+                    outdoorCardio
                     Text("technique.guest").foregroundStyle(.secondary)
                 }
             }
@@ -175,6 +181,7 @@ private struct TechniqueView: View {
                 ToolbarItemGroup(placement: .topBarLeading) {
                     importJump.labelStyle(.iconOnly)
                     importForm.labelStyle(.iconOnly)
+                    outdoorCardio.labelStyle(.iconOnly)
                 }
             }
         }
@@ -189,6 +196,17 @@ private struct TechniqueView: View {
             } icon: { Image(systemName: "figure.strengthtraining.traditional") }
         }
         .accessibilityIdentifier("recorded-form-link")
+    }
+
+    private var outdoorCardio: some View {
+        NavigationLink {
+            OutdoorCardioView()
+        } label: {
+            Label {
+                outdoorCardioText("cardio.title")
+            } icon: { Image(systemName: "location") }
+        }
+        .accessibilityIdentifier("outdoor-cardio-link")
     }
 
     private var importJump: some View {
@@ -289,6 +307,12 @@ private struct ProfileView: View {
                         } label: {
                             Label("profile.health", systemImage: "heart.text.square")
                         }
+                        NavigationLink {
+                            BodyMeasurementView()
+                        } label: {
+                            Label { bodyMeasurementText("bodyMeasurement.title") } icon: { Image(systemName: "ruler") }
+                        }
+                        .accessibilityIdentifier("profile-body-measurements")
                         NavigationLink {
                             CheckInReminderView()
                         } label: {
