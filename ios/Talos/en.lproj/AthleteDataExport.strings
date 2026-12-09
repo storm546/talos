@@ -1,0 +1,7 @@
+"export.title" = "Export my data";
+"export.athleteRequired" = "Sign in as an athlete to export your data.";
+"export.intro" = "Save a copy of your club data as a JSON file. You choose where it is stored.";
+"export.action" = "Export data";
+"export.preparing" = "Preparing your export…";
+"export.failed" = "The export could not be prepared. Check your connection and try again.";
+"export.saved" = "Your data was saved.";
