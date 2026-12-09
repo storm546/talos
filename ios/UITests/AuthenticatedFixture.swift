@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import XCTest
 
@@ -59,13 +58,12 @@ struct AuthenticatedFixture {
 
         _ = try XCTUnwrap(password.waitForNonExistence(timeout: 15) ? true : nil,
                           "The sign-in sheet must close after the club accepts the credentials.")
-        // XCTest invokes interruption monitors only when an interaction is blocked.
-        // Tap the status-bar area so an unobstructed tap has no effect on the flow.
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 30, dy: 28)).tap()
+        dismissPasswordPrompt(timeout: 3)
     }
 
     func restoreGuest() {
         defer { app.terminate() }
+        dismissPasswordPrompt(timeout: 0)
         let cancelSignIn = app.navigationBars["Sign in"].buttons["Cancel"]
         if cancelSignIn.isHittable { cancelSignIn.tap() }
         let profile = app.tabBars.buttons["Profile"]
@@ -87,5 +85,13 @@ struct AuthenticatedFixture {
             profile.tap()
         }
         XCTAssertTrue(app.buttons["Sign in"].waitForExistence(timeout: 5))
+    }
+
+    private func dismissPasswordPrompt(timeout: TimeInterval) {
+        let notNow = app.sheets["Save Password?"].buttons["Not Now"].firstMatch
+        if notNow.waitForExistence(timeout: timeout) {
+            notNow.tap()
+            XCTAssertTrue(notNow.waitForNonExistence(timeout: 5), "The iOS password sheet must dismiss.")
+        }
     }
 }
