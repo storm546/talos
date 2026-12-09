@@ -5,6 +5,9 @@ package jumpscan.core
  * the oriented frame's width / height. Keep image and world landmarks separate.
  */
 object MovementAnalysis {
+    @Throws(IllegalArgumentException::class)
+    fun cameraView(name: String): JumpAnalyzer.View = JumpAnalyzer.View.valueOf(name.uppercase())
+
     @Throws(IllegalArgumentException::class, IllegalStateException::class)
     fun jump(frames: List<Frame>, test: String, aspect: Float, view: JumpAnalyzer.View): JumpAnalyzer.Analysis =
         JumpAnalyzer.analyzeWithLanding(frames, test, aspect, view)

@@ -351,13 +351,14 @@ private extension RecordedJumpAnalyzer {
         }
         let core = MovementAnalysis.shared
         do {
+            let cameraView = try core.cameraView(name: view.rawValue)
             let analysis = if let (takeoff, landing) = edges {
                 try core.reviewJump(frames: frames, test: test, aspect: clip.aspect,
-                                    view: coreView(view, auto: .auto, front: .front, side: .side),
+                                    view: cameraView,
                                     takeoffMs: takeoff, landingMs: landing)
             } else {
                 try core.jump(frames: frames, test: test, aspect: clip.aspect,
-                              view: coreView(view, auto: .auto, front: .front, side: .side))
+                              view: cameraView)
             }
             let data = Data(try core.jumpJson(analysis: analysis).utf8)
             let decoder = JSONDecoder()
@@ -378,13 +379,7 @@ private extension RecordedJumpAnalyzer {
         }
     }
 
-    static func coreView<Value>(_ view: RecordedJumpViewAngle, auto: Value, front: Value, side: Value) -> Value {
-        switch view {
-        case .auto: auto
-        case .front: front
-        case .side: side
-        }
-    }
+
 }
 
 /// Reads the Android float metadata even when AVFoundation doesn't recognize its QuickTime key.
