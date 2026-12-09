@@ -1,11 +1,13 @@
 import Foundation
 @testable import Talos
+import TalosCore
 import XCTest
 
 final class RecordedJumpPositiveTests: XCTestCase {
     func testTwenteJumpImportMatchesAndroidReference() async throws {
         let clip = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "twente-cmj-front", withExtension: "mp4"))
-        let analysis = try await RecordedJumpAnalyzer.analyze(url: clip, test: "cmj")
+        let timing = DiagnosticTiming()
+        let analysis = try await RecordedJumpAnalyzer.analyze(url: clip, test: "cmj", diagnostics: timing)
         let metrics = analysis.metrics
 
         XCTAssertFalse(analysis.truncated)
@@ -33,5 +35,13 @@ final class RecordedJumpPositiveTests: XCTestCase {
         XCTAssertGreaterThan(metrics.quality, 0.7)
         XCTAssertNotNil(metrics.kneeFlexionContactL)
         XCTAssertNotNil(metrics.kneeFlexionContactR)
+        let report = timing.summary(trial: PhoneDiagnosticTrial.all[0], kind: .jump, outcome: .measured,
+                                    targetRate: 30, observedRate: metrics.fps, quality: metrics.quality,
+                                    platform: "iPhone simulator", appReps: nil)
+        XCTAssertEqual(report.decode?.count, 80)
+        XCTAssertEqual(report.pose?.count, 80)
+        XCTAssertGreaterThan(try XCTUnwrap(report.pose?.p95), 0)
+        XCTAssertEqual(try XCTUnwrap(report.clipMilliseconds), 80_000.0 / 33, accuracy: 1)
+        XCTAssertTrue(report.completesTrial)
     }
 }
