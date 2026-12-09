@@ -214,6 +214,7 @@ private struct TechniqueView: View {
                     importJump
                     importForm
                     outdoorCardio
+                    guideLibrary(id: "technique-guide-library-link")
                     FieldTestLinks()
                     Text("technique.guest").foregroundStyle(.secondary)
                 }
@@ -226,6 +227,7 @@ private struct TechniqueView: View {
                     importJump.labelStyle(.iconOnly)
                     importForm.labelStyle(.iconOnly)
                     outdoorCardio.labelStyle(.iconOnly)
+                    guideLibrary(id: "technique-guide-library-link").labelStyle(.iconOnly)
                 }
             }
         }
@@ -251,6 +253,15 @@ private struct TechniqueView: View {
             } icon: { Image(systemName: "location") }
         }
         .accessibilityIdentifier("outdoor-cardio-link")
+    }
+
+    private func guideLibrary(id: String) -> some View {
+        NavigationLink {
+            ExerciseGuideLibraryView()
+        } label: {
+            Label { exerciseGuideText("guide.library") } icon: { Image(systemName: "books.vertical") }
+        }
+        .accessibilityIdentifier(id)
     }
 
     private var importJump: some View {
@@ -316,6 +327,12 @@ private struct TrainingView: View {
                 } icon: { Image(systemName: "figure.mind.and.body") }
             }
             .accessibilityIdentifier("yoga-training-link")
+            NavigationLink {
+                ExerciseGuideLibraryView()
+            } label: {
+                Label { exerciseGuideText("guide.library") } icon: { Image(systemName: "books.vertical") }
+            }
+            .accessibilityIdentifier("training-guide-library-link")
             if account.session?.user.role == "athlete" {
                 NavigationLink {
                     TrainingWorkoutsView()

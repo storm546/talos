@@ -24,6 +24,8 @@ targets:
         buildPhase: resources
       - path: ../app/src/main/assets/pose_landmarker_lite.task
         buildPhase: resources
+      - path: ../app/src/main/assets/exercise-guides.json
+        buildPhase: resources
     dependencies:
       - package: TalosCore
         product: TalosCore
