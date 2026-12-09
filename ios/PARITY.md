@@ -64,7 +64,7 @@ References include `GettingStarted.kt`, `StarterConditions.kt`, `Body.kt`, `Assi
 
 ### Evidence from the 9 December continuation
 
-- Track strength workout can open a private or club template and reuse its set counts, loads, previous values, rest intervals, and supersets. Completed workouts can be saved as private templates. Athletes can preview club programs in English or Bulgarian and add their workout days to private templates. Both disposable HTTPS club revisions retained the workout’s template ID, kept saved templates private, and added no extra templates when adopting a program twice. Simulator journeys cover the template and program entry points.
+- Track strength workout can open a private or club template and reuse its set counts, loads, previous values, rest intervals, and supersets. Completed workouts can be saved as private templates. Athletes can preview club programs in English or Bulgarian and add their workout days to private templates. Both disposable HTTPS club revisions retained the workout’s template ID, kept saved templates private, and added no extra templates when adopting a program twice. The public fixture also reused the original template ID after a simulated lost save acknowledgement. The focused simulator workflow runs both entry points.
 
 - Today’s primary action follows the Android order for drafts, rest, prescribed training, and check-ins. A single prescription opens directly as a draft. Multiple plans still require a choice. Starting or resuming only occurs after the user taps the action, and logging rest still requires confirmation. Swift tests cover the priority and reloading the draft.
 

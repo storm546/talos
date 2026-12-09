@@ -86,10 +86,16 @@ public extension ClubAPI {
     }
 
     func saveWorkoutTemplate(_ prescription: WorkoutTemplate.Prescription,
+                             checkingForExisting: Bool = false,
                              session: ClubSession) async throws -> WorkoutTemplate {
         try validateTrainingSession(session)
         guard prescription.isValid, prescription.items.allSatisfy({ $0.exercise == nil }) else {
             throw ClubError.invalidResponse
+        }
+        if checkingForExisting, let existing = try await workoutTemplates(session: session).first(where: {
+            $0.clubId == nil && $0.ownerId == session.user.id && $0.hasPrescription(prescription)
+        }) {
+            return existing
         }
         let encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase

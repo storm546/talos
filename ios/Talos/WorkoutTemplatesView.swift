@@ -155,12 +155,14 @@ struct SaveWorkoutTemplateButton: View {
     private func save() {
         guard !saving, !saved, let session = account.session else { return }
         let sessionID = account.sessionID
+        let checkingForExisting = failed
         saving = true
         failed = false
         Task {
             defer { saving = false }
             do {
-                _ = try await ClubAPI(server: session.server).saveWorkoutTemplate(prescription, session: session)
+                _ = try await ClubAPI(server: session.server).saveWorkoutTemplate(
+                    prescription, checkingForExisting: checkingForExisting, session: session)
                 guard account.sessionID == sessionID else { return }
                 saved = true
             } catch {
