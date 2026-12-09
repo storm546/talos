@@ -99,7 +99,7 @@ struct ExerciseGuideLibraryView: View {
         }
         .navigationTitle(exerciseGuideText("guide.title"))
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $query, prompt: exerciseGuideText("guide.search"))
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: exerciseGuideText("guide.search"))
         .task { await store.load() }
     }
 }
