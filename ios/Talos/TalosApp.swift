@@ -61,14 +61,32 @@ private struct FoodView: View {
             if account.session?.user.role == "athlete" {
                 NutritionTodayView()
             } else {
-                ContentUnavailableView("food.guest", systemImage: "fork.knife")
+                List {
+                    shoppingList
+                    Text("food.guest").foregroundStyle(.secondary)
+                }
             }
         }
         .navigationTitle("tab.food")
+        .toolbar {
+            if account.session?.user.role == "athlete" {
+                ToolbarItem(placement: .topBarLeading) { shoppingList }
+            }
+        }
+    }
+
+    private var shoppingList: some View {
+        NavigationLink {
+            ShoppingListView()
+        } label: {
+            Label { Text("shopping.title", tableName: "Shopping") } icon: { Image(systemName: "cart") }
+        }
     }
 }
 
 private struct TrainingView: View {
+    @Environment(ClubAccount.self) private var account
+
     var body: some View {
         List {
             NavigationLink {
@@ -80,6 +98,13 @@ private struct TrainingView: View {
                 IntervalTimerView()
             } label: {
                 Label("training.timers", systemImage: "timer")
+            }
+            if account.session?.user.role == "athlete" {
+                NavigationLink {
+                    TrainingWorkoutsView()
+                } label: {
+                    Label("training.workouts", systemImage: "list.bullet.clipboard")
+                }
             }
         }
         .navigationTitle("tab.training")

@@ -1,0 +1,13 @@
+"shopping.title" = "Shopping list";
+"shopping.guest" = "This guest list stays on this device. Anyone using Talos as a guest here can see and change it.";
+"shopping.local" = "This list stays on this device in your Talos account.";
+"shopping.item" = "Item to buy";
+"shopping.add" = "Add item";
+"shopping.empty" = "Your list is empty.";
+"shopping.removeChecked" = "Remove checked items";
+"shopping.retry" = "Try again";
+"shopping.invalidName" = "Enter an item name.";
+"shopping.nameTooLong %lld" = "Enter up to %lld characters.";
+"shopping.duplicate" = "This item is already on your list.";
+"shopping.full %lld" = "Your list can hold up to %lld items.";
+"shopping.storageError" = "Could not access the shopping list on this device.";
