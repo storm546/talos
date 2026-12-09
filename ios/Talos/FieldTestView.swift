@@ -29,7 +29,7 @@ struct FieldTestView: View {
             } else {
                 if !balance {
                     Picker(selection: $joint) {
-                        ForEach(FieldMeasurement.Tool.allCases.filter { $0 != .balance }) { choice in
+                        ForEach(FieldMeasurement.Tool.allCases.filter { $0.jointKey != nil }) { choice in
                             toolName(choice).tag(choice)
                         }
                     } label: { fieldText("field.joint") }
@@ -233,5 +233,6 @@ struct FieldTestLinks: View {
     var body: some View {
         NavigationLink { FieldTestView(balance: false) } label: { fieldText("field.rom") }
         NavigationLink { FieldTestView(balance: true) } label: { fieldText("field.balance") }
+        NavigationLink { SpeedTestView() } label: { fieldText("field.speed") }
     }
 }

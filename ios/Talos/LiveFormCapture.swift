@@ -75,7 +75,8 @@ final class LiveFormCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             return
         }
         do {
-            let angle = try self.configure(camera)
+            let angle = try Self.configure(session: session, camera: camera, output: output,
+                                           pixelFormat: kCVPixelFormatType_32BGRA, queue: queue, delegate: self)
             self.front = camera.position == .front
             let options = PoseLandmarkerOptions()
             options.baseOptions.modelAssetPath = model
@@ -121,14 +122,16 @@ final class LiveFormCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         }
     }
 
-    private func configure(_ camera: AVCaptureDevice) throws -> CGFloat {
+    static func configure(session: AVCaptureSession, camera: AVCaptureDevice, output: AVCaptureVideoDataOutput,
+                          pixelFormat: OSType, queue: DispatchQueue,
+                          delegate: AVCaptureVideoDataOutputSampleBufferDelegate) throws -> CGFloat {
         let input = try AVCaptureDeviceInput(device: camera)
         session.beginConfiguration()
         defer { session.commitConfiguration() }
         if session.canSetSessionPreset(.vga640x480) { session.sessionPreset = .vga640x480 }
         guard session.canAddInput(input) else { throw RecordedJumpError.analysisUnavailable }
         session.addInput(input)
-        output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+        output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: pixelFormat]
         output.alwaysDiscardsLateVideoFrames = true
         guard session.canAddOutput(output) else { throw RecordedJumpError.analysisUnavailable }
         session.addOutput(output)
@@ -144,7 +147,7 @@ final class LiveFormCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             connection.automaticallyAdjustsVideoMirroring = false
             connection.isVideoMirrored = false
         }
-        output.setSampleBufferDelegate(self, queue: queue)
+        output.setSampleBufferDelegate(delegate, queue: queue)
         return angle
     }
 
@@ -215,18 +218,22 @@ final class LiveFormCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
 
     private func stopOnQueue() {
         receiver = nil
-        output.setSampleBufferDelegate(nil, queue: nil)
-        if session.isRunning { session.stopRunning() }
-        session.beginConfiguration()
-        if session.outputs.contains(output) { session.removeOutput(output) }
-        session.inputs.forEach { session.removeInput($0) }
-        session.commitConfiguration()
+        Self.disconnect(session: session, output: output)
         landmarker = nil
         tracker = nil
         field = nil
         fieldTool = nil
         firstTime = nil
         lastTime = nil
+    }
+
+    static func disconnect(session: AVCaptureSession, output: AVCaptureVideoDataOutput) {
+        output.setSampleBufferDelegate(nil, queue: nil)
+        if session.isRunning { session.stopRunning() }
+        session.beginConfiguration()
+        if session.outputs.contains(output) { session.removeOutput(output) }
+        session.inputs.forEach { session.removeInput($0) }
+        session.commitConfiguration()
     }
 }
 #endif
