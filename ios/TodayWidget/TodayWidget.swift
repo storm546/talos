@@ -29,7 +29,9 @@ struct TodayProvider: TimelineProvider {
         let now = Date()
         let midnight = Calendar.current.startOfDay(for: now).addingTimeInterval(86_400)
         let next = min(now.addingTimeInterval(1_800), midnight)
-        completion(Timeline(entries: [TodayEntry(date: now, snapshot: Self.load())], policy: .after(next)))
+        // The empty entry at midnight keeps yesterday's projection off screen if the reload is deferred.
+        let entries = [TodayEntry(date: now, snapshot: Self.load()), TodayEntry(date: midnight, snapshot: nil)]
+        completion(Timeline(entries: entries, policy: .after(next)))
     }
 }
 
@@ -45,36 +47,45 @@ struct TodayWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: TodayEntry
 
+    private func readinessText(_ code: String?, _ lang: String?) -> String {
+        guard let code, ["good", "take_care", "still_learning", "normal"].contains(code) else {
+            return tr("widget.readiness.none", lang)
+        }
+        return tr("widget.readiness.\(code)", lang)
+    }
+
+    private func kcalText(_ eaten: Double, _ target: Double?, _ lang: String?) -> String {
+        let style = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0))
+            .locale(Locale(identifier: lang == "bg" ? "bg" : "en"))
+        let value = eaten.formatted(style) + (target.map { " / " + $0.formatted(style) } ?? "")
+        return "\(value) kcal"
+    }
+
     var body: some View {
-        let s = entry.snapshot
-        let lang = s?.language
-        VStack(alignment: .leading, spacing: 4) {
-            Text(tr("widget.title", lang)).font(.caption.bold()).foregroundStyle(.secondary)
-            if let s {
-                Text(s.readiness ?? tr("widget.readiness.none", lang))
-                    .font(.headline).lineLimit(1).privacySensitive()
+        if let s = entry.snapshot {
+            let lang = s.language
+            VStack(alignment: .leading, spacing: 4) {
+                Text(tr("widget.title", lang)).font(.caption.bold()).foregroundStyle(.secondary)
+                Text(readinessText(s.readiness, lang)).font(.headline).lineLimit(1).privacySensitive()
                 if let title = s.findingTitle, !title.isEmpty {
                     Text(title).font(.caption).lineLimit(family == .systemSmall ? 2 : 1).privacySensitive()
                 }
                 Text(s.checkedIn == true ? tr("widget.checkin.done", lang) : tr("widget.checkin.todo", lang))
-                    .font(.caption2)
+                    .font(.caption2).privacySensitive()
                 if let eaten = s.eatenKcal {
-                    let target = s.targetKcal.map { " / \(Int($0))" } ?? ""
-                    Text("\(Int(eaten))\(target) kcal").font(.caption2).privacySensitive()
+                    Text(kcalText(eaten, s.targetKcal, lang)).font(.caption2).privacySensitive()
                 }
-            } else {
-                Text(tr("widget.empty", lang)).font(.caption).foregroundStyle(.secondary)
-            }
-            if family == .systemMedium {
-                Spacer(minLength: 0)
-                if let url = URL(string: "talos://tool/checkin") {
+                if family == .systemMedium, s.checkedIn != true, let url = URL(string: "talos://tool/checkin") {
+                    Spacer(minLength: 0)
                     Link(tr("widget.checkin.open", lang), destination: url).font(.caption.bold())
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .widgetURL(URL(string: "talos://tool/today"))
+            .containerBackground(.fill.tertiary, for: .widget)
+        } else {
+            Color.clear.containerBackground(.fill.tertiary, for: .widget)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .widgetURL(URL(string: "talos://tool/today"))
-        .containerBackground(.fill.tertiary, for: .widget)
     }
 }
 

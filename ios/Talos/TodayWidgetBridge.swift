@@ -13,7 +13,7 @@ enum TodayWidgetBridge {
     static func publish(_ snapshot: TodaySnapshot) {
         guard let url = url(), let projection = TodayWidgetSnapshot(snapshot: snapshot),
               let data = try? JSONEncoder().encode(projection),
-              (try? data.write(to: url, options: [.atomic, .completeFileProtection])) != nil else { return }
+              (try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil else { return }
         WidgetCenter.shared.reloadTimelines(ofKind: TodayWidgetSnapshot.widgetKind)
     }
 

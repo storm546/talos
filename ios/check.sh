@@ -23,7 +23,7 @@ fi
 command -v swiftc >/dev/null || { echo "Install Swift 6 or use --static for localization and shell checks." >&2; exit 1; }
 
 # Check syntax in the full app and test sources, including the camera path, before Apple builds.
-find Talos AppTests UITests Sources Tests -type f -name '*.swift' -print0 |
+find Talos TodayWidget AppTests UITests Sources Tests -type f -name '*.swift' -print0 |
     xargs -0 swiftc -frontend -parse -swift-version 5 -D TALOS_CAMERA
 swiftc -typecheck Talos/TalosTool.swift
 swift test --jobs 1
