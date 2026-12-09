@@ -394,6 +394,13 @@ def install(app, h):
                 raise HTTPException(404, "Session not found")
             if row["source"] == "checkin":
                 raise HTTPException(409, "This session comes from the check-in; change it there")
+            if row["client_id"]:
+                # A phone may still have the original request queued after a lost response.
+                db.execute(
+                    "INSERT INTO offline_receipts(athlete_id, digest, erased) VALUES (?, ?, 1) "
+                    "ON CONFLICT(athlete_id, digest) DO UPDATE SET erased = 1",
+                    (user["id"], offline_receipts.digest(user["id"], "training_sessions", row["client_id"])),
+                )
             db.execute("DELETE FROM training_sessions WHERE id = ?", (session_id,))
             h.audit(db, user["id"], "training_session_deleted", session_id)
             emit(h.athlete_viewers(db, user), {"type": "training_session", "id": session_id,

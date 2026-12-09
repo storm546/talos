@@ -1,0 +1,26 @@
+package jumpscan.core
+
+/**
+ * Swift entry points for the Android analysis pipeline. Pass poses in MediaPipe order and
+ * the oriented frame's width / height. Keep image and world landmarks separate.
+ */
+object MovementAnalysis {
+    @Throws(IllegalArgumentException::class, IllegalStateException::class)
+    fun jump(frames: List<Frame>, test: String, aspect: Float, view: JumpAnalyzer.View): JumpAnalyzer.Analysis =
+        JumpAnalyzer.analyzeWithLanding(frames, test, aspect, view)
+
+    @Throws(IllegalArgumentException::class, IllegalStateException::class)
+    fun reviewJump(frames: List<Frame>, test: String, aspect: Float, view: JumpAnalyzer.View,
+        takeoffMs: Long, landingMs: Long): JumpAnalyzer.Analysis =
+        JumpAnalyzer.analyzeWithLanding(frames, test, aspect, view, takeoffMs, landingMs)
+
+    @Throws(IllegalArgumentException::class, IllegalStateException::class)
+    fun jumpJson(analysis: JumpAnalyzer.Analysis): String = analysis.metrics.toJson()
+
+    @Throws(IllegalArgumentException::class, IllegalStateException::class)
+    fun form(frames: List<Frame>, exercise: String, side: String?, aspect: Float, view: JumpAnalyzer.View): FormMetrics =
+        FormAnalyzer.analyze(frames, exercise, side, aspect, view)
+
+    @Throws(IllegalArgumentException::class, IllegalStateException::class)
+    fun formJson(metrics: FormMetrics): String = metrics.toJson()
+}

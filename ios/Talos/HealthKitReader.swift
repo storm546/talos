@@ -1,0 +1,105 @@
+import Foundation
+import HealthKit
+import TalosCore
+
+@MainActor
+final class HealthKitReader {
+    private let store = HKHealthStore()
+    let isAvailable = HKHealthStore.isHealthDataAvailable()
+
+    private let resting = HKQuantityType(.restingHeartRate)
+    private let pulse = HKQuantityType(.heartRate)
+    private let hrv = HKQuantityType(.heartRateVariabilitySDNN)
+    private let sleep = HKCategoryType(.sleepAnalysis)
+    private let weight = HKQuantityType(.bodyMass)
+    private let steps = HKQuantityType(.stepCount)
+
+    func requestReadAccess() async throws {
+        let types: Set<HKObjectType> = [resting, pulse, hrv, sleep, weight, steps, HKObjectType.workoutType()]
+        try await store.requestAuthorization(toShare: [], read: types)
+    }
+
+    func read(now: Date = Date(), calendar: Calendar = .current) async throws -> HealthPreview {
+        let today = calendar.startOfDay(for: now)
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
+        let last24Hours = now.addingTimeInterval(-86_400)
+        let bpm = HKUnit.count().unitDivided(by: .minute())
+
+        async let resting = quantities(self.resting, unit: bpm, from: last24Hours, to: now)
+        async let hrv = quantities(self.hrv, unit: .secondUnit(with: .milli), from: last24Hours, to: now)
+        async let sleep = sleepStages(from: yesterday, to: now)
+        async let weight = quantities(self.weight, unit: .gramUnit(with: .kilo), from: today, to: now)
+        async let steps = stepTotal(from: today, to: now)
+        async let workouts = workoutSamples(from: yesterday, to: now)
+
+        let stages = try await sleep
+        let restingSamples = try await resting
+        let interval = HealthPreview(now: now, calendar: calendar, asleep: stages).sleep?.period
+        let nightPulse: [HealthReading<Double>]
+        if restingSamples.isEmpty, let interval {
+            nightPulse = try await quantities(pulse, unit: bpm, from: interval.start, to: interval.end)
+        } else {
+            nightPulse = []
+        }
+
+        return try await HealthPreview(now: now, calendar: calendar, restingHeartRate: restingSamples,
+                                       pulse: nightPulse, hrvSDNN: hrv, asleep: stages,
+                                       weight: weight, steps: steps, workouts: workouts)
+    }
+
+    private func quantities(_ type: HKQuantityType, unit: HKUnit,
+                            from start: Date, to end: Date) async throws -> [HealthReading<Double>] {
+        let predicate = HKSamplePredicate.quantitySample(type: type, predicate: dates(from: start, to: end))
+        return try await samples(matching: predicate).map {
+            HealthReading(value: $0.quantity.doubleValue(for: unit), date: $0.startDate, source: source(of: $0))
+        }
+    }
+
+    private func sleepStages(from start: Date, to end: Date) async throws -> [HealthSleep] {
+        let predicate = HKSamplePredicate.categorySample(type: sleep, predicate: dates(from: start, to: end))
+        return try await samples(matching: predicate).compactMap { sample in
+            guard let stage = HKCategoryValueSleepAnalysis(rawValue: sample.value),
+                  HKCategoryValueSleepAnalysis.allAsleepValues.contains(stage) else { return nil }
+            return HealthSleep(period: DateInterval(start: sample.startDate, end: sample.endDate), source: source(of: sample))
+        }
+    }
+
+    private func workoutSamples(from start: Date, to end: Date) async throws -> [HealthWorkout] {
+        let predicate = HKSamplePredicate.workout(dates(from: start, to: end))
+        return try await samples(matching: predicate).map {
+            HealthWorkout(id: $0.uuid, start: $0.startDate, duration: $0.duration, source: source(of: $0),
+                          activity: $0.workoutActivityType.rawValue, end: $0.endDate)
+        }
+    }
+
+    private func dates(from start: Date, to end: Date) -> NSPredicate {
+        HKQuery.predicateForSamples(withStart: start, end: end, options: [.strictStartDate, .strictEndDate])
+    }
+
+    private func samples<Sample: HKSample>(matching predicate: HKSamplePredicate<Sample>) async throws -> [Sample] {
+        do {
+            return try await HKSampleQueryDescriptor(predicates: [predicate], sortDescriptors: []).result(for: store)
+        } catch let error as HKError where error.code == .errorNoData {
+            return []
+        }
+    }
+
+    private func stepTotal(from start: Date, to end: Date) async throws -> Int? {
+        let predicate = HKSamplePredicate.quantitySample(type: steps, predicate: dates(from: start, to: end))
+        let query = HKStatisticsQueryDescriptor(predicate: predicate, options: .cumulativeSum)
+        do {
+            let count = try await query.result(for: store)?.sumQuantity()?.doubleValue(for: .count()).rounded()
+            return count.flatMap(Int.init(exactly:))
+        } catch let error as HKError where error.code == .errorNoData {
+            return nil
+        }
+    }
+
+    private func source(of sample: HKSample) -> HealthSource {
+        let revision = sample.sourceRevision
+        let watch = revision.productType?.hasPrefix("Watch") == true || sample.device?.model == "Watch"
+        let publisher = revision.source
+        let name = watch && publisher.name != "Apple Watch" ? "\(publisher.name) · Apple Watch" : publisher.name
+        return HealthSource(identifier: publisher.bundleIdentifier + (watch ? "#watch" : ""), name: name)
+    }
+}

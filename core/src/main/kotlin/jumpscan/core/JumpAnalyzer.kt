@@ -209,9 +209,7 @@ object JumpAnalyzer {
                 flight.lastGround else flight.firstAir]
         }
         val rules = landing?.let { LearnedFlight.Edges(ruleStart!!.toDouble(), t[it.contact].toDouble()) }
-        val learned = if (useLearned && !manual) try {
-            LearnedFlight.predict(frames, aspect)
-        } catch (_: RuntimeException) { null } catch (_: LinkageError) { null } else null
+        val learned = if (useLearned && !manual) learnedPrediction(frames, aspect) else null
         val (automatic, uncertainTiming) = combineFlight(rules, learned, rulesUncertain, sideView)
         fun nearest(time: Double) = frames.minBy { abs(it.tMs - time) }.tMs
         val suggestion = if (!manual && rules == null) learned?.edges?.let {
@@ -368,7 +366,7 @@ object JumpAnalyzer {
         val sz = p.z[leg.ankle] - p.z[leg.knee]
         val norms = sqrt(tx * tx + ty * ty + tz * tz) * sqrt(sx * sx + sy * sy + sz * sz)
         if (norms < 1e-9) return 0.0
-        return Math.toDegrees(acos(((tx * sx + ty * sy + tz * sz) / norms).coerceIn(-1.0, 1.0)))
+        return coreDegrees(acos(((tx * sx + ty * sy + tz * sz) / norms).coerceIn(-1.0, 1.0)))
     }
 
     /**

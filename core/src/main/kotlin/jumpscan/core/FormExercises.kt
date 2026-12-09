@@ -40,8 +40,7 @@ data class FormExercise(val id: String, val nameBg: String, val nameEn: String, 
 
 object FormExercises {
     val all: List<FormExercise> by lazy {
-        val text = checkNotNull(FormExercises::class.java.getResourceAsStream("/form_exercises.json"))
-            .bufferedReader().use { it.readText() }
+        val text = readCoreAsset("form_exercises.json")
         val json = FormJsonReader(text)
         json.array().map { entry ->
             val row = entry as Map<*, *>

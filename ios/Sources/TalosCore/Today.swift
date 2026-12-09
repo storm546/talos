@@ -1,0 +1,119 @@
+import Foundation
+
+public struct TodaySummary: Decodable, Sendable {
+    public struct Readiness: Decodable, Sendable {
+        public struct Factor: Decodable, Identifiable, Sendable {
+            public struct Baseline: Decodable, Sendable { public let mean: Double? }
+
+            public let key: String
+            public let unit: String?
+            public let value: Double?
+            public let baseline: Baseline?
+            public let state: String?
+
+            public var id: String { key }
+
+            public var displayedValue: Double? {
+                guard let value else { return nil }
+                let result = unit == "ln_ms" ? exp(value) : value
+                return result.isFinite ? result : nil
+            }
+
+            private enum CodingKeys: String, CodingKey { case key, unit, value, baseline, state }
+
+            public init(from decoder: Decoder) throws {
+                let fields = try decoder.container(keyedBy: CodingKeys.self)
+                key = try fields.decode(String.self, forKey: .key)
+                unit = try fields.decodeIfPresent(String.self, forKey: .unit)
+                baseline = try fields.decodeIfPresent(Baseline.self, forKey: .baseline)
+                state = try fields.decodeIfPresent(String.self, forKey: .state)
+                // The adjustment factor carries the athlete's optional text instead of a measurement.
+                value = key == "adjustment" ? nil : try fields.decodeIfPresent(Double.self, forKey: .value)
+            }
+        }
+        public let status: String
+        public let factors: [Factor]
+    }
+
+    public struct CheckIn: Decodable, Sendable {
+        public let done: Bool
+        public let wellbeing: Int?
+        public let outOf: Int
+    }
+
+    public struct Nutrition: Decodable, Sendable {
+        public struct Macros: Decodable, Sendable {
+            public let kcal: Double?
+            public let proteinG: Double?
+        }
+        public let eaten: Macros
+        public let target: Macros?
+        public let logs: Int
+    }
+
+    public struct Training: Decodable, Sendable {
+        public let loggedLoad: Int?
+        public let daily: [Int]
+    }
+
+    public struct Weight: Decodable, Sendable {
+        public let kg: Double
+        public let trendKg: Double?
+    }
+
+    public struct Finding: Decodable, Sendable {
+        public let title: String
+        public let text: String
+    }
+
+    public let day: String
+    public let readiness: Readiness?
+    public let checkin: CheckIn?
+    public let nutrition: Nutrition?
+    public let training: Training?
+    public let weight: Weight?
+    public let findings: [Finding]
+}
+
+public struct CheckInFields: Codable, Equatable, Sendable {
+    public var sleep: Int?
+    public var fatigue: Int?
+    public var soreness: Int?
+    public var stress: Int?
+    public var mood: Int?
+    public var trainingMinutes: Int?
+    public var rpe: Int?
+    public var restingHr: Int?
+    public var hrvRmssd: Double?
+    public var bedtime: String?
+    public var wakeTime: String?
+
+    public init() {}
+
+    public var isValid: Bool {
+        guard [sleep, fatigue, soreness, stress, mood].allSatisfy({ $0.map((1...5).contains) == true }),
+              restingHr.map((25...150).contains) ?? true,
+              hrvRmssd.map({ $0.isFinite && $0 > 0 && $0 <= 300 }) ?? true,
+              (bedtime == nil) == (wakeTime == nil),
+              (trainingMinutes == nil) == (rpe == nil),
+              trainingMinutes.map((0...600).contains) ?? true, rpe.map((0...10).contains) ?? true else { return false }
+        return [bedtime, wakeTime].compactMap { $0 }.allSatisfy {
+            $0.utf8.count == 5 && $0.range(of: "^([01][0-9]|2[0-3]):[0-5][0-9]$", options: .regularExpression) != nil
+        }
+    }
+
+    public func payload() throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        return try encoder.encode(self)
+    }
+}
+
+public func talosDay(_ date: Date = Date(), timeZone: TimeZone = .current) -> String {
+    let formatter = DateFormatter()
+    formatter.calendar = Calendar(identifier: .gregorian)
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = timeZone
+    formatter.dateFormat = "yyyy-MM-dd"
+    return formatter.string(from: date)
+}

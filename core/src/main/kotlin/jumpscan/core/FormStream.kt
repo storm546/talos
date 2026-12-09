@@ -13,7 +13,8 @@ sealed interface FormEvent {
 data class FormProgress(val complete: Int = 0, val partial: Int = 0, val unclear: Int = 0,
     val holdMs: Long = 0, val inBandMs: Long = 0, val cue: String? = null)
 
-class FormStream(exercise: String, private val side: String?, private val aspect: Float,
+class FormStream @Throws(IllegalArgumentException::class, IllegalStateException::class)
+constructor(exercise: String, private val side: String?, private val aspect: Float,
     private val view: JumpAnalyzer.View = JumpAnalyzer.View.AUTO) {
     private val entry = FormExercises[exercise].also { it.validateSide(side) }
     private var signal = if (view == JumpAnalyzer.View.FRONT) entry.signalFront ?: entry.signal else entry.signal
@@ -116,6 +117,7 @@ class FormStream(exercise: String, private val side: String?, private val aspect
     private data class Cycle(val start: Long, val open: Boolean, val base: Double, var peak: Double,
         var extreme: Long, var checks: Map<String, Double?>, var turned: Boolean = false)
 
+    @Throws(IllegalArgumentException::class, IllegalStateException::class)
     fun feed(frame: Frame, report: Boolean = true): List<FormEvent> {
         check(finished == null) { "form stream already finished" }
         require(frame.landmarks.size == 33 && frame.worldLandmarks.size == 33) { "each frame needs 33 image and 33 world landmarks" }
@@ -404,6 +406,7 @@ class FormStream(exercise: String, private val side: String?, private val aspect
         events += FormEvent.End(rep)
     }
 
+    @Throws(IllegalArgumentException::class, IllegalStateException::class)
     fun finish(): FormMetrics = finished ?: finalizeMetrics().also { finished = it }
 
     private fun finalizeMetrics(): FormMetrics {
@@ -462,7 +465,7 @@ class FormStream(exercise: String, private val side: String?, private val aspect
         val steps = t.zipWithNext { a, b -> b - a }.sorted()
         val dt = (if (steps.size % 2 == 1) steps[steps.size / 2] else (steps[steps.size / 2 - 1] + steps[steps.size / 2]) / 2)
             .takeIf { it > 0 } ?: 66.0
-        val k = maxOf(1, Math.round(r.windowMs / dt).toInt())
+        val k = maxOf(1, coreRound(r.windowMs / dt).toInt())
         val smooth = if (k == 1) y else DoubleArray(y.size) { i ->
             (0 until k).sumOf { j -> y[(i - k / 2 + j).coerceIn(0, y.size - 1)] } / k
         }

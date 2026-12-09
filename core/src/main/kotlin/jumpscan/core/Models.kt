@@ -32,7 +32,7 @@ fun JumpMetrics.toJson(): String {
     fun num(v: Double?): String {
         if (v == null) return "null"
         require(v.isFinite()) { "metric is not finite" }
-        return (Math.round(v * 100) / 100.0).toString()
+        return (coreRound(v * 100) / 100.0).toString()
     }
     fun str(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
     val fields = listOf(

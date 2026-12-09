@@ -1,0 +1,202 @@
+import SwiftUI
+import TalosCore
+
+struct TodayView: View {
+    @Environment(ClubAccount.self) private var account
+    @Environment(\.locale) private var locale
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var date = Date()
+    @State private var summary: TodaySummary?
+    @State private var error = false
+    @State private var loading = false
+    @State private var revision = 0
+
+    private var day: String { talosDay(date) }
+    private var language: String { locale.language.languageCode?.identifier == "bg" ? "bg" : "en" }
+    private var request: String { "\(day):\(language):\(revision)" }
+
+    var body: some View {
+        Group {
+            if let session = account.session, session.user.role == "athlete" {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        Text(date.formatted(.dateTime.weekday(.wide).day().month().locale(locale)))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        if let readiness = summary?.readiness {
+                            readinessPanel(readiness)
+                        }
+                        if error {
+                            Label("today.error", systemImage: "exclamationmark.circle")
+                            Button("common.retry") { revision += 1 }
+                        }
+                        if loading && summary == nil { ProgressView() }
+                        NavigationLink {
+                            CheckInView(day: day) { revision += 1 }
+                        } label: {
+                            Label(summary?.checkin?.done == true ? "today.editCheckIn" : "today.checkIn",
+                                  systemImage: "list.bullet.clipboard")
+                                .padding(.vertical, 6)
+                        }
+                        .buttonStyle(SignalButtonStyle())
+
+                        if let summary {
+                            measurements(summary)
+                            ForEach(Array(summary.findings.enumerated()), id: \.offset) { _, finding in
+                                DisclosureGroup {
+                                    Text(finding.text)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(.top, 6)
+                                } label: {
+                                    Text(finding.title)
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: 640)
+                    .padding(20)
+                    .frame(maxWidth: .infinity)
+                }
+                .refreshable { date = Date(); await load(request) }
+                .task(id: request) { await load(request) }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active { date = Date(); revision += 1 }
+                }
+            } else {
+                List {
+                    Section {
+                        NavigationLink {
+                            ToolkitView()
+                        } label: {
+                            Label("training.toolkit", systemImage: "function")
+                        }
+                        if let session = account.session, let web = URL(string: "/", relativeTo: session.server) {
+                            Link(destination: web) {
+                                Label("today.dashboard", systemImage: "safari")
+                            }
+                        } else {
+                            NavigationLink {
+                                SignInView()
+                            } label: {
+                                Label("profile.signIn", systemImage: "person.crop.circle")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .background(colorScheme == .dark ? Color(red: 0.071, green: 0.075, blue: 0.082) :
+                        Color(red: 0.906, green: 0.898, blue: 0.878))
+        .navigationTitle("tab.today")
+    }
+
+    private func readinessPanel(_ readiness: TodaySummary.Readiness) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("today.readiness").font(.subheadline)
+            Text(readinessTitle(readiness.status))
+                .font(.system(.title, design: .monospaced, weight: .bold))
+                .accessibilityAddTraits(.isHeader)
+            ForEach(readiness.factors.filter { $0.displayedValue != nil }) { factor in
+                if let value = factor.displayedValue {
+                    LabeledContent {
+                        let amount = value.formatted(.number.precision(.fractionLength(0...1)).locale(locale))
+                        Text(amount + " " + unit(factor.unit))
+                            .font(.body.monospacedDigit())
+                            .foregroundStyle(Color(red: 1, green: 0.83, blue: 0))
+                    } label: {
+                        Text(factorTitle(factor.key))
+                    }
+                }
+            }
+        }
+        .foregroundStyle(Color(red: 0.925, green: 0.918, blue: 0.894))
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(red: 0.043, green: 0.047, blue: 0.051), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func measurements(_ current: TodaySummary) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let nutrition = current.nutrition, let kcal = nutrition.eaten.kcal, nutrition.logs > 0 {
+                LabeledContent {
+                    Text(kcal, format: .number.precision(.fractionLength(0)))
+                } label: { Text("today.energy") }
+            }
+            if let load = current.training?.loggedLoad {
+                LabeledContent {
+                    Text(load, format: .number)
+                } label: { Text("today.load") }
+            }
+            if let weight = current.weight {
+                LabeledContent {
+                    Text(weight.kg, format: .number.precision(.fractionLength(1)))
+                } label: { Text("today.weight") }
+            }
+        }
+        .monospacedDigit()
+    }
+
+    private func readinessTitle(_ status: String) -> LocalizedStringKey {
+        switch status {
+        case "good": "readiness.good"
+        case "normal": "readiness.normal"
+        case "take_care": "readiness.takeCare"
+        case "still_learning": "readiness.learning"
+        default: "readiness.noData"
+        }
+    }
+
+    private func factorTitle(_ key: String) -> LocalizedStringKey {
+        switch key {
+        case "wellbeing": "today.wellbeing"
+        case "resting_hr": "today.restingHeartRate"
+        case "hrv": "today.hrv"
+        case "jump": "today.jump"
+        case "sleep": "checkIn.sleep"
+        default: LocalizedStringKey(key)
+        }
+    }
+
+    private func unit(_ value: String?) -> String {
+        switch value {
+        case "bpm": language == "bg" ? "уд./мин" : "bpm"
+        case "ms", "ln_ms": language == "bg" ? "мс" : "ms"
+        case "cm": language == "bg" ? "см" : "cm"
+        default: ""
+        }
+    }
+
+    private func load(_ expected: String) async {
+        guard let session = account.session, !Task.isCancelled else { return }
+        let sessionID = account.sessionID
+        let query = [URLQueryItem(name: "day", value: day), URLQueryItem(name: "language", value: language)]
+        let previousDay = summary?.day
+        if let previousDay, previousDay != day { summary = nil }
+        error = false
+        loading = true
+        defer { if request == expected { loading = false } }
+        do {
+            let result: TodaySummary = try await ClubAPI(server: session.server).request(
+                "/api/me/today", token: session.token, query: query
+            )
+            guard !Task.isCancelled, account.sessionID == sessionID, request == expected else { return }
+            summary = result
+        } catch {
+            guard !Task.isCancelled, account.sessionID == sessionID, request == expected else { return }
+            if (error as? ClubError) == .http(401) { try? account.expire(sessionID) }
+            self.error = true
+        }
+    }
+}
+
+struct SignalButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(Color(red: 0.067, green: 0.067, blue: 0.067))
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background(Color(red: 1, green: 0.83, blue: 0), in: RoundedRectangle(cornerRadius: 8))
+            .opacity(configuration.isPressed ? 0.8 : 1)
+    }
+}

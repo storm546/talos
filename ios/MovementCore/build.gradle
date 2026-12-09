@@ -1,0 +1,61 @@
+import groovy.json.JsonOutput
+import org.jetbrains.kotlin.gradle.plugin.mpp.apple.XCFrameworkConfig
+
+plugins {
+    // Kotlin/Native 2.4 supports Xcode 26.4. The Android Gradle project uses its own compiler.
+    id 'org.jetbrains.kotlin.multiplatform' version '2.4.21'
+}
+
+def coreDir = layout.projectDirectory.dir('../../core/src/main')
+def assets = ['form_exercises.json', 'jumpscan/core/airborne-v1.txt']
+def generatedSources = layout.buildDirectory.dir('generated/core-assets')
+
+def embedCoreAssets = tasks.register('embedCoreAssets') {
+    inputs.files(assets.collect { coreDir.file("resources/${it}") })
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(generatedSources)
+    doLast {
+        def source = generatedSources.get().file('CoreAssets.kt').asFile
+        source.parentFile.mkdirs()
+        source.withWriter('UTF-8') { writer ->
+            writer.println('package jumpscan.core')
+            writer.println('internal fun readCoreAsset(path: String): String = when (path) {')
+            assets.each { path ->
+                writer.println("    ${JsonOutput.toJson(path)} -> listOf(")
+                def contents = coreDir.file("resources/${path}").asFile.getText('UTF-8')
+                contents.toList().collate(4000).each { chunk ->
+                    def literal = JsonOutput.toJson(chunk.join()).replace('$', '\\$')
+                    writer.println("        ${literal},")
+                }
+                writer.println('    ).joinToString("")')
+            }
+            writer.println('    else -> error("Unknown core asset: $path")')
+            writer.println('}')
+        }
+    }
+}
+
+kotlin {
+    jvmToolchain(17)
+    jvm()
+
+    def framework = new XCFrameworkConfig(project, 'TalosMovement')
+    [iosArm64(), iosSimulatorArm64(), iosX64()].each { appleTarget ->
+        appleTarget.binaries.framework {
+            baseName = 'TalosMovement'
+            isStatic = true
+            framework.add(it)
+        }
+    }
+
+    sourceSets {
+        commonMain {
+            kotlin.srcDir(coreDir.dir('kotlin'))
+            kotlin.exclude('**/Batch.kt', '**/FormBatch.kt', '**/JvmCorePlatform.kt')
+            kotlin.srcDir(files(generatedSources).builtBy(embedCoreAssets))
+        }
+        commonTest.dependencies {
+            implementation 'org.jetbrains.kotlin:kotlin-test:2.4.21'
+        }
+    }
+}
