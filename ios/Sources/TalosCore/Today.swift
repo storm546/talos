@@ -150,6 +150,7 @@ public struct TodaySummary: Decodable, Sendable {
     public let records: [WeekOverview.Record]?
     public let body: Body?
     public let form: Form?
+    public let figure: TodayMuscleFigure?
     public let week: Week?
     public let unread: Int?
     public let findings: [Finding]
