@@ -256,7 +256,7 @@ struct NutritionTodayView: View {
 
     private func entryRow(_ entry: NutritionDiary.Entry, selection: Request) -> some View {
         let name = foodName(entry)
-        HStack {
+        return HStack {
             LabeledContent {
                 calories(entry.kcal).monospacedDigit()
             } label: {
