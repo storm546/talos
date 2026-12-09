@@ -144,6 +144,14 @@ struct TodayView: View {
             } else {
                 List {
                     Section {
+                        if account.session == nil {
+                            NavigationLink {
+                                StarterWorkoutView()
+                            } label: {
+                                Label { Text("starter.today", tableName: "StarterWorkout") } icon: { Image(systemName: "figure.strengthtraining.functional") }
+                            }
+                            .accessibilityIdentifier("today-starter-workout")
+                        }
                         NavigationLink {
                             ToolkitView()
                         } label: {
