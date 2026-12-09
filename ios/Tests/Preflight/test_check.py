@@ -44,11 +44,10 @@ class PreflightTests(unittest.TestCase):
                 '    }\n'
                 '}\n'
             )
-            results = {"testNodes": [{"name": "testFixture()", "result": "Skipped"}]}
             self.assertEqual(check.authenticated_tests(), {"testFixture"})
-            self.assertEqual(check.check_authenticated_results(results), ["testFixture"])
-            results["testNodes"][0]["result"] = "Passed"
-            self.assertEqual(check.check_authenticated_results(results), [])
+            path = "TalosUITests/ExampleUITests/testFixture"
+            self.assertEqual(check.check_authenticated_results([(path, "Skipped")]), ["testFixture"])
+            self.assertEqual(check.check_authenticated_results([(path, "Passed")]), [])
 
     def test_core_type_requires_import_in_each_swift_file(self):
         with tempfile.TemporaryDirectory() as root, patch.object(check, "IOS", Path(root)):
@@ -62,6 +61,28 @@ class PreflightTests(unittest.TestCase):
             self.assertIn("Capture.swift:3: add 'import TalosCore' for FieldMeasurement", check.check_core_imports()[0])
             source.write_text("import TalosCore\n" + source.read_text())
             self.assertEqual(check.check_core_imports(), [])
+
+    def test_targeted_retry_requires_the_selected_method(self):
+        selection = "TalosUITests/ExampleUITests/testFailedJourney"
+        test = {"nodeType": "Test Case", "name": "testFailedJourney()", "result": "Passed"}
+        suite = {"nodeType": "Test Suite", "name": "AnotherUITests", "children": [test]}
+        bundle = {"nodeType": "UI test bundle", "name": "TalosUITests", "children": [suite]}
+        nodes = [{"nodeType": "Test Plan", "children": [bundle]}]
+        self.assertEqual(check.check_authenticated_results(check.test_cases(nodes), selection), [selection])
+        suite["name"] = "ExampleUITests"
+        self.assertEqual(check.check_authenticated_results(check.test_cases(nodes), selection), [])
+        test["result"] = "Failed"
+        self.assertEqual(check.check_authenticated_results(check.test_cases(nodes), selection), [selection])
+
+    def test_selection_checks_the_target_and_class_before_the_mac_job(self):
+        check.validate_selection("TalosUITests/TalosLaunchTests/testGuestShoppingListSurvivesRelaunch")
+        for path in (
+            "TalosUITests/TalosLaunchTests",
+            "TalosUITests/TalosLaunchTests/testTypo",
+            "TalosAppTests/TalosLaunchTests/testGuestShoppingListSurvivesRelaunch",
+        ):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                check.validate_selection(path)
 
 
 if __name__ == "__main__":

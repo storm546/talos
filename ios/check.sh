@@ -8,7 +8,7 @@ if [[ $# -gt 1 || ( $# -eq 1 && "$1" != --static ) ]]; then
 fi
 
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s Tests/Preflight
-python3 check.py
+python3 check.py --only-testing "${TALOS_ONLY_TESTING:-}"
 for script in check.sh test-simulator.sh test-auth-fixture.sh; do
     bash -n "$script"
 done

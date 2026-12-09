@@ -31,12 +31,16 @@ on:
         type: choice
         default: full
         options: [preflight, compile, full]
+      only_test:
+        description: Optional XCTest path such as TalosUITests/ExampleUITests/testExample
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
-  group: ios-simulator-${{ github.ref }}
+  group: ios-simulator-${{ github.ref }}-${{ github.event_name }}-${{ inputs.stage || 'full' }}-${{ inputs.only_test || 'all' }}
   cancel-in-progress: true
 
 jobs:
@@ -46,6 +50,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check localization, Swift and fixture integrity
+        env:
+          TALOS_ONLY_TESTING: ${{ inputs.only_test }}
         run: ./ios/check.sh
 
   iphone:
@@ -121,7 +127,7 @@ jobs:
           path: ios/build/SourcePackages
           key: ${{ steps.packages.outputs.cache-primary-key }}
       - name: Test the shared movement core
-        if: env.TALOS_RUN_FULL == 'true'
+        if: env.TALOS_RUN_FULL == 'true' && !inputs.only_test
         working-directory: ios
         run: ./test-simulator.sh --movement-tests
       - uses: actions/setup-python@v6
@@ -136,9 +142,10 @@ jobs:
         working-directory: ios
         env:
           TALOS_AUTH_FIXTURE: '1'
+          TALOS_ONLY_TESTING: ${{ inputs.only_test }}
         run: ./test-simulator.sh --test-built
       - name: Build unsigned iPhone release
-        if: env.TALOS_RUN_FULL == 'true'
+        if: env.TALOS_RUN_FULL == 'true' && !inputs.only_test
         working-directory: ios
         env:
           TALOS_REUSE_MOVEMENT: '1'
