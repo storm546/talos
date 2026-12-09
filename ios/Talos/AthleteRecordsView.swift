@@ -23,6 +23,9 @@ struct AthleteRecordsView: View {
                 } else if displayedOwner != account.sessionID || !failed {
                     ProgressView { athleteRecordText("records.loading") }
                 }
+                NavigationLink {
+                    ClubLeaderboardView()
+                } label: { leaderboardText("leaderboard.title") }
             } else {
                 athleteRecordText("records.athleteRequired")
             }
