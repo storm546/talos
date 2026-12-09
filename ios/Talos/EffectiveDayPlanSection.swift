@@ -19,9 +19,6 @@ struct EffectiveDayPlanSection: View {
     @State private var loadFailed = false
     @State private var changeFailed = false
     @State private var saving = false
-    @State private var showingAdjustment = false
-    @State private var mode = EffectiveDayPlan.Mode.lighter
-    @State private var reason = EffectiveDayPlan.Reason.tired
     @State private var revision = 0
 
     private var day: String { talosDay(date) }
@@ -61,15 +58,13 @@ struct EffectiveDayPlanSection: View {
                     }
                 }
                 if !snapshot.offline && plan.mode != .rest && !plan.plans.isEmpty {
-                    Button {
-                        mode = .lighter
-                        reason = .tired
-                        showingAdjustment = true
+                    NavigationLink {
+                        DayPlanAdjustmentView { mode, reason in save(mode, reason: reason) }
                     } label: { planText("dayPlan.adjust") }
                     .accessibilityIdentifier("day-plan-adjust")
                 }
                 if !snapshot.offline && plan.mode != nil {
-                    Button { save(nil) } label: { planText("dayPlan.restore") }
+                    Button { save(nil, reason: .tired) } label: { planText("dayPlan.restore") }
                         .accessibilityIdentifier("day-plan-restore")
                 }
             } else if loadFailed {
@@ -88,37 +83,6 @@ struct EffectiveDayPlanSection: View {
             if phase == .active {
                 date = Date()
                 revision += 1
-            }
-        }
-        .sheet(isPresented: $showingAdjustment) {
-            NavigationStack {
-                Form {
-                    Picker(selection: $mode) {
-                        planText("dayPlan.lighter").tag(EffectiveDayPlan.Mode.lighter)
-                        planText("dayPlan.rest").tag(EffectiveDayPlan.Mode.rest)
-                    } label: { planText("dayPlan.choice") }
-                    .accessibilityIdentifier("day-plan-mode")
-                    Picker(selection: $reason) {
-                        planText("dayPlan.ill").tag(EffectiveDayPlan.Reason.ill)
-                        planText("dayPlan.aches").tag(EffectiveDayPlan.Reason.aches)
-                        planText("dayPlan.tired").tag(EffectiveDayPlan.Reason.tired)
-                        planText("dayPlan.busy").tag(EffectiveDayPlan.Reason.busy)
-                    } label: { planText("dayPlan.reason") }
-                }
-                .navigationTitle(planText("dayPlan.adjust"))
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button { showingAdjustment = false } label: { planText("dayPlan.cancel") }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button {
-                            showingAdjustment = false
-                            save(mode)
-                        } label: { planText("dayPlan.save") }
-                        .accessibilityIdentifier("day-plan-save")
-                    }
-                }
             }
         }
     }
@@ -167,7 +131,7 @@ struct EffectiveDayPlanSection: View {
         }
     }
 
-    private func save(_ choice: EffectiveDayPlan.Mode?) {
+    private func save(_ choice: EffectiveDayPlan.Mode?, reason: EffectiveDayPlan.Reason) {
         guard !saving, account.session == session else { return }
         let selectedDay = day
         guard selectedDay == talosDay(Date()) else {
@@ -175,7 +139,6 @@ struct EffectiveDayPlanSection: View {
             return
         }
         let sessionID = account.sessionID
-        let selectedReason = reason
         saving = true
         changeFailed = false
         Task {
@@ -187,7 +150,7 @@ struct EffectiveDayPlanSection: View {
             let api = ClubAPI(server: session.server)
             do {
                 if let choice {
-                    try await api.adjustDayPlan(selectedDay, mode: choice, reason: selectedReason, session: session)
+                    try await api.adjustDayPlan(selectedDay, mode: choice, reason: reason, session: session)
                 } else {
                     try await api.clearDayPlanAdjustment(selectedDay, session: session)
                 }
@@ -202,8 +165,41 @@ struct EffectiveDayPlanSection: View {
     private func number(_ value: Double) -> String {
         value.formatted(.number.precision(.fractionLength(0...2)).locale(locale))
     }
+}
 
-    private func planText(_ key: LocalizedStringKey) -> Text {
-        Text(key, tableName: "DayPlan")
+private struct DayPlanAdjustmentView: View {
+    let save: (EffectiveDayPlan.Mode, EffectiveDayPlan.Reason) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var mode = EffectiveDayPlan.Mode.lighter
+    @State private var reason = EffectiveDayPlan.Reason.tired
+
+    var body: some View {
+        Form {
+            Picker(selection: $mode) {
+                planText("dayPlan.lighter").tag(EffectiveDayPlan.Mode.lighter)
+                planText("dayPlan.rest").tag(EffectiveDayPlan.Mode.rest)
+            } label: { planText("dayPlan.choice") }
+            .pickerStyle(.inline)
+            .accessibilityIdentifier("day-plan-mode")
+            Picker(selection: $reason) {
+                planText("dayPlan.ill").tag(EffectiveDayPlan.Reason.ill)
+                planText("dayPlan.aches").tag(EffectiveDayPlan.Reason.aches)
+                planText("dayPlan.tired").tag(EffectiveDayPlan.Reason.tired)
+                planText("dayPlan.busy").tag(EffectiveDayPlan.Reason.busy)
+            } label: { planText("dayPlan.reason") }
+            Button {
+                save(mode, reason)
+                dismiss()
+            } label: { planText("dayPlan.save") }
+            .accessibilityIdentifier("day-plan-save")
+        }
+        .navigationTitle(planText("dayPlan.adjust"))
+        .navigationBarTitleDisplayMode(.inline)
+        .privacySensitive()
     }
+}
+
+private func planText(_ key: LocalizedStringKey) -> Text {
+    Text(key, tableName: "DayPlan")
 }
