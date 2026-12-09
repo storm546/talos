@@ -25,12 +25,12 @@ final class ClubAccount {
         TodayOfflineCache.snapshot.beginSession(session, restored: true)
     }
 
-    func signIn(server: String, email: String, password: String) async throws {
+    func signIn(server: String, email: String, password: String, isCurrent: () -> Bool) async throws {
         let start = sessionID
         let api = ClubAPI(server: try ClubAPI.serverURL(server))
         let newSession = try await api.login(email: email, password: password)
         try Task.checkCancellation()
-        guard start == sessionID else { throw CancellationError() }
+        guard start == sessionID, isCurrent() else { throw CancellationError() }
         try store(newSession)
         TodayOfflineCache.snapshot.beginSession(newSession)
         sessionID = UUID()

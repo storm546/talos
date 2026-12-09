@@ -2,7 +2,8 @@ import SwiftUI
 import TalosCore
 
 struct SignInView: View {
-    var onSuccess: () -> Void = {}
+    let isCurrent: () -> Bool
+    let onSuccess: () -> Void
 
     @Environment(ClubAccount.self) private var account
     @Environment(\.dismiss) private var dismiss
@@ -36,8 +37,14 @@ struct SignInView: View {
         }
         .navigationTitle("profile.signIn")
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("common.cancel") { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) {
+                Button("common.cancel") {
+                    submission?.cancel()
+                    dismiss()
+                }
+            }
         }
+        .interactiveDismissDisabled(submission != nil)
         .onDisappear {
             submission?.cancel()
             password = ""
@@ -50,7 +57,7 @@ struct SignInView: View {
         submission = Task {
             defer { submission = nil }
             do {
-                try await account.signIn(server: server, email: email, password: password)
+                try await account.signIn(server: server, email: email, password: password, isCurrent: isCurrent)
                 onSuccess()
                 dismiss()
             } catch ClubError.invalidServer {

@@ -10,6 +10,7 @@ struct TechniqueHistoryView: View {
     }
 
     private let limit = 20
+    let requestSignIn: () -> Void
     @Environment(ClubAccount.self) private var account
     @State private var kind: TechniqueHistoryEntry.Kind
     @State private var offset = 0
@@ -19,10 +20,10 @@ struct TechniqueHistoryView: View {
     @State private var entries: [TechniqueHistoryEntry] = []
     @State private var catalogue: [String: FormHistoryExercise] = [:]
     @State private var hasOlder = false
-    @State private var signingIn = false
 
-    init(kind: TechniqueHistoryEntry.Kind = .jumps) {
+    init(kind: TechniqueHistoryEntry.Kind = .jumps, requestSignIn: @escaping () -> Void) {
         _kind = State(initialValue: kind)
+        self.requestSignIn = requestSignIn
     }
 
     private var request: Request {
@@ -81,13 +82,10 @@ struct TechniqueHistoryView: View {
                     techniqueText("technique.athleteRequired")
                 } actions: {
                     if account.session == nil {
-                        Button { signingIn = true } label: { techniqueText("technique.signIn") }
+                        Button(action: requestSignIn) { techniqueText("technique.signIn") }
                     }
                 }
             }
-        }
-        .sheet(isPresented: $signingIn) {
-            NavigationStack { SignInView() }
         }
         .navigationTitle(techniqueText("technique.title"))
     }

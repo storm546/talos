@@ -25,7 +25,8 @@ final class TalosToolUITests: XCTestCase {
         app.launch()
         defer { fixture.restoreGuest() }
 
-        app.open(try XCTUnwrap(URL(string: "talos://tool/checkin")))
+        let link = try XCTUnwrap(URL(string: "talos://tool/checkin"))
+        app.open(link)
         let server = app.textFields["Club server URL"]
         XCTAssertTrue(server.waitForExistence(timeout: 10))
         let expected = try XCTUnwrap(ProcessInfo.processInfo.environment["TALOS_TEST_SERVER_URL"])
@@ -37,14 +38,23 @@ final class TalosToolUITests: XCTestCase {
         password.tap()
         password.typeText("demo1234\n")
 
-        XCTAssertTrue(app.navigationBars["Check in"].waitForExistence(timeout: 15))
+        let checkIn = app.navigationBars["Check in"]
+        XCTAssertTrue(checkIn.waitForExistence(timeout: 15))
         let rating = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", "Sleep", "Sleep,")).firstMatch
         XCTAssertTrue(rating.waitForExistence(timeout: 12))
 
-        app.tabBars.buttons["Profile"].tap()
-        app.buttons["Sign out"].tap()
+        let profile = app.tabBars.buttons["Profile"]
+        XCTAssertTrue(profile.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        profile.tap()
+        XCTAssertTrue(app.navigationBars["Profile"].waitForExistence(timeout: 10))
+        let signOut = app.buttons["Sign out"]
+        XCTAssertTrue(signOut.waitForExistence(timeout: 10))
+        signOut.tap()
         XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.navigationBars["Check in"].exists)
+
+        app.open(link)
+        XCTAssertTrue(server.waitForExistence(timeout: 10))
+        XCTAssertFalse(checkIn.exists)
     }
 }
