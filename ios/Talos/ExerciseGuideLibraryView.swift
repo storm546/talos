@@ -35,11 +35,13 @@ private let presetKey = "exerciseGuide.equipmentPreset"
 struct ExerciseGuideLibraryView: View {
     @Environment(\.locale) private var locale
     @AppStorage(presetKey) private var presetName = EquipmentPreset.any.rawValue
-    @State private var library: ExerciseGuideLibrary?
-    @State private var loadFailed = false
+    @State private var store = ExerciseGuideStore.shared
     @State private var query = ""
 
     private var preset: EquipmentPreset { EquipmentPreset(rawValue: presetName) ?? .any }
+
+    private var library: ExerciseGuideLibrary? { store.library }
+    private var loadFailed: Bool { store.failed }
 
     private var shown: [ExerciseGuide] {
         guard let library else { return [] }
@@ -98,19 +100,54 @@ struct ExerciseGuideLibraryView: View {
         .navigationTitle(exerciseGuideText("guide.title"))
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, prompt: exerciseGuideText("guide.search"))
-        .task { await load() }
+        .task { await store.load() }
     }
+}
 
-    private func load() async {
-        guard library == nil else { return }
+/// One bundle load shared by the library and every guide link.
+@MainActor @Observable
+final class ExerciseGuideStore {
+    static let shared = ExerciseGuideStore()
+
+    private(set) var library: ExerciseGuideLibrary?
+    private(set) var failed = false
+    private var loading = false
+
+    func load() async {
+        guard library == nil, !loading else { return }
+        loading = true
+        defer { loading = false }
         let data = await Task.detached {
             Bundle.main.url(forResource: "exercise-guides", withExtension: "json").flatMap { try? Data(contentsOf: $0) }
         }.value
         if let data, let loaded = try? ExerciseGuideLibrary(data: data) {
             library = loaded
         } else {
-            loadFailed = true
+            failed = true
         }
+    }
+}
+
+/// Quiet link to the built-in guide for a stock exercise; nothing unless one of `names` is an exact guide name.
+struct ExerciseGuideLink: View {
+    let names: [String]
+
+    @Environment(\.locale) private var locale
+    @State private var store = ExerciseGuideStore.shared
+
+    var body: some View {
+        Group {
+            if let library = store.library, let guide = names.lazy.compactMap({ library.guide(named: $0) }).first {
+                NavigationLink {
+                    ExerciseGuideDetail(guide: guide, library: library)
+                } label: {
+                    exerciseGuideText("guide.title").font(.footnote)
+                }
+                .accessibilityLabel(Text(verbatim: "\(exerciseGuideString("guide.title")): \(guide.title(language: exerciseGuideLanguage(locale)))"))
+                .accessibilityIdentifier("exercise-guide-link")
+            }
+        }
+        .task { await store.load() }
     }
 }
 
