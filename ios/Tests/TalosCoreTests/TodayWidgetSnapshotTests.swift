@@ -44,8 +44,38 @@ final class TodayWidgetSnapshotTests: XCTestCase {
         XCTAssertNil(TodaySnapshot.Scope(session: try session(), day: "2026-12-09", language: "fr"))
     }
 
+    func testWidgetCheckInLinkParsesAndIsScopedToGrant() throws {
+        let nonce = "6F1C0E2A-1B7D-4E54-9C3A-0D5B7A1E2F10"
+        let widget = try XCTUnwrap(project(nonce: nonce))
+        let url = try XCTUnwrap(widget.checkInURL)
+        let link = try XCTUnwrap(WidgetCheckInLink(url: url))
+        XCTAssertEqual(link, WidgetCheckInLink(nonce: nonce, day: "2026-12-09"))
+        let grant = WidgetLinkGrant(nonce: nonce, owner: "o#4", day: "2026-12-09")
+        XCTAssertTrue(link.isAuthorized(by: grant, owner: "o#4", today: "2026-12-09"))
+        XCTAssertFalse(link.isAuthorized(by: grant, owner: "o#5", today: "2026-12-09"))
+        XCTAssertFalse(link.isAuthorized(by: grant, owner: nil, today: "2026-12-09"))
+        XCTAssertFalse(link.isAuthorized(by: nil, owner: "o#4", today: "2026-12-09"))
+        XCTAssertFalse(link.isAuthorized(by: grant, owner: "o#4", today: "2026-12-10"))
+        let newer = WidgetLinkGrant(nonce: UUID().uuidString, owner: "o#4", day: "2026-12-09")
+        XCTAssertFalse(link.isAuthorized(by: newer, owner: "o#4", today: "2026-12-09"))
+        for bad in ["talos://tool/checkin", "talos://widget-checkin", "talos://widget-checkin?nonce=x&day=2026-12-09",
+                    "talos://widget-checkin?nonce=\(nonce)&day=today", "talos://widget-checkin?nonce=\(nonce)&day=2026-12-09&a=1",
+                    "https://widget-checkin?nonce=\(nonce)&day=2026-12-09", "talos://u@widget-checkin?nonce=\(nonce)&day=2026-12-09"] {
+            XCTAssertNil(WidgetCheckInLink(url: try XCTUnwrap(URL(string: bad))), bad)
+        }
+    }
+
+    func testLegacyProjectionWithoutNonceDecodesAndHasNoLink() throws {
+        let json = String(decoding: try JSONEncoder().encode(try XCTUnwrap(project(nonce: nil))), as: UTF8.self)
+        XCTAssertFalse(json.contains("linkNonce"))
+        let decoded = try JSONDecoder().decode(TodayWidgetSnapshot.self, from: Data(json.utf8))
+        XCTAssertNil(decoded.linkNonce)
+        XCTAssertNil(decoded.checkInURL)
+        XCTAssertNotNil(try project()?.linkNonce)
+    }
+
     private func project(findings: String = "[]", status: String = "good", target: String = "2400",
-                         language: String = "en") throws -> TodayWidgetSnapshot? {
+                         language: String = "en", nonce: String? = UUID().uuidString) throws -> TodayWidgetSnapshot? {
         let scope = try XCTUnwrap(TodaySnapshot.Scope(session: session(), day: "2026-12-09", language: language))
         let body = Data(#"""
         {"day":"2026-12-09","language":"\#(language)","role":"athlete","findings":\#(findings),"unread":2,
@@ -53,7 +83,7 @@ final class TodayWidgetSnapshotTests: XCTestCase {
          "nutrition":{"eaten":{"kcal":1200},"target":{"kcal":\#(target)},"logs":3},
          "next_session":{"id":38,"title":"Jump","starts_at":"2026-12-10T09:00:00+02:00","place":"Main gym","test":"cmj"}}
         """#.utf8)
-        return TodayWidgetSnapshot(snapshot: try TodaySnapshot(scope: scope, response: body))
+        return TodayWidgetSnapshot(snapshot: try TodaySnapshot(scope: scope, response: body), linkNonce: nonce)
     }
 
     private func session() throws -> ClubSession {

@@ -64,7 +64,10 @@ private struct TalosTabs: View {
             resetForSession()
         }
         .onOpenURL { url in
-            if let tool = TalosTool.link(url) { open(tool) }
+            if let link = WidgetCheckInLink(url: url) {
+                let owner = TodaySnapshot.Scope(session: account.session, day: link.day, language: "en")?.owner
+                open(link.isAuthorized(by: TodayWidgetBridge.grant(), owner: owner, today: talosDay()) ? .checkin : .today)
+            } else if let tool = TalosTool.link(url) { open(tool) }
         }
         .onChange(of: shortcuts.selection, initial: true) { _, _ in
             if let tool = shortcuts.take() { open(tool) }

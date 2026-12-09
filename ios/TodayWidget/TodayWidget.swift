@@ -75,7 +75,7 @@ struct TodayWidgetView: View {
                 if let eaten = s.eatenKcal {
                     Text(kcalText(eaten, s.targetKcal, lang)).font(.caption2).privacySensitive()
                 }
-                if family == .systemMedium, s.checkedIn != true, let url = URL(string: "talos://tool/checkin") {
+                if family == .systemMedium, s.checkedIn != true, let url = s.checkInURL {
                     Spacer(minLength: 0)
                     Link(tr("widget.checkin.open", lang), destination: url).font(.caption.bold())
                 }
