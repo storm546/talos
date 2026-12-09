@@ -21,7 +21,7 @@ To run the movement and Swift package suites, build Talos, and exercise the offl
 ./test-simulator.sh
 ```
 
-The script selects an available iPhone on the newest installed iOS runtime. Set `SIMULATOR_UDID` to target a specific iPhone. The same script runs in GitHub Actions on Apple Silicon. Google’s MediaPipe binary provides arm64 device and arm64 simulator slices. Use a native Apple Silicon shell for simulator testing. On an Intel Mac, use `--prepare` and select an iOS device destination to compile the device build.
+The script selects an available iPhone on the newest installed iOS runtime. Set `SIMULATOR_UDID` to target a specific iPhone. The same script runs in GitHub Actions on Apple Silicon. Google’s MediaPipe binary provides arm64 device and arm64 simulator slices. Use a native Apple Silicon shell for simulator testing. On either Mac architecture, run `./test-simulator.sh --device` for an unsigned Release build against the iPhone SDK. This command prepares the movement framework and builds the app without an attached iPhone or simulator. A physical install still requires signing.
 
 The app’s pose models are bundled directly from the Android asset files. See the [movement core guide](MovementCore/README.md) for framework and capture details.
 
