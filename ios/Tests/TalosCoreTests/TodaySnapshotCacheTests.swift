@@ -36,6 +36,40 @@ final class TodaySnapshotCacheTests: XCTestCase {
     }
 
     @MainActor
+    func testDayPlanCacheRestoresOnlyMatchingScopeAndRejectsLateWrites() async throws {
+        let key = "TodaySnapshotCacheTests.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: key))
+        defer { defaults.removePersistentDomain(forName: key) }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(key)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let path = directory.appendingPathComponent("snapshot.json")
+        let athlete = try session()
+        let expected = try scope(athlete)
+        let plan = try JSONDecoder().decode(EffectiveDayPlan.self, from: Data("""
+        {"day":"2026-12-09","mode":"rest","plans":[]}
+        """.utf8))
+        let cache = TodaySnapshotCache(defaults: defaults) { path }
+        cache.beginSession(athlete)
+        try cache.saveDayPlan(plan, for: expected, version: cache.version)
+        let reopened = TodaySnapshotCache(defaults: defaults) { path }
+        reopened.beginSession(athlete, restored: true)
+        let oldVersion = reopened.version
+        XCTAssertEqual(reopened.loadDayPlan(expected), plan)
+        XCTAssertNil(reopened.loadDayPlan(try scope(athlete, day: "2026-12-10")))
+        XCTAssertNil(reopened.loadDayPlan(try scope(athlete, language: "bg")))
+        XCTAssertNil(reopened.loadDayPlan(try scope(session(id: 5))))
+        XCTAssertNil(reopened.loadDayPlan(try scope(session(server: "https://other.example"))))
+        reopened.invalidate(for: athlete)
+        XCTAssertNil(reopened.loadDayPlan(expected))
+        XCTAssertThrowsError(try reopened.saveDayPlan(plan, for: expected, version: oldVersion))
+        try reopened.saveDayPlan(plan, for: expected, version: reopened.version)
+        reopened.beginSession(nil)
+        XCTAssertNil(reopened.loadDayPlan(expected))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("day-plan.json").path))
+    }
+
+    @MainActor
     func testInvalidationAndSignOutRejectAlreadyFetchedToday() async throws {
         let key = "TodaySnapshotCacheTests.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: key))

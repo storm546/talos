@@ -60,9 +60,14 @@ public struct TodaySnapshot: Codable, Sendable {
 #endif
 @MainActor
 public final class TodaySnapshotCache {
-    private struct Stored: Codable {
+    private struct Stored<Value: Codable>: Codable {
         let version: UUID
-        let snapshot: TodaySnapshot
+        let snapshot: Value
+    }
+
+    private struct CachedPlan: Codable {
+        let scope: TodaySnapshot.Scope
+        let plan: EffectiveDayPlan
     }
 
     private let file: () throws -> URL
@@ -83,16 +88,41 @@ public final class TodaySnapshotCache {
     }
 
     public func load(_ scope: TodaySnapshot.Scope) -> TodaySnapshot? {
-        guard scope.owner == owner,
-              let data = try? Data(contentsOf: file()),
-              let stored = try? JSONDecoder().decode(Stored.self, from: data),
-              stored.version == version, stored.snapshot.scope == scope,
-              (try? stored.snapshot.summary()) != nil else { return nil }
-        return stored.snapshot
+        guard scope.owner == owner, let snapshot: TodaySnapshot = read(from: file),
+              snapshot.scope == scope, (try? snapshot.summary()) != nil else { return nil }
+        return snapshot
     }
 
     public func save(_ snapshot: TodaySnapshot, version expected: UUID) throws {
-        guard snapshot.scope.owner == owner, expected == version else { throw CancellationError() }
+        guard snapshot.scope.owner == owner else { throw CancellationError() }
+        try write(snapshot, to: file, version: expected)
+    }
+
+    public func loadDayPlan(_ scope: TodaySnapshot.Scope) -> EffectiveDayPlan? {
+        guard scope.owner == owner, let snapshot: CachedPlan = read(from: dayPlanFile),
+              snapshot.scope == scope else { return nil }
+        return try? snapshot.plan.validated(day: scope.day)
+    }
+
+    public func saveDayPlan(_ plan: EffectiveDayPlan, for scope: TodaySnapshot.Scope, version expected: UUID) throws {
+        guard scope.owner == owner else { throw CancellationError() }
+        let snapshot = CachedPlan(scope: scope, plan: try plan.validated(day: scope.day))
+        try write(snapshot, to: dayPlanFile, version: expected)
+    }
+
+    private func dayPlanFile() throws -> URL {
+        try file().deletingLastPathComponent().appendingPathComponent("day-plan.json")
+    }
+
+    private func read<Value: Codable>(from file: () throws -> URL) -> Value? {
+        guard let data = try? Data(contentsOf: file()),
+              let stored = try? JSONDecoder().decode(Stored<Value>.self, from: data),
+              stored.version == version else { return nil }
+        return stored.snapshot
+    }
+
+    private func write<Value: Codable>(_ snapshot: Value, to file: () throws -> URL, version expected: UUID) throws {
+        guard expected == version else { throw CancellationError() }
         #if os(iOS)
         let options: Data.WritingOptions = [.atomic, .completeFileProtection]
         #else
@@ -112,5 +142,6 @@ public final class TodaySnapshotCache {
         version = UUID()
         defaults.set(version.uuidString, forKey: Self.versionKey)
         if let url = try? file() { try? FileManager.default.removeItem(at: url) }
+        if let url = try? dayPlanFile() { try? FileManager.default.removeItem(at: url) }
     }
 }
