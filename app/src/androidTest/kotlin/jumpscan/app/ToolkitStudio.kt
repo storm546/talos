@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageButton
@@ -81,8 +82,27 @@ internal class ToolkitStudio(private val test: Instrumentation, private val serv
         fun scroll(fraction: Float) = test.runOnMainSync {
             (host.page.parent as ScrollView).let { it.scrollTo(0, (host.page.height * fraction).toInt()) }
         }
-        fun click(predicate: (View) -> Boolean) = test.runOnMainSync { views(host.window.decorView).first(predicate).performClick() }
-        fun button(label: Int) = click { it is Button && it.text == host.getString(label) }
+        fun click(label: String, predicate: (View) -> Boolean) {
+            var clicked = false
+            test.runOnMainSync { clicked = views(host.page).firstOrNull(predicate)?.performClick() == true }
+            check(clicked) { "Could not click $label on ${state.get(host)}" }
+        }
+        fun button(label: Int) = host.getString(label).let { title ->
+            click(title) { it is Button && it.text.toString().equals(title, ignoreCase = true) }
+        }
+        fun addSelectedExercise() {
+            val label = host.getString(R.string.guide_add)
+            val automation = test.uiAutomation
+            val deadline = SystemClock.uptimeMillis() + 5000
+            do {
+                val control = automation.rootInActiveWindow?.findAccessibilityNodeInfosByText(label)?.firstOrNull {
+                    it.isVisibleToUser && it.isClickable && it.text.toString().equals(label, ignoreCase = true)
+                }
+                if (control?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) return
+                SystemClock.sleep(100)
+            } while (SystemClock.uptimeMillis() < deadline)
+            error("Could not add exercise from the guide")
+        }
         try {
             // The password field masks typed characters.
             test.runOnMainSync {
@@ -98,12 +118,15 @@ internal class ToolkitStudio(private val test: Instrumentation, private val serv
             scroll(1f); shot("hub-groups", "form")
             // Workout: empty start, two exercises from the picker, three sets each.
             test.runOnMainSync { host.workoutStart() }; shot("workout-start", "gym")
-            click { it.isClickable && views(it).any { v -> v is android.widget.TextView && v.text == host.getString(R.string.workout_empty) } }
+            button(R.string.workout_empty)
             wait("workout")
-            val names = listOf("Клякане със щанга", "Лежанка")
+            val names = if (language == "bg") listOf("Клякане със щанга", "Лежанка") else listOf("Back squat", "Bench press")
             for (name in names) {
                 test.runOnMainSync { host.exercisePicker() }; wait("workout_pick")
-                click { it.isClickable && views(it).any { v -> v is android.widget.TextView && v.text == name } && it !is ScrollView }
+                click(name) { it.isClickable && it !is ScrollView && views(it).any { v ->
+                    v is android.widget.TextView && v.text.toString() == name
+                } }
+                addSelectedExercise()
                 wait("workout")
             }
             SystemClock.sleep(500)
