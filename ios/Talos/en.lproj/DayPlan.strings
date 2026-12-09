@@ -14,7 +14,6 @@
 "dayPlan.aches" = "Aches or soreness";
 "dayPlan.tired" = "Tired";
 "dayPlan.busy" = "Short on time";
-"dayPlan.cancel" = "Cancel";
 "dayPlan.save" = "Save adjustment";
 "dayPlan.retry" = "Try again";
 "dayPlan.offline" = "Offline. Showing the plan saved on this device.";
