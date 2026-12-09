@@ -40,6 +40,8 @@ public struct PhoneDiagnosticRun: Codable, Identifiable, Sendable {
     public let decode: Latency?
     public let pose: Latency?
     public let skippedFrames: Int?
+    public let batteryStartPercent: Double?
+    public let batteryEndPercent: Double?
     public let thermal: String
     public let platform: String
     public let model: String
@@ -49,6 +51,7 @@ public struct PhoneDiagnosticRun: Codable, Identifiable, Sendable {
     public init(trial: PhoneDiagnosticTrial, kind: Kind, outcome: Outcome, targetRate: Int? = nil,
                 observedRate: Double? = nil, quality: Double? = nil, clipMilliseconds: Double? = nil,
                 elapsedMilliseconds: Double, decode: Latency? = nil, pose: Latency? = nil, skippedFrames: Int? = nil,
+                batteryStartPercent: Double? = nil, batteryEndPercent: Double? = nil,
                 thermal: String, platform: String, model: String, appReps: Int? = nil) {
         id = UUID()
         self.trial = trial.id
@@ -64,6 +67,8 @@ public struct PhoneDiagnosticRun: Codable, Identifiable, Sendable {
         self.decode = decode
         self.pose = pose
         self.skippedFrames = skippedFrames
+        self.batteryStartPercent = batteryStartPercent
+        self.batteryEndPercent = batteryEndPercent
         self.thermal = thermal
         self.platform = platform
         self.model = model
@@ -80,7 +85,7 @@ public struct PhoneDiagnosticRun: Codable, Identifiable, Sendable {
     }
 
     public static func csv(_ runs: [Self]) -> String {
-        let header = "trial,kind,status,platform,model,thermal,view,planned_fps,target_fps,observed_fps,quality,clip_ms,wall_ms,decoded_frames,decode_mean_ms,decode_p95_ms,analysed_frames,pose_mean_ms,pose_p95_ms,skipped_frames,app_reps,human_reps"
+        let header = "trial,kind,status,platform,model,thermal,view,planned_fps,target_fps,observed_fps,quality,clip_ms,wall_ms,decoded_frames,decode_mean_ms,decode_p95_ms,analysed_frames,pose_mean_ms,pose_p95_ms,skipped_frames,app_reps,human_reps,battery_start_pct,battery_end_pct"
         let rows = runs.map { run in
             let values = [
                 String(run.trial), run.kind.rawValue, run.outcome.rawValue, cell(run.platform), cell(run.model),
@@ -88,7 +93,8 @@ public struct PhoneDiagnosticRun: Codable, Identifiable, Sendable {
                 number(run.observedRate), number(run.quality), number(run.clipMilliseconds),
                 number(run.elapsedMilliseconds), integer(run.decode?.count), number(run.decode?.mean),
                 number(run.decode?.p95), integer(run.pose?.count), number(run.pose?.mean), number(run.pose?.p95),
-                integer(run.skippedFrames), integer(run.appReps), integer(run.humanReps)
+                integer(run.skippedFrames), integer(run.appReps), integer(run.humanReps),
+                number(run.batteryStartPercent), number(run.batteryEndPercent)
             ]
             return values.joined(separator: ",")
         }
