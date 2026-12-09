@@ -3,8 +3,15 @@ import Foundation
 public struct TodaySummary: Decodable, Sendable {
     public struct Readiness: Decodable, Sendable {
         public struct Factor: Decodable, Identifiable, Sendable {
-            public struct Baseline: Decodable, Sendable { public let mean: Double? }
+            public struct Baseline: Decodable, Sendable {
+                public let mean: Double?
+                public let n: Int?
+                public let needed: Int?
+            }
+            public struct Sleep: Decodable, Sendable { public let hours: Double? }
 
+            public let adjustment: String?
+            public let sleep: Sleep?
             public let key: String
             public let unit: String?
             public let value: Double?
@@ -19,7 +26,7 @@ public struct TodaySummary: Decodable, Sendable {
                 return result.isFinite ? result : nil
             }
 
-            private enum CodingKeys: String, CodingKey { case key, unit, value, baseline, state }
+            private enum CodingKeys: String, CodingKey { case key, unit, value, baseline, state, sleep }
 
             public init(from decoder: Decoder) throws {
                 let fields = try decoder.container(keyedBy: CodingKeys.self)
@@ -28,6 +35,8 @@ public struct TodaySummary: Decodable, Sendable {
                 baseline = try fields.decodeIfPresent(Baseline.self, forKey: .baseline)
                 state = try fields.decodeIfPresent(String.self, forKey: .state)
                 // The adjustment factor carries the athlete's optional text instead of a measurement.
+                adjustment = key == "adjustment" ? try fields.decodeIfPresent(String.self, forKey: .value) : nil
+                sleep = try fields.decodeIfPresent(Sleep.self, forKey: .sleep)
                 value = key == "adjustment" ? nil : try fields.decodeIfPresent(Double.self, forKey: .value)
             }
         }

@@ -59,3 +59,11 @@
 "nutrition.discardPending" = "Премахнете чакащия запис";
 "nutrition.discardConfirm" = "Да се премахне ли чакащият запис?";
 "nutrition.discardDetail" = "Това премахва копието от устройството. Ако клубът вече е запазил записа, той ще остане в дневника.";
+"nutrition.quickAdd" = "Бърз запис";
+"nutrition.quickName" = "Име на храната (по избор)";
+"nutrition.invalidQuick" = "Въведете до 100 знака, над 0 и до 10 000 ккал и до 1000 г за всеки макронутриент.";
+"nutrition.queueTitle" = "Неизпратени записи за храна";
+"nutrition.queueCount %lld" = "Неизпратени записи за храна (%lld)";
+"nutrition.queueEmpty" = "Няма неизпратени записи за храна.";
+"nutrition.queueFull" = "Изпратете или премахнете неизпратени записи, преди да добавите още.";
+"nutrition.queueRetryConsent" = "Опитайте отново след даване на съгласие";

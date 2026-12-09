@@ -1,12 +1,13 @@
 import AVFoundation
 import AudioToolbox
 import SwiftUI
+import TalosCore
 import UIKit
 
 @MainActor
 struct LiveJumpCameraView: View {
     let instructions: Text
-    let onRecord: (ImportedJumpMovie, Int) -> Void
+    let onRecord: (ImportedJumpMovie, Int, ReadinessJumpObservation?) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -62,7 +63,7 @@ struct LiveJumpCameraView: View {
         }
         .onChange(of: camera.finished?.id) { _, _ in
             guard let result = camera.takeResult() else { return }
-            onRecord(result.movie, result.rate)
+            onRecord(result.movie, result.rate, result.startedAt)
             dismiss()
         }
         .onChange(of: scenePhase) { _, phase in
@@ -138,6 +139,7 @@ private final class LiveJumpCameraModel: ObservableObject {
         let id = UUID()
         let movie: ImportedJumpMovie
         let rate: Int
+        let startedAt: ReadinessJumpObservation?
     }
 
     @Published private(set) var stage = Stage.preparing
@@ -251,7 +253,8 @@ private final class LiveJumpCameraModel: ObservableObject {
             guard let self, !closed else { return }
             sequence?.cancel()
             switch result {
-            case .success(let movie): finished = Output(movie: movie, rate: rate)
+            case .success(let result):
+                finished = Output(movie: result.movie, rate: rate, startedAt: result.startedAt)
             case .failure: stage = .failed
             }
         })
@@ -268,8 +271,10 @@ private final class JumpMovieRecorder: NSObject, AVCaptureFileOutputRecordingDel
     private var device: AVCaptureDevice?
     private var formats: [Int: AVCaptureDevice.Format] = [:]
     private var movie: ImportedJumpMovie?
+    private var recordingStartedAt: ReadinessJumpObservation?
     private var started: (@MainActor @Sendable () -> Void)?
-    private var completed: (@MainActor @Sendable (Result<ImportedJumpMovie, Failure>) -> Void)?
+    private var completed: (@MainActor @Sendable
+        (Result<(movie: ImportedJumpMovie, startedAt: ReadinessJumpObservation?), Failure>) -> Void)?
     private var closed = false
 
     func prepare(preferredRate: Int,
@@ -303,7 +308,8 @@ private final class JumpMovieRecorder: NSObject, AVCaptureFileOutputRecordingDel
     }
 
     func start(onStart: @escaping @MainActor @Sendable () -> Void,
-               completion: @escaping @MainActor @Sendable (Result<ImportedJumpMovie, Failure>) -> Void) {
+               completion: @escaping @MainActor @Sendable
+                   (Result<(movie: ImportedJumpMovie, startedAt: ReadinessJumpObservation?), Failure>) -> Void) {
         queue.async {
             guard !self.closed, self.session.isRunning, !self.output.isRecording, self.movie == nil else {
                 Task { @MainActor in completion(.failure(.recording)) }
@@ -339,8 +345,10 @@ private final class JumpMovieRecorder: NSObject, AVCaptureFileOutputRecordingDel
 
     func fileOutput(_ output: AVCaptureFileOutput, didStartRecordingTo fileURL: URL,
                     from connections: [AVCaptureConnection]) {
+        let startedAt = ReadinessJumpObservation(date: Date(), timeZone: .current)
         queue.async {
             guard !self.closed, let started = self.started else { return }
+            self.recordingStartedAt = startedAt
             Task { @MainActor in started() }
         }
     }
@@ -351,6 +359,7 @@ private final class JumpMovieRecorder: NSObject, AVCaptureFileOutputRecordingDel
         queue.async {
             defer {
                 self.movie = nil
+                self.recordingStartedAt = nil
                 self.started = nil
                 self.completed = nil
             }
@@ -359,7 +368,8 @@ private final class JumpMovieRecorder: NSObject, AVCaptureFileOutputRecordingDel
                 Task { @MainActor in completed(.failure(.recording)) }
                 return
             }
-            Task { @MainActor in completed(.success(movie)) }
+            let startedAt = self.recordingStartedAt
+            Task { @MainActor in completed(.success((movie, startedAt))) }
         }
     }
 

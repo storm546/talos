@@ -36,6 +36,7 @@ final class TodayContractTests: XCTestCase {
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let today = try decoder.decode(TodaySummary.self, from: response)
         XCTAssertNil(today.readiness?.factors.first?.value)
+        XCTAssertEqual(today.readiness?.factors.first?.adjustment, "Travel")
         let hrv = try XCTUnwrap(today.readiness?.factors[1].displayedValue)
         XCTAssertEqual(hrv, 40, accuracy: 0.0001)
         XCTAssertEqual(today.readiness?.factors.last?.value, 56.3)

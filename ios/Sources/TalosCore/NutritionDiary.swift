@@ -170,16 +170,6 @@ public extension ClubAPI {
         }
     }
 
-    func logFood(_ log: NutritionDiary.FoodLogWrite, session: ClubSession) async throws {
-        guard session.server == server, session.user.role == "athlete" else {
-            throw ClubError.invalidResponse
-        }
-        let entry: NutritionDiary.Entry = try await request("/api/food-logs", method: "POST",
-                                                            token: session.token, body: log.payload())
-        guard entry.id > 0, entry.athleteId == session.user.id, entry.day == log.day,
-              entry.clientId == log.clientId else { throw ClubError.invalidResponse }
-    }
-
     func nutritionDiary(day: String, session: ClubSession) async throws -> NutritionDiary {
         guard session.server == server, session.user.role == "athlete" else {
             throw ClubError.invalidResponse

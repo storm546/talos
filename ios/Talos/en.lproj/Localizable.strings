@@ -108,3 +108,10 @@
 "checkIn.effort.10" = "10 · Max";
 "training.workouts" = "Workout history";
 "technique.importJump" = "Analyze jump video";
+"today.adjustment" = "Plan adjustment";
+"today.factor.better" = "Better than usual";
+"today.factor.worse" = "Less favourable than usual";
+"today.factor.usual" = "As usual";
+"today.factor.learning %lld %lld" = "Learning, %1$lld of %2$lld days";
+"today.factor.missing" = "Not entered today";
+"today.sleepHours %@" = "%@ hours of sleep";
