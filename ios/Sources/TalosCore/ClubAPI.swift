@@ -79,8 +79,9 @@ public struct ClubAPI: Sendable {
     }
 
     public func request<Response: Decodable>(_ path: String, method: String = "GET", token: String? = nil,
-                                             query: [URLQueryItem] = [], body: Data? = nil) async throws -> Response {
-        let data = try await send(path, method: method, token: token, query: query, body: body)
+                                             query: [URLQueryItem] = [], body: Data? = nil,
+                                             timeout: TimeInterval = 30) async throws -> Response {
+        let data = try await send(path, method: method, token: token, query: query, body: body, timeout: timeout)
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         return try decoder.decode(Response.self, from: data)
@@ -92,7 +93,7 @@ public struct ClubAPI: Sendable {
     }
 
     private func send(_ path: String, method: String, token: String?, query: [URLQueryItem] = [],
-                      body: Data? = nil) async throws -> Data {
+                      body: Data? = nil, timeout: TimeInterval = 30) async throws -> Data {
         let validated = try Self.serverURL(server.absoluteString)
         guard var url = URLComponents(url: validated, resolvingAgainstBaseURL: false), path.hasPrefix("/") else {
             throw ClubError.invalidServer
@@ -100,7 +101,7 @@ public struct ClubAPI: Sendable {
         url.path += path
         if !query.isEmpty { url.queryItems = query }
         guard let endpoint = url.url else { throw ClubError.invalidServer }
-        var request = URLRequest(url: endpoint)
+        var request = URLRequest(url: endpoint, timeoutInterval: timeout)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }

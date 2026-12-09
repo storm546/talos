@@ -64,6 +64,8 @@ References include `GettingStarted.kt`, `StarterConditions.kt`, `Body.kt`, `Assi
 
 ### Evidence from the 9 December continuation
 
+- Today requests the club’s daily briefing separately and expands the full text on demand. The client recognizes stale responses and shows a protected saved copy on connection failure. The server continues to decide when a briefing can be generated. Swift tests cover response validation and invalidation on sign-out.
+
 - The Today workout link opens the current prescription and starts a draft with the plan’s exercises, sets, reps, and loads. An existing draft takes precedence. The Swift package tests cover draft preservation, the plan ID on saved sets, and eviction of a protected offline plan on invalidation or sign-out. Cached plans require the same athlete, server, date, and language. Disposable HTTPS clubs on both the public and stage server revisions passed lighter, rest, restore, and retry checks. The simulator journey uses a synthetic prescription available any weekday.
 
 - JVM replay passed three speed timing checks covering crossing interpolation, reaction false starts and camera gaps, and sprint sound travel. The Swift package passed 102 tests. The Swift client saved synthetic sprint, agility, and reaction measurements to the public-branch fixture over HTTPS and verified that repeated submissions preserved one record per trial.

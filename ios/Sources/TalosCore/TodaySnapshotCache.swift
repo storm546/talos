@@ -65,6 +65,11 @@ public final class TodaySnapshotCache {
         let snapshot: Value
     }
 
+    private struct CachedBriefing: Codable {
+        let scope: TodaySnapshot.Scope
+        let briefing: TodayBriefing
+    }
+
     private struct CachedPlan: Codable {
         let scope: TodaySnapshot.Scope
         let plan: EffectiveDayPlan
@@ -114,6 +119,27 @@ public final class TodaySnapshotCache {
         try file().deletingLastPathComponent().appendingPathComponent("day-plan.json")
     }
 
+    public func loadBriefing(_ scope: TodaySnapshot.Scope) -> TodayBriefing? {
+        guard scope.owner == owner, let snapshot: CachedBriefing = read(from: briefingFile),
+              snapshot.scope == scope, snapshot.briefing.advice != nil else { return nil }
+        return try? snapshot.briefing.validated(day: scope.day)
+    }
+
+    public func saveBriefing(_ briefing: TodayBriefing, for scope: TodaySnapshot.Scope, version expected: UUID) throws {
+        guard scope.owner == owner else { throw CancellationError() }
+        let snapshot = CachedBriefing(scope: scope, briefing: try briefing.validated(day: scope.day))
+        try write(snapshot, to: briefingFile, version: expected)
+    }
+
+    public func clearBriefing(for scope: TodaySnapshot.Scope) {
+        guard loadBriefing(scope) != nil, let url = try? briefingFile() else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    private func briefingFile() throws -> URL {
+        try file().deletingLastPathComponent().appendingPathComponent("briefing.json")
+    }
+
     private func read<Value: Codable>(from file: () throws -> URL) -> Value? {
         guard let data = try? Data(contentsOf: file()),
               let stored = try? JSONDecoder().decode(Stored<Value>.self, from: data),
@@ -143,5 +169,6 @@ public final class TodaySnapshotCache {
         defaults.set(version.uuidString, forKey: Self.versionKey)
         if let url = try? file() { try? FileManager.default.removeItem(at: url) }
         if let url = try? dayPlanFile() { try? FileManager.default.removeItem(at: url) }
+        if let url = try? briefingFile() { try? FileManager.default.removeItem(at: url) }
     }
 }

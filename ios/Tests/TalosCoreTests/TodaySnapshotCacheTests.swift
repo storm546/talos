@@ -70,6 +70,41 @@ final class TodaySnapshotCacheTests: XCTestCase {
     }
 
     @MainActor
+    func testBriefingCacheClearsOnMissingTextAndSessionChange() async throws {
+        let key = "TodaySnapshotCacheTests.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: key))
+        defer { defaults.removePersistentDomain(forName: key) }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(key)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let athlete = try session()
+        let expected = try scope(athlete)
+        let cache = TodaySnapshotCache(defaults: defaults) { directory.appendingPathComponent("snapshot.json") }
+        let decoder = JSONDecoder()
+        let plan = try decoder.decode(TodayBriefing.self, from: Data("""
+        {"day":"2026-12-09","text":"Review the plan.","stale":false}
+        """.utf8))
+        let absent = try decoder.decode(TodayBriefing.self, from: Data("""
+        {"day":"2026-12-09","text":null,"stale":false}
+        """.utf8))
+
+        cache.beginSession(athlete)
+        let version = cache.version
+        try cache.saveBriefing(plan, for: expected, version: version)
+        XCTAssertEqual(cache.loadBriefing(expected), plan)
+        XCTAssertNil(cache.loadBriefing(try scope(athlete, language: "bg")))
+        try cache.saveBriefing(absent, for: expected, version: version)
+        XCTAssertNil(cache.loadBriefing(expected))
+        try cache.saveBriefing(plan, for: expected, version: version)
+        cache.clearBriefing(for: expected)
+        XCTAssertNil(cache.loadBriefing(expected))
+        try cache.saveBriefing(plan, for: expected, version: version)
+        cache.beginSession(nil)
+        XCTAssertNil(cache.loadBriefing(expected))
+        XCTAssertThrowsError(try cache.saveBriefing(plan, for: expected, version: version))
+    }
+
+    @MainActor
     func testInvalidationAndSignOutRejectAlreadyFetchedToday() async throws {
         let key = "TodaySnapshotCacheTests.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: key))
