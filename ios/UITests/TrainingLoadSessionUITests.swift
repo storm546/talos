@@ -41,7 +41,7 @@ final class TrainingLoadSessionUITests: XCTestCase {
 
     @MainActor
     private func sessionRow(containing text: String, in app: XCUIApplication) -> XCUIElement {
-        app.cells.containing(.any, matching: NSPredicate(format: "identifier == %@ AND label CONTAINS %@",
+        app.cells.containing(NSPredicate(format: "identifier == %@ AND label CONTAINS %@",
                                                           "training-session-row", text)).firstMatch
     }
 
