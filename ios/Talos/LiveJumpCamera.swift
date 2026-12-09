@@ -244,8 +244,8 @@ private final class LiveJumpCameraModel: ObservableObject {
                 // Capture an upright baseline before telling the athlete to jump.
                 do { try await Task.sleep(for: .seconds(1)) }
                 catch { return }
-                guard stage == .recording, !closed else { return }
-                stage = .cue
+                guard self.stage == .recording, !self.closed else { return }
+                self.stage = .cue
                 AudioServicesPlaySystemSound(1104)
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
             }
