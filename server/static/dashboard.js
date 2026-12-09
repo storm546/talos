@@ -259,6 +259,13 @@ const date = value => value ? new Date(value.length === 10 ? value + 'T12:00:00'
   .toLocaleDateString(locale(), {year:'numeric', month:'2-digit', day:'2-digit'}).replace(/\s*г\.+$/, '') : '—';
 const time = value => new Date(value).toLocaleTimeString(locale(), {hour:'2-digit', minute:'2-digit'});
 const dateTime = value => value ? date(value) + ', ' + time(value) : '—';
+function jumpDates(jump) {
+  const receipt = dateTime(jump.created_at);
+  const localDay = jump.observed_local_day;
+  const recorded = jump.observation_source === 'camera' && localDay ? t('jumpObserved') + ' ' + date(localDay) :
+    jump.observation_source === 'unknown' ? t('jumpObservationUnknown') : null;
+  return recorded ? [recorded, t('jumpSynced') + ' ' + receipt] : [receipt];
+}
 // Two-line date for session tables: date above a small time, so the column stays narrow.
 function sessionWhen(iso) {
   const cell = node('td', null, 'nowrap');
@@ -507,10 +514,10 @@ async function loadView(view, liveRefresh) {
   const staff = state.user.role !== 'athlete';
   if (view === 'team') {
     const teamDay = apiDay();
+    const recent = new URLSearchParams({to:new Date().toISOString(), include_cancelled:'false', order:'desc', limit:'1'});
     const [athletes, todayCheckins, sessions, teamFlights] = await Promise.all([
-      allPages('/api/athletes'), api('/api/checkins/team?day=' + teamDay), allPages('/api/sessions'), api('/api/jumps?limit=100')]);
-    const lastSession = sessions.filter(session => !session.cancelled && Date.parse(session.starts_at) <= Date.now())
-      .sort((first, second) => Date.parse(second.starts_at) - Date.parse(first.starts_at))[0];
+      allPages('/api/athletes'), api('/api/checkins/team?day=' + teamDay), api('/api/sessions?' + recent), api('/api/jumps?limit=100')]);
+    const lastSession = sessions[0];
     const lastReport = lastSession ? await api('/api/sessions/' + lastSession.id + '/report') : null;
     data = {athletes, todayCheckins, lastSession, lastReport, teamFlights, teamDay};
   }
@@ -643,11 +650,13 @@ function athleteLink(athlete, name) {
 }
 Object.assign(dictionary.en, {
   teamFollowup:'Follow-up', teamMissingCheckins:'Missing check-ins', teamUnfinishedTests:'Unfinished tests',
-  teamEveryoneChecked:'Everyone checked in today.', teamAthleteHistory:'Athlete history', teamMore:'More'
+  teamEveryoneChecked:'Everyone checked in today.', teamAthleteHistory:'Athlete history', teamMore:'More',
+  jumpObserved:'Recorded', jumpObservationUnknown:'Capture date unknown', jumpSynced:'Synced'
 });
 Object.assign(dictionary.bg, {
   teamFollowup:'За проследяване', teamMissingCheckins:'Липсващи отбелязвания', teamUnfinishedTests:'Незавършени тестове',
-  teamEveryoneChecked:'Днес всички са се отбелязали.', teamAthleteHistory:'Дневник на спортиста', teamMore:'Още'
+  teamEveryoneChecked:'Днес всички са се отбелязали.', teamAthleteHistory:'Дневник на спортиста', teamMore:'Още',
+  jumpObserved:'Заснет на', jumpObservationUnknown:'Датата на заснемане е неизвестна', jumpSynced:'Синхронизиран на'
 });
 function teamDisclosure(id, title, count) {
   const wrap = node('details', null, 'team-disclosure');
@@ -814,7 +823,7 @@ function today(content) {
   const session = overviewCard(t('tdNextSession'), s ? s.title : null, s ? dateTime(s.starts_at) + (s.place ? ' · ' + s.place : '') : t('tdNoSession'), 'club', 'card-subject');
   const messages = overviewCard(t('tdMessages'), data.unread ? String(data.unread) : null, t(data.unread ? 'tdUnread' : 'tdNoUnread'), 'more');
   const jump = state.jumps[0];
-  const jumpCard = overviewCard(t('latestJump'), jump ? t(jump.test) : null, jump ? dateTime(jump.created_at) : t('noData'), 'index', 'card-subject');
+  const jumpCard = overviewCard(t('latestJump'), jump ? t(jump.test) : null, jump ? jumpDates(jump).join(' · ') : t('noData'), 'index', 'card-subject');
   if (jump && (!jump.flight_time_ms || jump.warnings.includes('no_flight_detected'))) {
     jumpCard.append(node('p', t('no_flight_detected'), 'muted'));
   } else if (jump) for (const [field, label] of [['jump_height_cm','height'], ['flight_time_ms','flight'],
@@ -1077,7 +1086,28 @@ function history(content) {
     }content.append(details('baseline',baselines.wrap));
     const grid=table(historyColumns.map(([,label])=>label),t('history'));
     [...grid.head.children].slice(2, -1).forEach(cell => { cell.className = 'num'; });
-    for(const jump of state.jumps){const row=node('tr');for(const [key]of historyColumns){const value=jump[key];const cell=node('td',key==='created_at'?date(value):key==='test'?t(value):key==='warnings'?(value.map(t).join(', ')||t('none')):format(value,key));if(key==='warnings'&&value.length)cell.className='warning';else if(!['created_at','test','warnings'].includes(key))cell.className='num';row.append(cell);}grid.body.append(row);}content.append(grid.wrap);
+    for (const jump of state.jumps) {
+      const row = node('tr');
+      for (const [key] of historyColumns) {
+        const value = jump[key];
+        const cell = node('td');
+        if (key === 'created_at') {
+          const [label, receipt] = jumpDates(jump);
+          cell.textContent = receipt ? label : date(value);
+          if (receipt) cell.append(node('br'), node('small', receipt, 'muted'));
+        } else if (key === 'test') cell.textContent = t(value);
+        else if (key === 'warnings') {
+          cell.textContent = value.map(t).join(', ') || t('none');
+          if (value.length) cell.className = 'warning';
+        } else {
+          cell.textContent = format(value, key);
+          cell.className = 'num';
+        }
+        row.append(cell);
+      }
+      grid.body.append(row);
+    }
+    content.append(grid.wrap);
   }else content.append(node('p',t('noData'),'empty'));
   if(state.checkins && state.checkins.length)content.append(wellbeingChart());
   // Feedback thread: athlete sees their own replyable thread; staff see the athlete's thread.
@@ -1111,7 +1141,9 @@ function groups(content) {
       row.append(name);
       const okMembers = group.member_ids || [];
       row.append(node('span', okMembers.length + ' · ' + t('members'), 'group-count'));
-      row.append(button('chooseMembers', () => { state.membersEdit = group; render('#members-'+group.id); }, 'secondary'));
+      const members = button('chooseMembers', () => { state.membersEdit = group; render('#members-heading-'+group.id); });
+      members.id = 'group-members-' + group.id;
+      row.append(members);
       row.append(button('renameGroup', () => { state.groupEdit = group; render('[data-role=group-name]'); }, 'secondary'));
       row.append(button('deleteGroup', () => { if (window.confirm(t('confirmDeleteGroup'))) run(async () => { await api('/api/groups/'+group.id, {method:'DELETE'}); await load(); message('saved'); }); }, 'danger'));
       row.dataset.groupId = group.id;
@@ -1134,13 +1166,16 @@ function groups(content) {
 }
 function membersEditor(group) {
   const panel = node('section', null, 'inline-panel');
-  panel.append(node('h2', t('chooseMembers') + ' · ' + group.name));
+  const heading = node('h2', t('chooseMembers') + ' · ' + group.name);
+  heading.id = 'members-heading-' + group.id;
+  heading.tabIndex = -1;
+  panel.append(heading);
   const form = node('form');
   const box = node('div', null, 'member-panel');
   for (const athlete of state.athletes) {
     const label = node('label', null, 'checkbox');
     const input = node('input');
-    input.type = 'checkbox'; input.name = 'member'; input.value = String(athlete.id); input.id = 'members-'+group.id;
+    input.type = 'checkbox'; input.name = 'member'; input.value = String(athlete.id);
     input.checked = (group.member_ids || []).includes(athlete.id);
     label.append(input, document.createTextNode(athlete.name));
     box.append(label);
@@ -1150,10 +1185,18 @@ function membersEditor(group) {
   form.append(box);
   submit(form, 'saveMembers', async data => {
     const ids = data.getAll('member').map(Number);
-    await api('/api/groups/'+group.id+'/members', {method:'PUT', body:JSON.stringify({athlete_ids:ids})});
-    state.membersEdit = null; await load(); message('saved');
+    const owner = state.token;
+    const saved = await api('/api/groups/'+group.id+'/members', {method:'PUT', body:JSON.stringify({athlete_ids:ids})});
+    if (owner !== state.token) return;
+    const current = state.groups.find(row => row.id === saved.id);
+    if (current) current.member_ids = saved.athlete_ids;
+    if (state.membersEdit === group) state.membersEdit = null;
+    if (state.view === 'groups' && state.membersEdit == null) {
+      render('#group-members-'+group.id);
+      message('saved');
+    }
   });
-  form.append(button('cancel', () => { state.membersEdit = null; render(); }));
+  form.append(button('cancel', () => { state.membersEdit = null; render('#group-members-'+group.id); }));
   panel.append(form);
   return panel;
 }

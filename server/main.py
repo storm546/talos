@@ -1602,6 +1602,8 @@ def create_app(db_path=None):
                       to: Annotated[str | None, Query()] = None,
                       limit: Annotated[int, Query(ge=1, le=500)] = 100,
                       offset: Offset = 0,
+                      include_cancelled: Annotated[bool, Query()] = True,
+                      order: Annotated[Literal["asc", "desc"], Query()] = "asc",
                       user=Depends(current_user), db=Depends(get_db)):
         if user["role"] == "admin":
             clause, params = "1", ()
@@ -1618,10 +1620,14 @@ def create_app(db_path=None):
         if to is not None:
             where.append("julianday(sessions.starts_at) <= julianday(?)")
             params = (*params, to)
+        if not include_cancelled:
+            where.append("sessions.cancelled = 0")
+        direction = "DESC" if order == "desc" else "ASC"
         sql = ("SELECT sessions.*, (SELECT COUNT(*) FROM jumps WHERE jumps.session_id = sessions.id "
                "AND jumps.athlete_id IN (SELECT id FROM users WHERE (? = 'admin' OR (users.club_id = ?)) "
                "AND (? = 'admin' OR users.club_id = ?))) AS scope_jump_count FROM sessions WHERE "
-               + " AND ".join(where) + " ORDER BY julianday(sessions.starts_at), sessions.id LIMIT ? OFFSET ?")
+               + " AND ".join(where)
+               + f" ORDER BY julianday(sessions.starts_at) {direction}, sessions.id {direction} LIMIT ? OFFSET ?")
         rows = db.execute(sql, (user["role"], user["club_id"], user["role"], user["club_id"],
                                 *params, limit, offset)).fetchall()
         result = []

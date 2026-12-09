@@ -157,6 +157,39 @@ def test_session_visibility(api, auth):
     assert sid not in {s["id"] for s in client.get("/api/sessions", headers=athlete3).json()}
 
 
+def test_sessions_latest_noncancelled_filters_scope_and_order(api, auth):
+    client, path = api
+    coach, athlete1 = auth("coach"), auth("athlete1")  # athlete1 is in Юноши only
+    gid, other_gid = group_id(path), group_id(path, "Състезатели")
+
+    def create(starts_at, headers=coach, **over):
+        response = client.post("/api/sessions", json=session_body(starts_at=starts_at, **over), headers=headers)
+        assert response.status_code == 201
+        return response.json()["id"]
+
+    first = create("2030-01-02T10:00:00+00:00", group_id=gid)
+    tied = create("2030-01-02T12:00:00+02:00", group_id=gid)  # same instant as first
+    cancelled = create("2030-01-03T10:00:00+00:00", group_id=gid, cancelled=True)
+    other_group = create("2030-01-04T10:00:00+00:00", group_id=other_gid)
+    other_club = create("2030-01-05T10:00:00+00:00", headers=auth("coach2"))
+    future = create("2030-02-01T10:00:00+00:00", group_id=gid)
+
+    def ids(headers, **params):
+        response = client.get("/api/sessions", params=params, headers=headers)
+        assert response.status_code == 200
+        return [row["id"] for row in response.json()]
+
+    latest = {"to": "2030-01-31T00:00:00+00:00", "include_cancelled": "false", "order": "desc", "limit": 1}
+    assert ids(athlete1, **latest) == [tied]
+    assert ids(athlete1, **latest, offset=1) == [first]
+    assert ids(coach, **latest) == [other_group]
+    assert ids(auth("admin"), **latest) == [other_club]
+    created = {first, tied, cancelled, other_group, other_club, future}
+    default = [sid for sid in ids(coach, limit=500) if sid in created]
+    assert default == [first, tied, cancelled, other_group, future]
+    assert client.get("/api/sessions", params={"order": "sideways"}, headers=coach).status_code == 422
+
+
 def test_session_jump_count_and_report(api, auth):
     client, path = api
     coach = auth("coach")

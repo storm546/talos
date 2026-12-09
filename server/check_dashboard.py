@@ -47,6 +47,9 @@ def check():
         sofia = browser.new_page(timezone_id='Europe/Sofia')
         sofia.goto(url)
         assert sofia.evaluate("apiDayOf(new Date('2026-12-08T22:30:00Z'))") == '2026-12-09'
+        labels = sofia.evaluate("""jumpDates({observation_source:'camera', observed_local_day:'2026-12-09',
+            created_at:'2026-12-10T12:00:00Z'})""")
+        assert len(labels) == 2 and '09.12.2026' in labels[0] and '10.12.2026' in labels[1]
         sofia.close()
         # Every dashboard string exists in both languages (records.js, week.js and the other modules add their own).
         assert page.evaluate("[Object.keys(dictionary.bg).filter(k => !(k in dictionary.en)), "
@@ -272,11 +275,26 @@ def check():
         page.locator('form input[name=name]').fill('Браузър група')
         page.get_by_role('button', name='Създайте група', exact=True).click()
         page.locator('.group-row', has_text='Браузър група').wait_for()
-        page.locator('.group-row', has_text='Браузър група').get_by_role('button', name='Изберете членове', exact=True).click()
+        group = page.locator('.group-row', has_text='Браузър група')
+        choose_members = group.get_by_role('button', name='Изберете членове', exact=True)
+        choose_members.click()
         assert page.locator('.member-panel input[type=checkbox]').count() == 6
-        page.get_by_role('button', name='Запишете членове', exact=True).click()
-        page.locator('.member-panel').wait_for(state='hidden')
-        page.get_by_text('Промените са запазени.', exact=True).wait_for()
+        page.locator('.member-panel input[type=checkbox]').first.check()
+        groups_url = url.rstrip('/') + '/api/groups'
+        def drop_group_list(route):
+            if route.request.method == 'GET':
+                route.abort()
+            else:
+                route.continue_()
+        page.route(groups_url, drop_group_list)
+        try:
+            page.get_by_role('button', name='Запишете членове', exact=True).click()
+            page.locator('.member-panel').wait_for(state='hidden')
+            page.get_by_text('Промените са запазени.', exact=True).wait_for()
+            expect(group.locator('.group-count')).to_have_text('1 · Членове')
+            expect(choose_members).to_be_focused()
+        finally:
+            page.unroute(groups_url, drop_group_list)
         page.get_by_role('button', name='Сесии', exact=True).click()
         page.get_by_role('heading', name='Сесии', exact=True).wait_for()
         page.get_by_role('button', name='Календар (.ics)', exact=True).wait_for()
