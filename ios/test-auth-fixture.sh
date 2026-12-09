@@ -119,6 +119,7 @@ required = {
     "testCheckInURLContinuesAfterSignIn",
     "testAthleteWeekRestoresSelectedWeekAfterRelaunch",
     "testAthleteReflectionSavesEditsAndDeletesInWeekHistory",
+    "testAthleteSavesManualTapeMeasurementAndRefetchesHistory",
 }
 
 def collect_passes(node):

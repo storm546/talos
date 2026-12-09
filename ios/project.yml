@@ -35,6 +35,7 @@ targets:
     info:
       path: build/TalosInfo.plist
       properties:
+        UIBackgroundModes: [location]
         CFBundleURLTypes:
           - CFBundleTypeRole: Editor
             CFBundleURLName: cloud.stormlabs.talos.tool
@@ -64,6 +65,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Talos
         INFOPLIST_KEY_NSCameraUsageDescription: Talos uses the camera to read food barcodes and nutrition labels and to record jumps for on-device motion analysis.
         INFOPLIST_KEY_NSHealthShareUsageDescription: Talos can show recent activity and recovery readings from Apple Health for you to review.
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Talos uses precise location to measure your outdoor workout, including while your screen is locked. Your route stays on this device.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         CODE_SIGN_ENTITLEMENTS: Talos/Talos.entitlements
