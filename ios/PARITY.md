@@ -64,6 +64,8 @@ References include `GettingStarted.kt`, `StarterConditions.kt`, `Body.kt`, `Assi
 
 ### Evidence from the 9 December continuation
 
+- JVM replay passed three speed timing checks covering crossing interpolation, reaction false starts and camera gaps, and sprint sound travel. The Swift package passed 102 tests. The Swift client saved synthetic sprint, agility, and reaction measurements to the public-branch fixture over HTTPS and verified that repeated submissions preserved one record per trial.
+
 - The Swift package passed 92 tests on stormnode2. The matching public-branch server passed 174 tests across records, readiness, nutrition, offline receipts, and club workflows.
 - The Swift client passed two checks against a disposable TLS server on stormnode2. One exercised club-session discovery, leaderboard opt-out, meal copy, and a diary edit. The other sent a queued jump for a cancelled session twice and confirmed that the server kept one jump in personal history without the session association.
 - Two JVM camera-sequence tests passed for the shared field capture. They verify independent left and right knee holds and single-leg balance through touch-down. Camera framing and measurement timing on an iPhone still need device evidence.
