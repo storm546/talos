@@ -1,0 +1,554 @@
+import SwiftUI
+import TalosCore
+
+@MainActor
+struct StrengthWorkoutView: View {
+    private enum Confirmation: Identifiable {
+        case duration, discardDraft(UUID), discardExercise(UUID), discardUpload(UUID)
+
+        var id: String {
+            switch self {
+            case .duration: "duration"
+            case .discardDraft(let id): "draft-" + id.uuidString
+            case .discardExercise(let id): "exercise-" + id.uuidString
+            case .discardUpload(let id): "upload-" + id.uuidString
+            }
+        }
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .duration: "strength.durationTitle"
+            case .discardDraft: "strength.discardDraftTitle"
+            case .discardExercise: "strength.removeExercise"
+            case .discardUpload: "strength.discardUploadTitle"
+            }
+        }
+    }
+
+    private enum Input: Hashable {
+        case title, notes, reps(UUID), load(UUID), effort(UUID), rest(UUID)
+    }
+
+    @Environment(ClubAccount.self) private var account
+    @Environment(\.locale) private var locale
+    @AppStorage("timer.voice") private var voiceCues = true
+    @State private var timer = RunningIntervals.shared
+    @State private var draft: StrengthWorkoutDraft?
+    @State private var completed: StrengthWorkoutSubmission?
+    @State private var pending: [StrengthWorkoutSubmission] = []
+    @State private var catalogue: [TrainingExerciseName]?
+    @State private var open = false
+    @State private var choosingExercise = false
+    @State private var catalogueFailed = false
+    @State private var catalogueRevision = 0
+    @State private var search = ""
+    @State private var issue: LocalizedStringKey?
+    @State private var upload: Task<Void, Never>?
+    @State private var uploading: UUID?
+    @State private var confirmation: Confirmation?
+    @State private var confirms = false
+    @State private var restSet: UUID?
+    @FocusState private var focused: Input?
+
+    private var journal: StrengthWorkoutJournal { StrengthWorkoutStore.journal }
+    private var language: String { locale.language.languageCode?.identifier ?? "en" }
+
+    var body: some View {
+        Form {
+            if let issue {
+                strengthText(issue).foregroundStyle(.secondary)
+            }
+            if open {
+                if let draft {
+                    editor(draft)
+                } else {
+                    Button(action: begin) { strengthText("strength.start") }
+                        .accessibilityIdentifier("strength-start")
+                }
+                if let completed { savedSummary(completed) }
+                uploads
+            } else if issue == nil {
+                ProgressView()
+            } else {
+                Button {
+                    if let session = account.session { restore(session) }
+                } label: { strengthText("strength.retry") }
+            }
+        }
+        .privacySensitive()
+        .navigationTitle(strengthText("strength.title"))
+        .safeAreaInset(edge: .bottom) {
+            if let restSet, let run = timer.run, run.plan.mode == .rest, run.status == .running,
+               draft?.exercises.contains(where: { $0.sets.contains(where: { $0.id == restSet }) }) == true {
+                restBar(run)
+            }
+        }
+        .toolbar {
+            if focused != nil {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button { focused = nil } label: { strengthText("strength.done") }
+                }
+            }
+        }
+        .task(id: account.sessionID) {
+            draft = nil
+            completed = nil
+            pending = []
+            catalogue = nil
+            open = false
+            if let session = account.session { restore(session) }
+        }
+        .alert(strengthText(confirmation?.title ?? "strength.discardDraftTitle"), isPresented: $confirms,
+               presenting: confirmation) { action in
+            switch action {
+            case .duration:
+                Button { finish(acceptWithoutDuration: true) } label: { strengthText("strength.withoutDuration") }
+            case .discardDraft(let id):
+                Button(role: .destructive) { discardDraft(id) } label: { strengthText("strength.discard") }
+            case .discardExercise(let id):
+                Button(role: .destructive) { discardExercise(id) } label: { strengthText("strength.removeExercise") }
+            case .discardUpload(let id):
+                Button(role: .destructive) { discardUpload(id) } label: { strengthText("strength.discard") }
+            }
+            Button(role: .cancel) { confirmation = nil } label: { strengthText("strength.cancel") }
+        } message: { action in
+            switch action {
+            case .duration: strengthText("strength.durationNote")
+            case .discardDraft: strengthText("strength.discardDraftNote")
+            case .discardExercise: strengthText("strength.removeExerciseNote")
+            case .discardUpload: strengthText("strength.discardUploadNote")
+            }
+        }
+        .sheet(isPresented: $choosingExercise) { exercisePicker }
+        .onDisappear {
+            upload?.cancel()
+        }
+    }
+
+    @ViewBuilder private func editor(_ draft: StrengthWorkoutDraft) -> some View {
+        Section {
+            TextField(text: draftField(\.title)) { strengthText("strength.workoutName") }
+                .accessibilityIdentifier("strength-title")
+                .focused($focused, equals: .title)
+            TextField(text: draftField(\.notes), axis: .vertical) { strengthText("strength.notes") }
+                .lineLimit(1...4)
+                .focused($focused, equals: .notes)
+            LabeledContent {
+                Text(draft.completedSets, format: .number.locale(locale)).monospacedDigit()
+            } label: { strengthText("strength.doneSets") }
+            LabeledContent {
+                strengthText("strength.kg \(number(draft.volumeKg))").monospacedDigit()
+            } label: { strengthText("strength.volume") }
+        }
+        ForEach(draft.exercises) { exercise in
+            Section {
+                ForEach(Array(exercise.sets.enumerated()), id: \.element.id) { index, set in
+                    setRow(set, index: index, exercise: exercise)
+                }
+                Button {
+                    editExercise(exercise.id) { $0.sets.append(StrengthWorkoutDraft.LiftSet()) }
+                } label: { strengthText("strength.addSet") }
+                    .disabled(exercise.sets.count >= 50)
+                TextField(value: restBinding(exercise), format: .number.grouping(.never)) {
+                    strengthText("strength.restSeconds")
+                }
+                .keyboardType(.numberPad)
+                .focused($focused, equals: .rest(exercise.id))
+                .accessibilityIdentifier("strength-rest-seconds")
+                Button(role: .destructive) {
+                    ask(.discardExercise(exercise.id))
+                } label: { strengthText("strength.removeExercise") }
+            } header: {
+                Text(verbatim: exercise.exercise.title(language: language))
+                    .accessibilityAddTraits(.isHeader)
+            }
+        }
+        Section {
+            Button {
+                focused = nil
+                search = ""
+                choosingExercise = true
+            } label: { strengthText("strength.addExercise") }
+                .accessibilityIdentifier("strength-add-exercise")
+            Button { finish() } label: {
+                strengthText("strength.finish")
+            }
+            .disabled(draft.completedSets == 0)
+            .accessibilityIdentifier("strength-finish")
+            Button(role: .destructive) {
+                ask(.discardDraft(draft.id))
+            } label: { strengthText("strength.discard") }
+        }
+    }
+
+    @ViewBuilder private var uploads: some View {
+        if !pending.isEmpty {
+            Section {
+                ForEach(pending) { entry in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(verbatim: entry.title).font(.headline)
+                        Text(verbatim: entry.day)
+                        strengthText("strength.progress \(entry.syncedSets) \(entry.sets.count)")
+                            .foregroundStyle(.secondary)
+                        if let duration = entry.duration {
+                            Text(verbatim: Duration.seconds(duration)
+                                .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated,
+                                                  maximumUnitCount: 2).locale(locale)))
+                                .monospacedDigit()
+                        }
+                        strengthText("strength.kg \(number(entry.volumeKg))")
+                        if uploading == entry.id {
+                            ProgressView { strengthText("strength.syncing") }
+                        } else {
+                            Button {
+                                sync(entry.id)
+                            } label: { strengthText("strength.sync") }
+                                .accessibilityIdentifier("strength-sync")
+                                .disabled(upload != nil)
+                            Button(role: .destructive) {
+                                ask(.discardUpload(entry.id))
+                            } label: { strengthText("strength.discardUpload") }
+                                .disabled(upload != nil)
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                }
+            } header: {
+                strengthText("strength.pending")
+            }
+        }
+    }
+
+    private func savedSummary(_ entry: StrengthWorkoutSubmission) -> some View {
+        Section {
+            Text(verbatim: entry.title)
+            LabeledContent {
+                Text(entry.sets.count, format: .number.locale(locale)).monospacedDigit()
+            } label: { strengthText("strength.doneSets") }
+            LabeledContent {
+                strengthText("strength.kg \(number(entry.volumeKg))").monospacedDigit()
+            } label: { strengthText("strength.volume") }
+            if let duration = entry.duration {
+                LabeledContent {
+                    Text(verbatim: Duration.seconds(duration)
+                        .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated,
+                                          maximumUnitCount: 2).locale(locale)))
+                        .monospacedDigit()
+                } label: { strengthText("strength.duration") }
+            }
+        } header: {
+            strengthText("strength.summary")
+        }
+    }
+
+    private func setRow(_ set: StrengthWorkoutDraft.LiftSet, index: Int, exercise: StrengthWorkoutDraft.Exercise) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            strengthText("strength.set \(index + 1)").font(.headline).accessibilityAddTraits(.isHeader)
+            Group {
+                TextField(text: setField(\.reps, set: set, exercise: exercise)) { strengthText("strength.reps") }
+                    .keyboardType(.numberPad)
+                    .accessibilityIdentifier("strength-set-reps")
+                    .focused($focused, equals: .reps(set.id))
+                TextField(text: setField(\.load, set: set, exercise: exercise)) { strengthText("strength.load") }
+                    .keyboardType(.decimalPad)
+                    .accessibilityIdentifier("strength-set-load")
+                    .focused($focused, equals: .load(set.id))
+                TextField(text: setField(\.effort, set: set, exercise: exercise)) { strengthText("strength.effort") }
+                    .keyboardType(.decimalPad)
+                    .focused($focused, equals: .effort(set.id))
+            }
+            .disabled(set.completed)
+
+            Button {
+                toggleSet(set, exercise: exercise)
+            } label: {
+                Label {
+                    strengthText(set.completed ? "strength.undoSet" : "strength.completeSet")
+                } icon: { Image(systemName: set.completed ? "checkmark.circle.fill" : "circle") }
+                .frame(minHeight: 44)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier("strength-set-completion")
+            if !set.completed && exercise.sets.count > 1 {
+                Button(role: .destructive) {
+                    editExercise(exercise.id) { $0.sets.removeAll { $0.id == set.id } }
+                } label: { strengthText("strength.removeSet") }
+                    .buttonStyle(.borderless)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private var exercisePicker: some View {
+        NavigationStack {
+            List {
+                if let catalogue {
+                    let filtered = catalogue.filter { item in
+                        search.isEmpty || item.name.localizedCaseInsensitiveContains(search) ||
+                            item.nameEn?.localizedCaseInsensitiveContains(search) == true
+                    }
+                    ForEach(filtered) { item in
+                        Button {
+                            edit { $0.exercises.append(StrengthWorkoutDraft.Exercise(exercise: item)) }
+                            choosingExercise = false
+                        } label: {
+                            Text(verbatim: item.title(language: language))
+                        }
+                    }
+                    if filtered.isEmpty { strengthText("strength.noExercises") }
+                } else if catalogueFailed {
+                    strengthText("strength.catalogueFailed")
+                    Button { catalogueRevision += 1 } label: { strengthText("strength.retry") }
+                } else {
+                    ProgressView()
+                }
+            }
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always))
+            .navigationTitle(strengthText("strength.addExercise"))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { choosingExercise = false } label: { strengthText("strength.cancel") }
+                }
+            }
+            .task(id: catalogueRevision) { await loadCatalogue() }
+        }
+    }
+
+    private func restBar(_ run: IntervalRun) -> some View {
+        let remaining = run.remaining(at: timer.now).components
+        let seconds = remaining.seconds + (remaining.attoseconds > 0 ? 1 : 0)
+        return VStack(alignment: .leading, spacing: 5) {
+            LabeledContent {
+                Text(verbatim: Duration.seconds(seconds)
+                    .formatted(.units(allowed: [.minutes, .seconds], width: .abbreviated,
+                                      maximumUnitCount: 2).locale(locale)))
+                    .font(.title2.monospacedDigit())
+            } label: { strengthText("strength.rest") }
+            ViewThatFits(in: .horizontal) {
+                HStack { restButtons }
+                VStack(alignment: .leading) { restButtons }
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 6)
+        .background(.regularMaterial)
+        .accessibilityIdentifier("strength-rest")
+    }
+
+    @ViewBuilder private var restButtons: some View {
+        Button { timer.adjustRest(by: -15) } label: { strengthText("strength.minusRest").frame(minHeight: 44) }
+        Button { timer.adjustRest(by: 15) } label: { strengthText("strength.plusRest").frame(minHeight: 44) }
+        Button { stopRest() } label: { strengthText("strength.skipRest").frame(minHeight: 44) }
+    }
+
+    private func restore(_ session: ClubSession, clearIssue: Bool = false) {
+        do {
+            let stored = try journal.shelf(for: session)
+            draft = stored.draft
+            pending = stored.pending
+            catalogue = stored.catalogue
+            open = true
+            if clearIssue { issue = nil }
+        } catch {
+            open = false
+            issue = "strength.storageFailed"
+        }
+    }
+
+    private func begin() {
+        guard let session = account.session else { return }
+        let local = language == "bg" ? "bg" : "en"
+        let bundle = Bundle.main.path(forResource: local, ofType: "lproj").flatMap(Bundle.init(path:)) ?? .main
+        let title = bundle.localizedString(forKey: "strength.defaultTitle", value: nil, table: "StrengthWorkout")
+        do {
+            draft = try journal.begin(title: title, for: session)
+            completed = nil
+            issue = nil
+        } catch {
+            issue = "strength.storageFailed"
+        }
+    }
+
+    private func edit(_ change: (inout StrengthWorkoutDraft) -> Void) {
+        guard let session = account.session, let previous = draft else { return }
+        var next = previous
+        change(&next)
+        do {
+            try journal.update(next, replacing: previous, for: session)
+            draft = next
+            issue = nil
+        } catch StrengthWorkoutJournal.JournalError.draftChanged {
+            restore(session)
+            issue = "strength.draftChanged"
+        } catch {
+            issue = "strength.storageFailed"
+        }
+    }
+
+    private func editExercise(_ id: UUID, _ change: (inout StrengthWorkoutDraft.Exercise) -> Void) {
+        edit { draft in
+            if let index = draft.exercises.firstIndex(where: { $0.id == id }) {
+                change(&draft.exercises[index])
+            }
+        }
+    }
+
+    private func draftField(_ path: WritableKeyPath<StrengthWorkoutDraft, String>) -> Binding<String> {
+        Binding(get: { draft?[keyPath: path] ?? "" }, set: { value in edit { $0[keyPath: path] = value } })
+    }
+
+    private func setField(_ path: WritableKeyPath<StrengthWorkoutDraft.LiftSet, String>,
+                          set: StrengthWorkoutDraft.LiftSet, exercise: StrengthWorkoutDraft.Exercise) -> Binding<String> {
+        Binding(get: {
+            draft?.exercises.first(where: { $0.id == exercise.id })?.sets
+                .first(where: { $0.id == set.id })?[keyPath: path] ?? ""
+        }, set: { value in
+            editExercise(exercise.id) {
+                if let index = $0.sets.firstIndex(where: { $0.id == set.id && !$0.completed }) {
+                    $0.sets[index][keyPath: path] = value
+                }
+            }
+        })
+    }
+
+    private func restBinding(_ exercise: StrengthWorkoutDraft.Exercise) -> Binding<Int> {
+        Binding(get: {
+            draft?.exercises.first(where: { $0.id == exercise.id })?.restSeconds ?? exercise.restSeconds
+        }, set: { seconds in
+            editExercise(exercise.id) { $0.restSeconds = min(max(seconds, 0), 900) }
+        })
+    }
+
+    private func toggleSet(_ set: StrengthWorkoutDraft.LiftSet, exercise: StrengthWorkoutDraft.Exercise) {
+        focused = nil
+        if !set.completed && !set.canComplete {
+            issue = "strength.invalidSet"
+            return
+        }
+        editExercise(exercise.id) {
+            if let index = $0.sets.firstIndex(where: { $0.id == set.id }) {
+                $0.sets[index].completed = !set.completed
+            }
+        }
+        guard issue == nil else { return }
+        if set.completed {
+            if restSet == set.id { stopRest() }
+        } else if exercise.restSeconds > 0 {
+            if let run = timer.run, run.status != .finished, run.plan.mode != .rest { return }
+            restSet = set.id
+            timer.start(IntervalPlan(mode: .rest, rest: exercise.restSeconds), voice: voiceCues, locale: locale)
+        }
+    }
+
+    private func stopRest() {
+        if restSet != nil, timer.run?.plan.mode == .rest { timer.stop() }
+        restSet = nil
+    }
+
+    private func finish(acceptWithoutDuration: Bool = false) {
+        guard let session = account.session, let draft else { return }
+        focused = nil
+        do {
+            let entry = try journal.finish(draft.id, for: session, acceptWithoutDuration: acceptWithoutDuration)
+            stopRest()
+            restore(session, clearIssue: true)
+            if upload == nil { sync(entry.id) }
+        } catch StrengthWorkoutSubmission.PrepareError.durationTooLong {
+            ask(.duration)
+        } catch let error as StrengthWorkoutSubmission.PrepareError {
+            switch error {
+            case .invalidTitle: issue = "strength.invalidTitle"
+            case .invalidNotes: issue = "strength.invalidNotes"
+            case .dayExpired: issue = "strength.expired"
+            case .noCompletedSets, .invalidSet: issue = "strength.invalidSet"
+            case .durationTooLong: break
+            }
+        } catch {
+            issue = "strength.storageFailed"
+        }
+    }
+
+    private func discardDraft(_ id: UUID) {
+        guard let session = account.session else { return }
+        do {
+            try journal.discardDraft(id, for: session)
+            stopRest()
+            restore(session, clearIssue: true)
+        } catch {
+            issue = "strength.storageFailed"
+        }
+    }
+
+    private func discardExercise(_ id: UUID) {
+        if let exercise = draft?.exercises.first(where: { $0.id == id }),
+           exercise.sets.contains(where: { $0.id == restSet }) { stopRest() }
+        edit { $0.exercises.removeAll { $0.id == id } }
+    }
+
+    private func discardUpload(_ id: UUID) {
+        guard let session = account.session else { return }
+        do {
+            try journal.discardSubmission(id, for: session)
+            restore(session, clearIssue: true)
+        } catch {
+            issue = "strength.storageFailed"
+        }
+    }
+
+    private func sync(_ id: UUID) {
+        guard let session = account.session, upload == nil else { return }
+        let sessionID = account.sessionID
+        let attempted = pending.first { $0.id == id }
+        issue = nil
+        uploading = id
+        upload = Task {
+            defer { uploading = nil; upload = nil }
+            do {
+                let sent = try await journal.sync(id, for: session)
+                guard !Task.isCancelled, account.sessionID == sessionID else { return }
+                restore(session)
+                if sent == .saved { completed = attempted }
+                issue = sent == .saved ? "strength.saved" : "strength.erased"
+            } catch {
+                guard !Task.isCancelled, account.sessionID == sessionID else { return }
+                restore(session)
+                switch error as? ClubError {
+                case .http(401): try? account.expire(sessionID)
+                case .http(403): issue = "strength.forbidden"
+                case .http(422): issue = "strength.rejected"
+                default: issue = "strength.pendingMessage"
+                }
+            }
+        }
+    }
+
+    private func loadCatalogue() async {
+        guard let session = account.session else { return }
+        let id = account.sessionID
+        catalogueFailed = false
+        do {
+            let fetched = try await ClubAPI(server: session.server).trainingExerciseNames(session: session)
+            guard !Task.isCancelled, account.sessionID == id else { return }
+            try journal.setCatalogue(fetched, for: session)
+            catalogue = fetched
+        } catch {
+            guard !Task.isCancelled, account.sessionID == id else { return }
+            if error as? ClubError == .http(401) { try? account.expire(id) }
+            catalogueFailed = true
+        }
+    }
+
+    private func ask(_ action: Confirmation) {
+        confirmation = action
+        confirms = true
+    }
+
+    private func number(_ value: Double) -> String {
+        value.formatted(.number.precision(.fractionLength(0...2)).locale(locale))
+    }
+
+    private func strengthText(_ key: LocalizedStringKey) -> Text {
+        Text(key, tableName: "StrengthWorkout")
+    }
+}

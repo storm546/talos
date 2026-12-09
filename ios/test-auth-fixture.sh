@@ -112,15 +112,23 @@ TEST_RUNNER_TALOS_TEST_SERVER_URL="$server_url" "$@" -resultBundlePath "$result_
 xcrun xcresulttool get test-results tests --path "$result_bundle" | python3 -c '
 import json, sys
 
-def passed(node):
-    if isinstance(node, list):
-        return any(map(passed, node))
-    if not isinstance(node, dict):
-        return False
-    if node.get("name", "").startswith("testAthleteSignInCheckInHealthAndSignOut") and node.get("result") == "Passed":
-        return True
-    return any(map(passed, node.values()))
+required = {
+    "testAthleteSignInCheckInHealthAndSignOut",
+    "testAthleteQuickFoodPersistsAfterRelaunchAndCanBeDeleted",
+    "testAthleteWorkoutResumesAfterRelaunchAndSavesCompletedSet",
+}
 
-if not passed(json.load(sys.stdin)):
-    sys.exit("Authenticated simulator test did not pass or was skipped.")
+def collect_passes(node):
+    if isinstance(node, list):
+        for child in node:
+            collect_passes(child)
+    elif isinstance(node, dict):
+        if node.get("result") == "Passed":
+            required.discard(node.get("name", "").partition("(")[0])
+        for child in node.values():
+            collect_passes(child)
+
+collect_passes(json.load(sys.stdin))
+if required:
+    sys.exit("Authenticated simulator tests did not pass or were skipped: " + ", ".join(sorted(required)))
 '
