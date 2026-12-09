@@ -2,6 +2,21 @@
 
 The native iPhone and iPad port targets iOS 17 and later. Its parity baseline includes both the Android stage application at `24c90dd` and the public beta 49 release. The [parity checklist](PARITY.md) records the workflows and evidence needed before release.
 
+## Fast checks
+
+Run these commands from `ios/`.
+
+```sh
+./check.sh --static              # Localizations, fixture discovery and shell syntax
+./check.sh                       # Add Swift syntax, route type checking and package tests
+./test-simulator.sh --compile    # On a Mac, compile the app and both XCTest targets
+./test-simulator.sh --test-built # Run the existing simulator build
+```
+
+GitHub Actions runs the fast checks on Linux before allocating a Mac. The Mac compiles all app and test code before starting the club fixture or running UI tests. It reuses the Kotlin framework when its inputs and Xcode version match. Failed builds and simulator runs attach their Xcode result bundles to the workflow.
+
+To add an authenticated journey, instantiate `AuthenticatedFixture` inside its XCTest method. The fixture automatically checks that the new method ran and passed. Each authenticated test method needs a unique name. To add a route, update the tool enum and its destination. The URL test covers every declared case automatically.
+
 ## Build the app
 
 Install JDK 17, Xcode 26.4 or 26.4.1 with an iOS simulator runtime, and XcodeGen. Select that Xcode in Settings or point `DEVELOPER_DIR` at its developer directory. From this directory:

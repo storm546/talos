@@ -108,39 +108,6 @@ xcrun simctl keychain "$simulator" add-root-cert "$fixture/ca.cer"
 
 # xcodebuild strips TEST_RUNNER_ and passes the value to XCTest, not to the app.
 result_bundle="${RUNNER_TEMP:?}/Talos.xcresult"
-TEST_RUNNER_TALOS_TEST_SERVER_URL="$server_url" "$@" -resultBundlePath "$result_bundle" test
-xcrun xcresulttool get test-results tests --path "$result_bundle" | python3 -c '
-import json, sys
-
-required = {
-    "testAthleteSignInCheckInHealthAndSignOut",
-    "testAthleteQuickFoodPersistsAfterRelaunchAndCanBeDeleted",
-    "testAthleteReviewsAndCopiesRecentMeal",
-    "testAthleteWorkoutResumesAfterRelaunchAndSavesCompletedSet",
-    "testCheckInURLContinuesAfterSignIn",
-    "testAthleteWeekRestoresSelectedWeekAfterRelaunch",
-    "testAthleteReflectionSavesEditsAndDeletesInWeekHistory",
-    "testAthleteSavesManualTapeMeasurementAndRefetchesHistory",
-    "testAthleteReplyAppearsInTheirThreadAfterRelaunch",
-    "testAthleteRecordsAndTrainingLoadReadFromClub",
-    "testAthleteLeaderboardOptInNeedsCoachForMinor",
-    "testAthleteOpensActiveClubTestAndSeesCancelledSession",
-    "testAthleteLogsManualSessionAndConfirmsRestDay",
-    "testAthleteLogsWeightAndRefetchesDiary",
-    "testAthleteSavesMaintainGoalAndRefetchesNutritionPlan",
-}
-
-def collect_passes(node):
-    if isinstance(node, list):
-        for child in node:
-            collect_passes(child)
-    elif isinstance(node, dict):
-        if node.get("result") == "Passed":
-            required.discard(node.get("name", "").partition("(")[0])
-        for child in node.values():
-            collect_passes(child)
-
-collect_passes(json.load(sys.stdin))
-if required:
-    sys.exit("Authenticated simulator tests did not pass or were skipped: " + ", ".join(sorted(required)))
-'
+TEST_RUNNER_TALOS_TEST_SERVER_URL="$server_url" "$@" -resultBundlePath "$result_bundle" "${TALOS_TEST_ACTION:-test}"
+xcrun xcresulttool get test-results tests --path "$result_bundle" |
+    python3 "$repo/ios/check.py" --authenticated-results

@@ -34,7 +34,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check localization, Swift and fixture integrity
+        run: ./ios/check.sh
+
   iphone:
+    needs: preflight
     runs-on: macos-26
     timeout-minutes: 55
     env:
@@ -50,32 +59,87 @@ jobs:
           cache-dependency-path: |
             gradle/wrapper/gradle-wrapper.properties
             ios/MovementCore/*.gradle
+      - name: Restore Kotlin/Native toolchain
+        id: konan
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.konan/dependencies
+            ~/.konan/kotlin-native-prebuilt-macos-aarch64-*
+          key: ios-konan-${{ runner.arch }}-xcode-26.4.1-${{ hashFiles('ios/MovementCore/*.gradle') }}
+      - name: Restore movement framework
+        id: movement
+        uses: actions/cache/restore@v4
+        with:
+          path: ios/MovementCore/build/XCFrameworks/release/TalosMovement.xcframework
+          key: ios-movement-${{ runner.arch }}-xcode-26.4.1-${{ hashFiles('ios/MovementCore/*.gradle', 'ios/MovementCore/src/commonMain/**', 'core/src/main/**', 'gradle/wrapper/**', 'gradlew') }}
+      - name: Restore Swift package checkouts and binaries
+        id: packages
+        uses: actions/cache/restore@v4
+        with:
+          path: ios/build/SourcePackages
+          key: ios-packages-${{ runner.arch }}-xcode-26.4.1-${{ hashFiles('ios/project.yml') }}
+      - name: Install XcodeGen
+        run: command -v xcodegen || brew install xcodegen
+      - name: Select a disposable iPhone 17
+        run: |
+          udid=$(xcrun simctl create Talos-iPhone-17 com.apple.CoreSimulator.SimDeviceType.iPhone-17 com.apple.CoreSimulator.SimRuntime.iOS-26-4)
+          echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
+      - name: Compile the app and both XCTest targets
+        id: compile
+        working-directory: ios
+        env:
+          TALOS_BUILD_RESULT: ${{ runner.temp }}/TalosBuild.xcresult
+          TALOS_REUSE_MOVEMENT: ${{ steps.movement.outputs.cache-hit == 'true' && '1' || '0' }}
+        run: ./test-simulator.sh --compile
+      - name: Save movement framework
+        if: ${{ !cancelled() && steps.movement.outputs.cache-hit != 'true' && steps.compile.outputs.movement-ready == '1' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ios/MovementCore/build/XCFrameworks/release/TalosMovement.xcframework
+          key: ${{ steps.movement.outputs.cache-primary-key }}
+      - name: Save Kotlin/Native toolchain
+        if: ${{ !cancelled() && steps.konan.outputs.cache-hit != 'true' && steps.compile.outputs.movement-ready == '1' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.konan/dependencies
+            ~/.konan/kotlin-native-prebuilt-macos-aarch64-*
+          key: ${{ steps.konan.outputs.cache-primary-key }}
+      - name: Save Swift packages
+        if: ${{ !cancelled() && steps.packages.outputs.cache-hit != 'true' && hashFiles('ios/build/SourcePackages/workspace-state.json') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ios/build/SourcePackages
+          key: ${{ steps.packages.outputs.cache-primary-key }}
+      - name: Test the shared movement core
+        working-directory: ios
+        run: ./test-simulator.sh --movement-tests
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
       - name: Install fixture server dependencies
         run: python3 -m pip install -r server/requirements.txt
-      - name: Install XcodeGen
-        run: command -v xcodegen || brew install xcodegen
       - name: Test Talos on iPhone 17
         working-directory: ios
-        run: |
-          set -euo pipefail
-          SIMULATOR_UDID=$(xcrun simctl create Talos-iPhone-17 com.apple.CoreSimulator.SimDeviceType.iPhone-17 com.apple.CoreSimulator.SimRuntime.iOS-26-4)
-          trap 'xcrun simctl delete "$SIMULATOR_UDID" || true' EXIT
-          export SIMULATOR_UDID TALOS_AUTH_FIXTURE=1
-          ./test-simulator.sh
-      - name: Keep the simulator result on failure
+        env:
+          TALOS_AUTH_FIXTURE: '1'
+        run: ./test-simulator.sh --test-built
+      - name: Build unsigned iPhone release
+        working-directory: ios
+        env:
+          TALOS_REUSE_MOVEMENT: '1'
+        run: ./test-simulator.sh --device
+      - name: Keep build and test diagnostics on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: Talos-simulator-result
-          path: ${{ runner.temp }}/Talos.xcresult
+          path: |
+            ${{ runner.temp }}/TalosBuild.xcresult
+            ${{ runner.temp }}/Talos.xcresult
           if-no-files-found: ignore
           retention-days: 7
-      - name: Build unsigned iPhone release
-        if: ${{ !cancelled() && hashFiles('ios/Talos.xcodeproj/project.pbxproj') != '' }}
-        working-directory: ios
-        run: |
-          xcodebuild -project Talos.xcodeproj -scheme Talos -configuration Release \
-            -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+      - name: Delete the disposable iPhone
+        if: ${{ always() && env.SIMULATOR_UDID != '' }}
+        run: xcrun simctl delete "$SIMULATOR_UDID"

@@ -3,12 +3,16 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 mode=${1:-test}
-if [[ "$mode" == test && "${TALOS_AUTH_FIXTURE:-0}" == 1 && -z "${SIMULATOR_UDID:-}" ]]; then
-    echo "Set SIMULATOR_UDID to a dedicated disposable iPhone simulator for the authentication fixture." >&2
+if [[ $# -gt 1 ]]; then
+    echo "Usage: $0 [--prepare | --compile | --test-built | --movement-tests | --device]" >&2
     exit 2
 fi
-if [[ $# -gt 1 || ( "$mode" != test && "$mode" != --prepare && "$mode" != --device ) ]]; then
-    echo "Usage: $0 [--prepare | --device]" >&2
+case "$mode" in
+    test|--prepare|--compile|--test-built|--movement-tests|--device) ;;
+    *) echo "Unknown iOS build mode: $mode" >&2; exit 2 ;;
+esac
+if [[ ( "$mode" == test || "$mode" == --test-built ) && "${TALOS_AUTH_FIXTURE:-0}" == 1 && -z "${SIMULATOR_UDID:-}" ]]; then
+    echo "Set SIMULATOR_UDID to a dedicated disposable iPhone simulator for the authentication fixture." >&2
     exit 2
 fi
 if [[ "$(uname -s)" != Darwin ]]; then
@@ -16,38 +20,53 @@ if [[ "$(uname -s)" != Darwin ]]; then
     exit 1
 fi
 
-if [[ -z "${JAVA_HOME:-}" ]]; then
-    JAVA_HOME=$(/usr/libexec/java_home -v 17) || { echo "Install JDK 17 to build TalosMovement." >&2; exit 1; }
-    export JAVA_HOME
+if [[ "$mode" != --prepare && "$mode" != --device && "$(uname -m)" != arm64 ]]; then
+    echo "Talos simulator tests need a native Apple Silicon shell for MediaPipe. Use --device for an unsigned iPhone build or run the Apple Silicon workflow." >&2
+    exit 1
 fi
 
-gradle_tasks=(assembleTalosMovementReleaseXCFramework)
-if [[ "$mode" == test ]]; then
-    if [[ "$(uname -m)" != arm64 ]]; then
-        echo "Talos simulator tests need a native Apple Silicon shell for MediaPipe. Use --device for an unsigned iPhone build or run the Apple Silicon workflow." >&2
-        exit 1
+movement() (
+    if [[ -z "${JAVA_HOME:-}" ]]; then
+        JAVA_HOME=$(/usr/libexec/java_home -v 17) || { echo "Install JDK 17 to build TalosMovement." >&2; exit 1; }
+        export JAVA_HOME
     fi
-    xcodebuild -version
-    gradle_tasks+=(iosSimulatorArm64Test)
-fi
-# Xcode sets SDKROOT for the app destination. Kotlin/Native selects its own SDK for each slice.
-(
+    # Xcode sets SDKROOT for the app destination. Kotlin/Native selects its own SDK slice.
     unset SDKROOT
-    ../gradlew --no-daemon --max-workers=2 -p MovementCore "${gradle_tasks[@]}"
+    ../gradlew --no-daemon --max-workers=2 -p MovementCore "$@"
 )
 
-xcodegen generate --spec project.yml
+if [[ "$mode" == --movement-tests ]]; then
+    movement iosSimulatorArm64Test
+    exit
+fi
+
+build_dir="$PWD/build"
+if [[ "$mode" == --test-built ]] && ! compgen -G "$build_dir/DerivedData/Build/Products/*.xctestrun" >/dev/null; then
+    echo "No compiled Talos tests. Run $0 --compile first." >&2
+    exit 2
+fi
+xcode=(xcodebuild -project Talos.xcodeproj -scheme Talos
+       -derivedDataPath "$build_dir/DerivedData"
+       -clonedSourcePackagesDirPath "$build_dir/SourcePackages")
+
+if [[ "$mode" != --test-built ]]; then
+    ./check.sh --static
+    if [[ "${TALOS_REUSE_MOVEMENT:-0}" != 1 || ! -f MovementCore/build/XCFrameworks/release/TalosMovement.xcframework/Info.plist ]]; then
+        movement assembleTalosMovementReleaseXCFramework
+    fi
+    if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+        echo 'movement-ready=1' >> "$GITHUB_OUTPUT"
+    fi
+    xcodegen generate --spec project.yml
+fi
+
 case "$mode" in
-    --prepare) exit 0 ;;
+    --prepare) exit ;;
     --device)
-        exec xcodebuild -project Talos.xcodeproj -scheme Talos -configuration Release \
-            -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+        exec "${xcode[@]}" -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
         ;;
 esac
 
-swift test --jobs 1
-
-# Let callers select a device. Otherwise pick an available iPhone from the newest runtime.
 if [[ -z "${SIMULATOR_UDID:-}" ]]; then
     SIMULATOR_UDID=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
@@ -56,8 +75,7 @@ prefix = "com.apple.CoreSimulator.SimRuntime.iOS-"
 devices = json.load(sys.stdin)["devices"]
 runtimes = sorted(
     (runtime for runtime in devices if runtime.startswith(prefix)),
-    key=lambda runtime: tuple(map(int, runtime[len(prefix):].split("-"))),
-    reverse=True,
+    key=lambda runtime: tuple(map(int, runtime[len(prefix):].split("-"))), reverse=True,
 )
 for runtime in runtimes:
     for device in devices[runtime]:
@@ -67,11 +85,25 @@ for runtime in runtimes:
 sys.exit("No available iPhone simulator. Install an iOS runtime and create an iPhone in Xcode.")
 ')
 fi
+destination=(-destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -parallel-testing-enabled NO)
 
-test_command=(xcodebuild -project Talos.xcodeproj -scheme Talos
-              -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -parallel-testing-enabled NO)
+if [[ "$mode" == --compile || "$mode" == test ]]; then
+    build_result=()
+    if [[ -n "${TALOS_BUILD_RESULT:-}" ]]; then
+        build_result=(-resultBundlePath "$TALOS_BUILD_RESULT")
+    fi
+    "${xcode[@]}" "${destination[@]}" ${build_result[@]+"${build_result[@]}"} build-for-testing
+fi
+if [[ "$mode" == --compile ]]; then
+    exit
+fi
+
+if [[ "$mode" == test ]]; then
+    swift test --jobs 1
+    movement iosSimulatorArm64Test
+fi
 if [[ "${TALOS_AUTH_FIXTURE:-0}" == 1 ]]; then
-    ./test-auth-fixture.sh "$SIMULATOR_UDID" "${test_command[@]}"
+    TALOS_TEST_ACTION=test-without-building ./test-auth-fixture.sh "$SIMULATOR_UDID" "${xcode[@]}" "${destination[@]}"
 else
-    "${test_command[@]}" test
+    "${xcode[@]}" "${destination[@]}" test-without-building
 fi
