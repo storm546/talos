@@ -52,6 +52,8 @@ class AppChecks : Instrumentation() {
             } else if (only == "nutrition") {
                 targetContext.getSharedPreferences("instrument", 0).edit().putString("appearance", themeName).commit()
                 NutritionStudio(this).screens()
+            } else if (only == "food-meal-default") {
+                mealDefaultChecks(this)
             } else if (only == "toolkit") {
                 targetContext.getSharedPreferences("instrument", 0).edit().putString("appearance", themeName).commit()
                 output.putString("parity", ToolkitStudio(this, requireNotNull(fixtureServer)).screens())

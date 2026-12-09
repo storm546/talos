@@ -322,7 +322,7 @@ internal class NutritionStudio(private val test: Instrumentation) {
                 }))
             }
             test.runOnMainSync {
-                diaryMeal = "snack"
+                host.diaryMeal = "snack"
                 host.photoReview(destination, photo)
                 photoGrams(0).setText("111.5")
                 photoGrams(1).setText("72.5")

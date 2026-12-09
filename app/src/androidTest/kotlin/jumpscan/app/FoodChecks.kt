@@ -128,7 +128,7 @@ internal class FoodStudio(private val test: Instrumentation, private val server:
             }
             shot("goal-form")
             // The one-time notice comes before the first photo.
-            test.runOnMainSync { diaryMeal = "lunch"; host.foodPhoto(day) }
+            test.runOnMainSync { host.diaryMeal = "lunch"; host.foodPhoto(day) }
             check(test.screenOf(host, "food_privacy") == "food_privacy")
             test.runOnMainSync { check(host.getString(R.string.food_privacy_text) in texts(host.page)) }
             shot("privacy")

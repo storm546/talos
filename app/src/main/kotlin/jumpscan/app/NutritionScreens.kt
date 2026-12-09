@@ -37,7 +37,11 @@ internal data class DiaryLocation(val day: String, val scope: String?)
 
 private data class RecentMeal(val day: String, val meal: String, val entries: List<JSONObject>)
 
-internal var diaryMeal = "breakfast"
+private const val DEFAULT_DIARY_MEAL = "breakfast"
+private var scopedMealSelection: Pair<String?, String>? = null
+internal var MainActivity.diaryMeal: String
+    get() = scopedMealSelection?.takeIf { it.first == diaryScope() }?.second ?: DEFAULT_DIARY_MEAL
+    set(meal) { scopedMealSelection = diaryScope() to meal }
 /** The last food search query, kept across the search → log → back loop and cleared on the diary. */
 internal var foodSearchQuery = ""
 /** True while editing an existing entry, so back returns to the diary and not the search screen. */
@@ -189,12 +193,7 @@ private fun MainActivity.nutritionDay(location: DiaryLocation, message: String?,
     page.tag = location
     if (message != null) notice(message, caution = summary == null)
     dayStepper(day) { nutritionHome(it) }
-    val defaultMeal = if (day == todayLocal()) when (LocalTime.now().hour) {
-        in 5..10 -> "breakfast"
-        in 11..14 -> "lunch"
-        in 17..21 -> "dinner"
-        else -> "snack"
-    } else diaryMeal
+    val defaultMeal = if (day == todayLocal()) suggestedMeal(LocalTime.now().hour) else DEFAULT_DIARY_MEAL
     // Keep the action below the scrolling diary and above the existing tabs.
     val shell = page.parent.parent as LinearLayout
     val footer = LinearLayout(this).apply {
@@ -203,7 +202,7 @@ private fun MainActivity.nutritionDay(location: DiaryLocation, message: String?,
     }
     shell.addView(footer, 1, LinearLayout.LayoutParams(-1, -2))
     button(getString(R.string.nutr_log_food), primary = true, parent = footer) {
-        diaryMeal = defaultMeal
+        diaryMeal = if (day == todayLocal()) suggestedMeal(LocalTime.now().hour) else DEFAULT_DIARY_MEAL
         foods(day)
     }.tag = "diary-log-food"
 
@@ -255,6 +254,26 @@ private fun MainActivity.nutritionDay(location: DiaryLocation, message: String?,
 
 private fun Context.nutritionSettings() = getSharedPreferences("nutrition", Context.MODE_PRIVATE)
 private val TodayAccount.hideTargetsKey get() = "hide_targets:${bodyScope()}"
+private fun TodayAccount.hourMealKey(hour: Int) = "hour_meal:${bodyScope()}:$hour"
+
+private fun Context.hourMealDefault(hour: Int, owner: TodayAccount? = todayAccount()): String? {
+    val account = owner?.takeIf { it.id > 0 } ?: return null
+    return nutritionSettings().getString(account.hourMealKey(hour), null)?.takeIf { it in meals }
+}
+
+internal fun Context.suggestedMeal(hour: Int): String = hourMealDefault(hour) ?: when (hour) {
+    in 5..10 -> "breakfast"
+    in 11..14 -> "lunch"
+    in 17..21 -> "dinner"
+    else -> "snack"
+}
+
+internal fun Context.setHourMealDefault(hour: Int, meal: String?, owner: TodayAccount) {
+    if (owner.id <= 0 || owner != todayAccount() || hour !in 0..23 || (meal != null && meal !in meals)) return
+    nutritionSettings().edit().apply {
+        if (meal == null) remove(owner.hourMealKey(hour)) else putString(owner.hourMealKey(hour), meal)
+    }.apply()
+}
 
 internal fun Context.nutritionTargetsHidden(): Boolean {
     val owner = todayAccount()?.takeIf { it.id > 0 } ?: return false
@@ -456,10 +475,40 @@ internal fun MainActivity.foods(day: String = diaryDay, query: String? = null, r
     featureError(message)
     lateinit var search: EditText
     button("${mealName(diaryMeal)} · ${localDate(day, locale)}", look = ActionTone.TEXT) {
-        val keys = meals.keys.toList()
-        choiceSheet(R.string.nutr_meal, keys.map { mealName(it) }, keys.indexOf(diaryMeal)) { index ->
-            diaryMeal = keys[index]
-            searchFoods(day, search.value(), 0)
+        val screenPage = page
+        val account = todayAccount()
+        val owner = account?.takeIf { it.id > 0 && day == todayLocal() }
+        val hour = LocalTime.now().hour
+        val selection = diaryMeal
+        fun current() = page === screenPage && todayAccount() == account
+        bottomSheet(getString(R.string.nutr_meal), footer = if (owner == null) null else { dialog, actions ->
+            val saved = hourMealDefault(hour, owner)
+            val clock = java.time.format.DateTimeFormatter.ofPattern(
+                if (android.text.format.DateFormat.is24HourFormat(this)) "HH:mm" else "h a", locale
+            ).format(LocalTime.of(hour, 0))
+            if (saved != selection) {
+                button(getString(R.string.nutr_set_hour_default, mealName(selection), clock), parent = actions) {
+                    dialog.dismiss()
+                    if (current()) setHourMealDefault(hour, selection, owner)
+                }.tag = "food-search-meal-set-default"
+            }
+            if (saved != null) {
+                button(getString(R.string.nutr_clear_hour_default, mealName(saved), clock), parent = actions, look = ActionTone.TEXT) {
+                    dialog.dismiss()
+                    if (current()) setHourMealDefault(hour, null, owner)
+                }.tag = "food-search-meal-clear-default"
+            }
+        }) { dialog, panel ->
+            meals.keys.forEachIndexed { index, key ->
+                if (index > 0) divider(panel, inset = false)
+                settingRow(if (key == selection) "check" else "index", mealName(key), null, panel) {
+                    dialog.dismiss()
+                    if (current()) {
+                        diaryMeal = key
+                        searchFoods(day, search.value(), 0)
+                    }
+                }.isSelected = key == selection
+            }
         }
     }.tag = "food-search-meal"
     search = field(getString(R.string.nutr_search_label), query.orEmpty()).apply {

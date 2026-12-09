@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- %1$s is the meal name (for example "Dinner"), %2$s is the clock hour (for example "18:00"). -->
+    <string name="nutr_set_hour_default">Предлагай %1$s в %2$s</string>
+    <string name="nutr_clear_hour_default">Премахни избора за %2$s (%1$s)</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- %1$s is the meal name (for example "Dinner"), %2$s is the clock hour (for example "18:00"). -->
+    <string name="nutr_set_hour_default">Use %1$s by default at %2$s</string>
+    <string name="nutr_clear_hour_default">Clear default for %2$s (%1$s)</string>
+</resources>
