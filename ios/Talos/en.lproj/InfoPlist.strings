@@ -1,3 +1,7 @@
 "CFBundleDisplayName" = "Talos";
 "NSHealthShareUsageDescription" = "Talos can show recent activity and recovery readings from Apple Health for you to review.";
-"NSCameraUsageDescription" = "Talos records jump videos for on-device motion analysis.";
+"NSCameraUsageDescription" = "Talos uses the camera to scan food barcodes and record jump videos for on-device motion analysis.";
+"shortcut.checkin" = "Check in";
+"shortcut.workout" = "Start workout";
+"shortcut.scan_food" = "Scan food";
+"shortcut.timer" = "Interval timer";

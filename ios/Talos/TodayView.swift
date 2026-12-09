@@ -77,6 +77,17 @@ struct TodayView: View {
                         }
                         .accessibilityIdentifier("today-readiness-jump")
 
+                        NavigationLink {
+                            WeekOverviewView()
+                        } label: {
+                            Label {
+                                Text("week.title", tableName: "WeekOverview")
+                            } icon: {
+                                Image(systemName: "calendar")
+                            }
+                        }
+                        .accessibilityIdentifier("today-week-overview")
+
                         if session.showsHealthSteps == true, scenePhase == .active {
                             TodaySteps(refresh: healthRefresh).id(day)
                         }

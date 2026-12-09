@@ -12,7 +12,6 @@ struct TalosApp: App {
         WindowGroup {
             TalosTabs()
                 .task { await RunningIntervals.shared.removeOrphanedAlerts() }
-                .id(account.sessionID)
                 .modifier(CheckInReminderLifecycle())
                 .syncPendingFoodLogs(account: account)
                 .environment(account)
@@ -22,23 +21,136 @@ struct TalosApp: App {
     }
 }
 
+@MainActor
 private struct TalosTabs: View {
+    private struct PendingSignIn: Identifiable {
+        let id = UUID()
+        let tool: TalosTool
+    }
+
+    private struct Destination: Hashable {
+        let tool: TalosTool
+        let day: String
+    }
+
+    @Environment(ClubAccount.self) private var account
     @Environment(\.colorScheme) private var scheme
+    @State private var selection = TalosTab.today
+    @State private var paths: [TalosTab: NavigationPath] = [:]
+    @State private var revisions: [TalosTab: UUID] = [:]
+    @State private var navigationSession: UUID?
+    @State private var signIn: PendingSignIn?
+    @State private var athleteRequired = false
+    @State private var shortcuts = TalosToolShortcuts.shared
 
     var body: some View {
-        TabView {
-            NavigationStack { TodayView() }
-                .tabItem { Label("tab.today", systemImage: "gauge.with.dots.needle.67percent") }
-            NavigationStack { TechniqueView() }
-                .tabItem { Label("tab.technique", systemImage: "viewfinder") }
-            NavigationStack { FoodView() }
-                .tabItem { Label("tab.food", systemImage: "fork.knife") }
-            NavigationStack { TrainingView() }
-                .tabItem { Label("tab.training", systemImage: "dumbbell") }
-            NavigationStack { ProfileView() }
-                .tabItem { Label("tab.profile", systemImage: "person.crop.circle") }
+        TabView(selection: $selection) {
+            tab(.today, "tab.today", "gauge.with.dots.needle.67percent") { TodayView() }
+            tab(.technique, "tab.technique", "viewfinder") { TechniqueView() }
+            tab(.food, "tab.food", "fork.knife") { FoodView() }
+            tab(.training, "tab.training", "dumbbell") { TrainingView() }
+            tab(.profile, "tab.profile", "person.crop.circle") { ProfileView() }
         }
+        .id(account.sessionID)
         .tint(scheme == .dark ? Color(red: 1, green: 0.83, blue: 0) : Color(red: 0.48, green: 0.35, blue: 0))
+        .onChange(of: account.sessionID, initial: true) { _, _ in resetForSession() }
+        .onOpenURL { url in
+            if let tool = TalosTool.link(url) { open(tool) }
+        }
+        .onChange(of: shortcuts.selection, initial: true) { _, _ in
+            if let tool = shortcuts.take() { open(tool) }
+        }
+        .sheet(item: $signIn) { pending in
+            NavigationStack {
+                SignInView {
+                    guard signIn?.id == pending.id else { return }
+                    open(pending.tool)
+                }
+            }
+        }
+        .alert(Text("toolRouting.athleteRequired", tableName: "ToolRouting"), isPresented: $athleteRequired) {
+            Button("common.ok", role: .cancel) {}
+        }
+    }
+
+    private func tab<Root: View>(_ tab: TalosTab, _ title: LocalizedStringKey, _ symbol: String,
+                                 @ViewBuilder root: () -> Root) -> some View {
+        let session = account.sessionID
+        let revision = revisions[tab]
+        let path = Binding(
+            get: {
+                guard session == account.sessionID, navigationSession == session,
+                      revision == revisions[tab] else { return NavigationPath() }
+                return paths[tab] ?? NavigationPath()
+            },
+            set: { value in
+                guard session == account.sessionID, navigationSession == session,
+                      revision == revisions[tab] else { return }
+                paths[tab] = value
+            }
+        )
+        return NavigationStack(path: path) {
+            root().navigationDestination(for: Destination.self, destination: destination)
+        }
+        .id(revision)
+        .tabItem { Label(title, systemImage: symbol) }
+        .tag(tab)
+    }
+
+    @ViewBuilder
+    private func destination(_ route: Destination) -> some View {
+        let tool = route.tool
+        if tool.access(role: account.session?.user.role) == .open {
+            switch tool {
+            case .jump: RecordedJumpView()
+            case .form: RecordedFormCatalogueView()
+            case .formHistory: TechniqueHistoryView(kind: .form)
+            case .jumpHistory: TechniqueHistoryView(kind: .jumps)
+            case .readiness: ReadinessJumpView()
+            case .timer: IntervalTimerView()
+            case .calculators: ToolkitView()
+            case .yoga: YogaPracticeView()
+            case .checkin: CheckInView(day: route.day) {}
+            case .workout: StrengthWorkoutView()
+            case .scanFood: FoodBarcodeView(day: route.day)
+            case .today, .nutrition: EmptyView()
+            }
+        }
+    }
+
+    private func open(_ tool: TalosTool) {
+        resetForSession()
+        athleteRequired = false
+        switch tool.access(role: account.session?.user.role) {
+        case .signIn:
+            signIn = PendingSignIn(tool: tool)
+            return
+        case .athleteRequired:
+            signIn = nil
+            athleteRequired = true
+            show(.today)
+        case .open:
+            signIn = nil
+            show(tool)
+        }
+    }
+
+    private func show(_ tool: TalosTool) {
+        var path = NavigationPath()
+        if tool != .today && tool != .nutrition { path.append(Destination(tool: tool, day: talosDay())) }
+        let tab = tool.tab
+        paths[tab] = path
+        // Reset view-based links before opening the external destination.
+        revisions[tab] = UUID()
+        selection = tab
+    }
+
+    private func resetForSession() {
+        guard navigationSession != account.sessionID else { return }
+        navigationSession = account.sessionID
+        paths = [:]
+        revisions = [:]
+        selection = .today
     }
 }
 
