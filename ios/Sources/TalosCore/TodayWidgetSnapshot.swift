@@ -18,22 +18,29 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
     /// Random per cache snapshot; proves a widget link came from the projection the app last published.
     public let linkNonce: String?
 
-    public init?(snapshot: TodaySnapshot, linkNonce: String? = UUID().uuidString) {
+    public init?(snapshot: TodaySnapshot, linkNonce: String? = UUID().uuidString,
+                 hidden: Set<TodayCard> = []) {
         guard let summary = try? snapshot.summary(), summary.day == snapshot.scope.day,
               ["en", "bg"].contains(snapshot.scope.language),
               summary.day.range(of: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", options: .regularExpression) != nil else { return nil }
         day = summary.day
         language = snapshot.scope.language
         savedAt = snapshot.savedAt
-        self.linkNonce = linkNonce
-        readiness = summary.readiness.map(\.status).flatMap { ["good", "take_care", "still_learning", "normal"].contains($0) ? $0 : nil }
-        checkedIn = summary.checkin?.done
-        let eaten = summary.nutrition?.eaten.kcal
+        // No link without a visible check-in card; a nil `checkedIn` already means "no entry", so the nonce carries it.
+        self.linkNonce = hidden.contains(.checkIn) ? nil : linkNonce
+        let readinessHidden = !hidden.isDisjoint(with: [.readiness, .sleep, .checkIn])
+        readiness = readinessHidden ? nil : summary.readiness.map(\.status).flatMap { ["good", "take_care", "still_learning", "normal"].contains($0) ? $0 : nil }
+        checkedIn = hidden.contains(.checkIn) ? nil : summary.checkin?.done
+        let eaten = hidden.contains(.nutrition) ? nil : summary.nutrition?.eaten.kcal
         eatenKcal = eaten.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
-        let target = summary.nutrition?.target?.kcal
+        let target = hidden.contains(.nutrition) ? nil : summary.nutrition?.target?.kcal
         targetKcal = eatenKcal == nil ? nil : target.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         // Something to watch first, else the first good finding; the body text never leaves the app.
-        let top = summary.findings.first { $0.tone == "watch" } ?? summary.findings.first { $0.tone == "good" }
+        // With anything hidden, only findings tagged with a known, visible card may surface.
+        let findings = hidden.isEmpty ? summary.findings : summary.findings.filter {
+            $0.card.flatMap(TodayCard.init(rawValue:)).map { !hidden.contains($0) } ?? false
+        }
+        let top = findings.first { $0.tone == "watch" } ?? findings.first { $0.tone == "good" }
         let title = top?.title.trimmingCharacters(in: .whitespacesAndNewlines)
         findingTitle = title.flatMap { $0.isEmpty ? nil : String($0.prefix(120)) }
     }
