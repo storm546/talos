@@ -225,6 +225,7 @@ struct LiveFormView: View {
             case .unavailable: fail(.unavailable)
             case .tooFewFrames: fail(.tooFewFrames)
             case .failed: fail(.failed)
+        case .fieldProgress: break
             }
         }
     }
@@ -271,7 +272,7 @@ struct LiveFormView: View {
 }
 
 @MainActor
-private struct LiveFormPreview: UIViewRepresentable {
+struct LiveFormPreview: UIViewRepresentable {
     let session: AVCaptureSession
     let mirrored: Bool
     let angle: CGFloat

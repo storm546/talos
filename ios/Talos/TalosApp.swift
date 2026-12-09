@@ -116,6 +116,8 @@ private struct TalosTabs: View {
             case .jump: RecordedJumpView()
             case .form: RecordedFormCatalogueView()
             case .cardio: OutdoorCardioView()
+            case .rom: FieldTestView(balance: false)
+            case .balance: FieldTestView(balance: true)
             case .formHistory: TechniqueHistoryView(kind: .form, requestSignIn: presentSignIn)
             case .jumpHistory: TechniqueHistoryView(kind: .jumps, requestSignIn: presentSignIn)
             case .readiness: ReadinessJumpView()
@@ -204,6 +206,7 @@ private struct TechniqueView: View {
                     importJump
                     importForm
                     outdoorCardio
+                    FieldTestLinks()
                     Text("technique.guest").foregroundStyle(.secondary)
                 }
             }
@@ -365,6 +368,7 @@ private struct ProfileView: View {
                         }
                         .accessibilityIdentifier("profile-body-measurements")
                         NavigationLink { PendingTechniqueJumpsView() } label: { jumpUploadText("jumpUpload.title") }
+                        NavigationLink { PendingFieldMeasurementsView() } label: { fieldText("field.pendingTitle") }
                         NavigationLink {
                             CheckInReminderView()
                         } label: {
