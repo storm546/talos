@@ -357,6 +357,9 @@ def test_sessions_per_day_with_types_idempotent_and_scoped(api, auth):
     assert client.get(f"/api/athletes/{athlete}/readiness", headers=auth("coach")).status_code == 200
     assert client.delete(f"/api/training-sessions/{first.json()['id']}", headers=auth("athlete1")).status_code == 404
     assert client.delete(f"/api/training-sessions/{first.json()['id']}", headers=headers).status_code == 204
+    replay = client.post("/api/training-sessions", json=body, headers=headers)
+    assert replay.status_code == 409 and replay.json()["code"] == "erased_client_id"
+    assert [row["kind"] for row in client.get("/api/training-sessions", headers=headers).json()] == ["match"]
     assert {"training_session_logged", "training_session_deleted"} <= set(audit_actions(client, auth))
     _, no_consent = make_athlete(client, auth, email="noconsent@demo.test", consent=False)
     assert client.post("/api/training-sessions", json=body, headers=no_consent).status_code == 403

@@ -1,0 +1,17 @@
+"weighIn.title" = "Review weigh-in";
+"weighIn.appleHealth" = "Apple Health reading";
+"weighIn.source" = "Source";
+"weighIn.observedAt" = "Measured";
+"weighIn.observedWeight" = "Reading";
+"weighIn.readingKg %@" = "%@ kg";
+"weighIn.date" = "Diary date";
+"weighIn.weight" = "Body weight (kg)";
+"weighIn.manualOtherDate" = "The Apple Health reading fills its measurement date. Enter weight for this date.";
+"weighIn.save" = "Save weigh-in";
+"weighIn.saveDetail" = "Your club receives the date and weight. Saving replaces any weigh-in recorded for the selected date.";
+"weighIn.saved" = "Weigh-in saved";
+"weighIn.done" = "Done";
+"weighIn.invalidWeight" = "Enter a weight from 20 to 400 kg.";
+"weighIn.invalidDate" = "Choose a recent date accepted by your club.";
+"weighIn.forbidden" = "The club did not allow this weigh-in. Ask your coach if consent is missing.";
+"weighIn.unconfirmed" = "The club did not confirm the save. Check the weigh-in before trying again.";

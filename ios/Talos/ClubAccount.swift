@@ -1,0 +1,74 @@
+import Foundation
+import Observation
+import Security
+import TalosCore
+
+@MainActor
+@Observable
+final class ClubAccount {
+    private static let key = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: "cloud.stormlabs.talos.club",
+        kSecAttrAccount as String: "active"
+    ]
+    private(set) var session: ClubSession?
+    private(set) var sessionID = UUID()
+
+    init() {
+        var query = Self.key
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        if SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data {
+            session = try? JSONDecoder().decode(ClubSession.self, from: data)
+        }
+    }
+
+    func signIn(server: String, email: String, password: String) async throws {
+        let start = sessionID
+        let api = ClubAPI(server: try ClubAPI.serverURL(server))
+        let newSession = try await api.login(email: email, password: password)
+        try Task.checkCancellation()
+        guard start == sessionID else { throw CancellationError() }
+        let record = try JSONEncoder().encode(newSession)
+        let changes: [String: Any] = [
+            kSecValueData as String: record,
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        ]
+        let updated = SecItemUpdate(Self.key as CFDictionary, changes as CFDictionary)
+        if updated == errSecItemNotFound {
+            let item = Self.key.merging(changes) { _, value in value }
+            try Self.check(SecItemAdd(item as CFDictionary, nil))
+        } else {
+            try Self.check(updated)
+        }
+        sessionID = UUID()
+        session = newSession
+    }
+
+    func signOut() throws {
+        let old = session
+        try removeSession()
+        if let old {
+            Task { try? await ClubAPI(server: old.server).logout(token: old.token) }
+        }
+    }
+
+    func expire(_ id: UUID) throws {
+        guard id == sessionID else { return }
+        try removeSession()
+    }
+
+    private func removeSession() throws {
+        let status = SecItemDelete(Self.key as CFDictionary)
+        if status != errSecItemNotFound { try Self.check(status) }
+        session = nil
+        sessionID = UUID()
+    }
+
+    private static func check(_ status: OSStatus) throws {
+        guard status == errSecSuccess else {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+        }
+    }
+}

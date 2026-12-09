@@ -1,0 +1,219 @@
+import Foundation
+
+public struct NutritionDiary: Sendable {
+    public enum Meal: String, CaseIterable, Identifiable, Codable, Sendable {
+        case breakfast, lunch, dinner, snack
+
+        public var id: String { rawValue }
+    }
+
+    public struct Summary: Decodable, Sendable {
+        public struct Totals: Decodable, Sendable {
+            public let kcal: Double
+            public let proteinG: Double
+            public let carbsG: Double
+            public let fatG: Double
+        }
+
+        public let athleteId: Int
+        public let day: String
+        public let totals: Totals
+        public let byMealKcal: [String: Double]
+    }
+
+    public struct Entry: Decodable, Identifiable, Sendable {
+        public let id: Int
+        public let athleteId: Int
+        public let day: String
+        public let meal: Meal
+        public let grams: Double?
+        public let kcal: Double
+        let clientId: String?
+        private let nameBg: String?
+        private let nameEn: String?
+
+        public func name(in language: String) -> String? {
+            let names = language == "bg" ? [nameBg, nameEn] : [nameEn, nameBg]
+            return names.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .first { !$0.isEmpty }
+        }
+    }
+
+    public struct Food: Decodable, Identifiable, Sendable {
+        public enum Reference: Hashable, Sendable {
+            case stored(Int)
+            case catalog(String)
+        }
+
+        public struct Serving: Decodable, Identifiable, Sendable {
+            public let label: String
+            public let grams: Double
+            public let unit: String?
+            public var id: String { label }
+        }
+
+        private let storedId: Int?
+        private let catalogId: String?
+        private let nameBg: String?
+        private let nameEn: String?
+        public let brand: String?
+        public let source: String?
+        public let clubId: Int?
+        public let ownerId: Int?
+        public let kcal: Double
+        public let proteinG: Double
+        public let carbsG: Double
+        public let fatG: Double
+        public let lastGrams: Double?
+        public let lastServingLabel: String?
+        public let lastQuantity: Double?
+        private let servings: [Serving]?
+
+        private enum CodingKeys: String, CodingKey {
+            case storedId = "id"
+            case catalogId, nameBg, nameEn, brand, source, clubId, ownerId, kcal, proteinG, carbsG, fatG
+            case lastGrams, lastServingLabel, lastQuantity, servings
+        }
+
+        public var id: Reference? {
+            if let storedId, storedId > 0 { return .stored(storedId) }
+            if let catalogId, !catalogId.isEmpty { return .catalog(catalogId) }
+            return nil
+        }
+
+        public var portions: [Serving] {
+            var labels = Set<String>()
+            return (servings ?? []).filter {
+                !$0.label.isEmpty && $0.grams.isFinite && $0.grams > 0 && labels.insert($0.label).inserted
+            }
+        }
+
+        public func name(in language: String) -> String? {
+            let names = language == "bg" ? [nameBg, nameEn] : [nameEn, nameBg]
+            return names.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .first { !$0.isEmpty }
+        }
+    }
+
+    public struct FoodLogWrite: Codable, Sendable {
+        public let day: String
+        public let meal: Meal
+        public let grams: Double
+        public let servingLabel: String?
+        public let quantity: Double?
+        let clientId: String
+        private let foodId: Int?
+        private let catalogId: String?
+
+        public var submissionID: String { clientId }
+
+        public init?(day: String, meal: Meal, food: Food, amount: Double, serving: Food.Serving?) {
+            let grams = amount * (serving?.grams ?? 1)
+            guard grams.isFinite, grams > 0, grams <= 5_000,
+                  serving == nil || amount <= 100,
+                  let reference = food.id else { return nil }
+            self.day = day
+            self.meal = meal
+            self.grams = grams
+            servingLabel = serving?.label
+            quantity = serving == nil ? nil : amount
+            clientId = UUID().uuidString.lowercased()
+            switch reference {
+            case .stored(let id):
+                foodId = id
+                catalogId = nil
+            case .catalog(let id):
+                foodId = nil
+                catalogId = id
+            }
+        }
+
+        func payload() throws -> Data {
+            let encoder = JSONEncoder()
+            encoder.keyEncodingStrategy = .convertToSnakeCase
+            return try encoder.encode(self)
+        }
+    }
+
+    public let summary: Summary
+    public let meals: [Meal: [Entry]]
+
+    init(summary: Summary, entries: [Entry]) {
+        self.summary = summary
+        self.meals = Dictionary(grouping: entries, by: \.meal)
+    }
+}
+
+public extension ClubAPI {
+    func foods(query: String, meal: NutritionDiary.Meal, offset: Int,
+               session: ClubSession) async throws -> [NutritionDiary.Food] {
+        guard session.server == server, session.user.role == "athlete" else {
+            throw ClubError.invalidResponse
+        }
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let found: [NutritionDiary.Food]
+        if term.isEmpty {
+            found = try await request("/api/foods/recent", token: session.token,
+                                      query: [URLQueryItem(name: "meal", value: meal.rawValue)])
+        } else {
+            let query = term.unicodeScalars.prefix(100).reduce(into: "") { $0.unicodeScalars.append($1) }
+            found = try await request("/api/foods", token: session.token, query: [
+                URLQueryItem(name: "q", value: query),
+                URLQueryItem(name: "limit", value: "20"),
+                URLQueryItem(name: "offset", value: String(offset))
+            ])
+        }
+        var seen = Set<NutritionDiary.Food.Reference>()
+        return found.filter { food in
+            guard let reference = food.id else { return false }
+            return seen.insert(reference).inserted
+        }
+    }
+
+    func logFood(_ log: NutritionDiary.FoodLogWrite, session: ClubSession) async throws {
+        guard session.server == server, session.user.role == "athlete" else {
+            throw ClubError.invalidResponse
+        }
+        let entry: NutritionDiary.Entry = try await request("/api/food-logs", method: "POST",
+                                                            token: session.token, body: log.payload())
+        guard entry.id > 0, entry.athleteId == session.user.id, entry.day == log.day,
+              entry.clientId == log.clientId else { throw ClubError.invalidResponse }
+    }
+
+    func nutritionDiary(day: String, session: ClubSession) async throws -> NutritionDiary {
+        guard session.server == server, session.user.role == "athlete" else {
+            throw ClubError.invalidResponse
+        }
+        let athlete = session.user.id
+        async let summary: NutritionDiary.Summary = request(
+            "/api/athletes/\(athlete)/nutrition/summary", token: session.token,
+            query: [URLQueryItem(name: "day", value: day)]
+        )
+
+        let pageSize = 100
+        var offset = 0
+        var seen = Set<Int>()
+        var entries: [NutritionDiary.Entry] = []
+        while true {
+            try Task.checkCancellation()
+            let page: [NutritionDiary.Entry] = try await request("/api/food-logs", token: session.token, query: [
+                URLQueryItem(name: "from", value: day),
+                URLQueryItem(name: "to", value: day),
+                URLQueryItem(name: "limit", value: String(pageSize)),
+                URLQueryItem(name: "offset", value: String(offset))
+            ])
+            guard page.allSatisfy({ $0.athleteId == athlete && $0.day == day }) else {
+                throw ClubError.invalidResponse
+            }
+            entries.append(contentsOf: page.filter { seen.insert($0.id).inserted })
+            if page.count < pageSize { break }
+            offset += page.count
+        }
+
+        let totals = try await summary
+        guard totals.athleteId == athlete, totals.day == day else {
+            throw ClubError.invalidResponse
+        }
+        return NutritionDiary(summary: totals, entries: entries)
+    }
+}

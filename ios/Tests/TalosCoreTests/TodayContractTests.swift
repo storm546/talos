@@ -1,0 +1,73 @@
+import Foundation
+import XCTest
+@testable import TalosCore
+
+final class TodayContractTests: XCTestCase {
+    func testTodayReadsAnAdjustmentBesideNumericFactorsAndAnUnloggedDay() throws {
+        let response = Data("""
+        {
+          "day": "2026-12-09",
+          "readiness": {
+            "status": "still_learning",
+            "factors": [
+              {"key":"adjustment","value":"Travel","unit":null,"state":"flagged"},
+              {"key":"hrv","value":3.6888794541139363,"unit":"ln_ms","state":"usual"},
+              {"key":"resting_hr","value":56.3,"unit":"bpm","baseline":{"mean":55.0},"state":"usual"}
+            ]
+          },
+          "checkin": {"done":false,"wellbeing":null,"out_of":25},
+          "nutrition": {"eaten":{"kcal":0,"protein_g":0},"target":null,"logs":0},
+          "training": {"logged_load":null,"daily":[0,0,0,0,42,0,0]},
+          "weight": null,
+          "findings": [{"card":"readiness","tone":"neutral","title":"Still learning","text":"Needs more days"}]
+        }
+        """.utf8)
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let today = try decoder.decode(TodaySummary.self, from: response)
+        XCTAssertNil(today.readiness?.factors.first?.value)
+        let hrv = try XCTUnwrap(today.readiness?.factors[1].displayedValue)
+        XCTAssertEqual(hrv, 40, accuracy: 0.0001)
+        XCTAssertEqual(today.readiness?.factors.last?.value, 56.3)
+        XCTAssertEqual(today.readiness?.factors.last?.baseline?.mean, 55)
+        XCTAssertNil(today.training?.loggedLoad)
+        XCTAssertEqual(today.findings.first?.text, "Needs more days")
+    }
+
+    func testCheckInUsesServerFieldsWithoutHealthKitSDNN() throws {
+        var fields = CheckInFields()
+        XCTAssertFalse(fields.isValid)
+        fields.sleep = 3
+        fields.fatigue = 2
+        fields.soreness = 4
+        fields.stress = 3
+        XCTAssertFalse(fields.isValid)
+        fields.mood = 5
+        fields.trainingMinutes = 20
+        XCTAssertFalse(fields.isValid)
+        fields.rpe = 0
+        fields.restingHr = 50
+        fields.bedtime = "23:00"
+        XCTAssertFalse(fields.isValid)
+        fields.wakeTime = "07:00"
+        fields.hrvRmssd = 32.5
+        XCTAssertTrue(fields.isValid)
+        let payload = try XCTUnwrap(try JSONSerialization.jsonObject(with: fields.payload()) as? [String: Any])
+        XCTAssertEqual(payload["resting_hr"] as? Int, 50)
+        XCTAssertEqual(payload["rpe"] as? Int, 0)
+        XCTAssertEqual(payload["training_minutes"] as? Int, 20)
+        XCTAssertEqual(payload["hrv_rmssd"] as? Double, 32.5)
+        XCTAssertEqual(payload["wake_time"] as? String, "07:00")
+        XCTAssertNil(payload["hrv_sdnn"])
+        fields.wakeTime = "24:00"
+        XCTAssertFalse(fields.isValid)
+    }
+
+    func testClubURLAcceptsHTTPSAndRejectsCredentialBearingURLs() throws {
+        XCTAssertEqual(try ClubAPI.serverURL(" https://TALOS.stormlabs.cloud/club/ ").absoluteString,
+                       "https://talos.stormlabs.cloud/club")
+        for value in ["http://talos.stormlabs.cloud", "https://user:pass@example.com/", "https://example.com?next=1"] {
+            XCTAssertThrowsError(try ClubAPI.serverURL(value))
+        }
+    }
+}

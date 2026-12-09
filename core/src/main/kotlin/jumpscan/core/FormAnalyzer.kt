@@ -247,7 +247,7 @@ object FormAnalyzer {
 fun FormMetrics.toJson(): String {
     fun num(v: Number?): String = if (v == null) "null" else {
         require(v.toDouble().isFinite()) { "metric is not finite" }
-        (Math.round(v.toDouble() * 100) / 100.0).toString()
+        (coreRound(v.toDouble() * 100) / 100.0).toString()
     }
     fun str(v: String?) = if (v == null) "null" else "\"" + v.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
     fun strings(v: List<String>) = v.joinToString(",", "[", "]") { str(it) }

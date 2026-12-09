@@ -29,7 +29,7 @@ object NightHeartRate {
             }
             total -= sorted[start].second
         }
-        return lowest?.let { Math.round(it).toInt() }
+        return lowest?.let { coreRound(it).toInt() }
     }
 
     /**

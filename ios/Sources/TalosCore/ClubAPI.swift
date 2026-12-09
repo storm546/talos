@@ -1,0 +1,132 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+public struct ClubUser: Codable, Equatable, Sendable {
+    public let id: Int
+    public let name: String
+    public let role: String
+    public let clubId: Int
+}
+
+public struct ClubSession: Codable, Equatable, Sendable {
+    public let server: URL
+    public let user: ClubUser
+    public let token: String
+
+    public var owner: String { "\(server.absoluteString)#\(user.id)" }
+}
+
+public enum ClubError: Error, Equatable {
+    case invalidServer, invalidResponse, tooLarge, erasedClientID, http(Int)
+}
+
+public struct ClubAPI: Sendable {
+    public let server: URL
+    private static let network: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.httpCookieAcceptPolicy = .never
+        config.urlCache = nil
+        config.timeoutIntervalForRequest = 30
+        return URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
+    }()
+
+    public init(server: URL) {
+        self.server = server
+    }
+
+    public static func serverURL(_ text: String) throws -> URL {
+        let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard var url = URLComponents(string: cleaned), url.scheme?.lowercased() == "https",
+              let host = url.host, !host.isEmpty, url.user == nil, url.password == nil, url.query == nil,
+              url.fragment == nil else { throw ClubError.invalidServer }
+        url.scheme = "https"
+        url.host = host.lowercased()
+        while url.percentEncodedPath.hasSuffix("/") { url.percentEncodedPath.removeLast() }
+        guard let result = url.url else { throw ClubError.invalidServer }
+        return result
+    }
+
+    public func login(email: String, password: String) async throws -> ClubSession {
+        struct Credentials: Encodable { let email: String; let password: String }
+        struct Response: Decodable { let user: ClubUser; let token: String }
+        let response: Response = try await request("/api/auth/login", method: "POST",
+                                                   body: try JSONEncoder().encode(Credentials(email: email, password: password)))
+        guard response.user.id > 0, !response.token.isEmpty else { throw ClubError.invalidResponse }
+        return ClubSession(server: server, user: response.user, token: response.token)
+    }
+
+    public func logout(token: String) async throws {
+        _ = try await send("/api/auth/logout", method: "POST", token: token)
+    }
+
+    public func request<Response: Decodable>(_ path: String, method: String = "GET", token: String? = nil,
+                                             query: [URLQueryItem] = [], body: Data? = nil) async throws -> Response {
+        let data = try await send(path, method: method, token: token, query: query, body: body)
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(Response.self, from: data)
+    }
+
+    private func send(_ path: String, method: String, token: String?, query: [URLQueryItem] = [],
+                      body: Data? = nil) async throws -> Data {
+        let validated = try Self.serverURL(server.absoluteString)
+        guard var url = URLComponents(url: validated, resolvingAgainstBaseURL: false), path.hasPrefix("/") else {
+            throw ClubError.invalidServer
+        }
+        url.path += path
+        if !query.isEmpty { url.queryItems = query }
+        guard let endpoint = url.url else { throw ClubError.invalidServer }
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = method
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        if let body {
+            request.httpBody = body
+            request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        }
+        // iOS uses streaming to cap the decoded response even when Content-Length is missing.
+        #if canImport(FoundationNetworking)
+        let (data, response) = try await Self.network.data(for: request)
+        let status = try Self.readableStatus(response)
+        guard data.count <= 1_048_576 else { throw ClubError.tooLarge }
+        try Self.validate(status: status, body: data)
+        return data
+        #else
+        let (bytes, response) = try await Self.network.bytes(for: request)
+        let status = try Self.readableStatus(response)
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < 1_048_576 else { throw ClubError.tooLarge }
+            data.append(byte)
+        }
+        try Self.validate(status: status, body: data)
+        return data
+        #endif
+    }
+
+    private static func readableStatus(_ response: URLResponse) throws -> Int {
+        guard let http = response as? HTTPURLResponse else { throw ClubError.invalidResponse }
+        let status = http.statusCode
+        guard (200...299).contains(status) || status == 409 else { throw ClubError.http(status) }
+        return status
+    }
+
+    static func validate(status: Int, body: Data) throws {
+        struct ErrorBody: Decodable { let code: String }
+        if status == 409, (try? JSONDecoder().decode(ErrorBody.self, from: body))?.code == "erased_client_id" {
+            throw ClubError.erasedClientID
+        }
+        guard (200...299).contains(status) else { throw ClubError.http(status) }
+    }
+}
+
+private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
