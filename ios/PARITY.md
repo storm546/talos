@@ -64,6 +64,8 @@ References include `GettingStarted.kt`, `StarterConditions.kt`, `Body.kt`, `Assi
 
 ### Evidence from the 9 December continuation
 
+- The Today workout link opens the current prescription and starts a draft with the plan’s exercises, sets, reps, and loads. An existing draft takes precedence. The Swift package regression test covers draft preservation and the plan ID on saved sets. Disposable HTTPS clubs on both the public and stage server revisions passed lighter, rest, restore, and retry checks. The new screen still needs a simulator journey.
+
 - JVM replay passed three speed timing checks covering crossing interpolation, reaction false starts and camera gaps, and sprint sound travel. The Swift package passed 102 tests. The Swift client saved synthetic sprint, agility, and reaction measurements to the public-branch fixture over HTTPS and verified that repeated submissions preserved one record per trial.
 
 - The Swift package passed 92 tests on stormnode2. The matching public-branch server passed 174 tests across records, readiness, nutrition, offline receipts, and club workflows.
