@@ -52,6 +52,8 @@ struct StrengthWorkoutView: View {
     @State private var displayedSessionID: UUID?
     @State private var open = false
     @State private var choosingExercise = false
+    @State private var creatingExercise = false
+    @State private var createdExercise = false
     @State private var catalogueFailed = false
     @State private var catalogueRevision = 0
     @State private var search = ""
@@ -253,7 +255,7 @@ struct StrengthWorkoutView: View {
         Section {
             Button {
                 focused = nil
-                search = ""
+                search = ""; createdExercise = false
                 choosingExercise = true
             } label: { strengthText("strength.addExercise") }
                 .accessibilityIdentifier("strength-add-exercise")
@@ -406,6 +408,10 @@ struct StrengthWorkoutView: View {
                             Text(verbatim: item.title(language: language))
                         }
                     }
+                    if createdExercise {
+                        Text("privateExercise.saved", tableName: "PrivateExercise")
+                            .accessibilityIdentifier("private-exercise-saved")
+                    }
                     if filtered.isEmpty { strengthText("strength.noExercises") }
                 } else if catalogueFailed {
                     strengthText("strength.catalogueFailed")
@@ -420,8 +426,21 @@ struct StrengthWorkoutView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button { choosingExercise = false } label: { strengthText("strength.cancel") }
                 }
+                if account.session?.user.role == "athlete" {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button { creatingExercise = true } label: {
+                            Text("privateExercise.new", tableName: "PrivateExercise")
+                        }
+                        .accessibilityIdentifier("private-exercise-new")
+                    }
+                }
             }
             .task(id: catalogueRevision) { await loadCatalogue() }
+            .sheet(isPresented: $creatingExercise) {
+                NavigationStack {
+                    PrivateExerciseEditor(save: createPrivateExercise) { creatingExercise = false }
+                }
+            }
         }
     }
 
@@ -739,6 +758,22 @@ struct StrengthWorkoutView: View {
             if error as? ClubError == .http(401) { try? account.expire(id) }
             catalogueFailed = true
         }
+    }
+
+    /// Saves the exercise for the signed-in athlete, then refreshes and persists the catalogue so the picker lists it.
+    private func createPrivateExercise(_ exercise: PrivateExercise) async throws {
+        guard let session = account.session, session.user.role == "athlete" else { throw ClubError.http(401) }
+        let id = account.sessionID
+        let api = ClubAPI(server: session.server)
+        let created = try await api.createPrivateExercise(exercise, session: session)
+        guard account.sessionID == id else { return }
+        var items = (try? await api.trainingExerciseNames(session: session)) ?? catalogue ?? []
+        if !items.contains(where: { $0.id == created.id }) { items.append(created) }
+        guard account.sessionID == id else { return }
+        try? journal.setCatalogue(items, for: session)
+        catalogue = items
+        search = created.name
+        createdExercise = true
     }
 
     private func ask(_ action: Confirmation) {
