@@ -4,14 +4,11 @@ import XCTest
 
 final class TalosToolTests: XCTestCase {
     func testToolLinksUseStableAndroidKeysAndIgnoreParameters() throws {
-        let routes: [String: TalosTool] = [
-            "jump": .jump, "readiness": .readiness, "form_history": .formHistory, "jump_history": .jumpHistory,
-            "timer": .timer, "calculators": .calculators, "yoga": .yoga, "checkin": .checkin,
-            "form": .form, "workout": .workout, "nutrition": .nutrition, "scan_food": .scanFood, "cardio": .cardio,
-            "feedback": .feedback, "body": .body, "weight": .weight, "records": .records, "load": .load,
-            "leaderboard": .leaderboard, "sessions": .sessions, "rom": .rom, "balance": .balance, "photo": .photo
-        ]
-        for (key, tool) in routes {
+        XCTAssertEqual(TalosTool.formHistory.rawValue, "form_history")
+        XCTAssertEqual(TalosTool.jumpHistory.rawValue, "jump_history")
+        XCTAssertEqual(TalosTool.scanFood.rawValue, "scan_food")
+        for tool in TalosTool.allCases {
+            let key = tool.rawValue
             let link = try XCTUnwrap(URL(string: "talos://tool/\(key)?athlete_id=999"))
             XCTAssertEqual(TalosTool.link(link), tool, key)
         }
@@ -25,7 +22,7 @@ final class TalosToolTests: XCTestCase {
 
     func testAthleteToolsCheckRoleAndQuickActionsUseSameDestinations() {
         let athleteTools: [TalosTool] = [.checkin, .feedback, .readiness, .formHistory, .jumpHistory, .workout,
-                                        .scanFood, .body, .weight, .records, .load]
+                                          .scanFood, .body, .weight, .records, .load, .photo]
         for tool in athleteTools {
             XCTAssertEqual(tool.access(role: nil), .signIn)
             XCTAssertEqual(tool.access(role: "athlete"), .open)

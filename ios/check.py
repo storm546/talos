@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""Check Talos localization and enforce execution of authenticated UI tests."""
+
+import argparse
+import json
+from pathlib import Path
+import re
+import sys
+
+
+IOS = Path(__file__).resolve().parent
+STRING = r'"(?:[^"\\]|\\.)*"'
+TRIVIA = re.compile(r"\s+|//[^\n]*|/\*[\s\S]*?\*/")
+ASSIGNMENT = re.compile(rf"({STRING})\s*=\s*({STRING})\s*;")
+FORMAT = re.compile(r"%%|%(?:([1-9][0-9]*)\$)?[-+# 0]*\d*(?:\.\d+)?(ll|l|hh|h|z|t|j)?([@diuoxXfFeEgGaAcsp])")
+TEST = re.compile(r"^    func (test\w+)\b(?P<body>.*?)(?=^    (?:@\w+|(?:(?:private|fileprivate|static) )*func )|\Z)", re.M | re.S)
+TEXT_HELPER = re.compile(r'\bfunc (\w+Text)\(_ key: LocalizedStringKey\) -> Text\s*\{\s*(?:return )?Text\(key, tableName: "(\w+)"\)')
+TEXT_CALL = re.compile(r'\b(\w+Text)\("([\w.-]+)"\)')
+TABLE_CALL = re.compile(r'\bText\("([\w.-]+)",\s*tableName: "(\w+)"\)')
+
+
+def arguments(value):
+    """Use argument position so translations can reorder substitutions."""
+    result = {}
+    next_position = 1
+    for match in FORMAT.finditer(value):
+        if match[0] == "%%":
+            continue
+        position, length, kind = match.groups()
+        index = int(position) if position else next_position
+        if not position:
+            next_position += 1
+        specifier = (length or "") + kind
+        if index in result and result[index] != specifier:
+            raise ValueError(f"argument {index} uses conflicting format specifiers")
+        result[index] = specifier
+    return result
+
+
+def localization(path):
+    source = path.read_text(encoding="utf-8-sig")
+    offset = 0
+    values = {}
+    while offset < len(source):
+        if match := TRIVIA.match(source, offset):
+            offset = match.end()
+            continue
+        line = source.count("\n", 0, offset) + 1
+        match = ASSIGNMENT.match(source, offset)
+        if not match:
+            raise ValueError(f"{path}:{line}: expected a quoted key and value followed by ';'")
+        key, value = (part[1:-1] for part in match.groups())
+        if key in values:
+            raise ValueError(f"{path}:{line}: duplicate localization key {key!r}")
+        values[key] = (line, value)
+        offset = match.end()
+    return values
+
+
+def check_localizations():
+    app = IOS / "Talos"
+    tables = [{p.name: p for p in (app / f"{language}.lproj").glob("*.strings")}
+              for language in ("en", "bg")]
+    english, bulgarian = tables
+    errors = []
+    keys = {}
+    for name in sorted(english.keys() ^ bulgarian.keys()):
+        folder = "bg.lproj" if name in english else "en.lproj"
+        errors.append(f"{app / folder / name}: missing localization table")
+    for name in sorted(english.keys() & bulgarian.keys()):
+        en_path, bg_path = english[name], bulgarian[name]
+        try:
+            en, bg = localization(en_path), localization(bg_path)
+        except ValueError as error:
+            errors.append(str(error))
+            continue
+        keys[en_path.stem] = en.keys()
+        for key in sorted(en.keys() ^ bg.keys()):
+            path = bg_path if key in en else en_path
+            errors.append(f"{path}: missing localization key {key!r}")
+        for key in sorted(en.keys() & bg.keys()):
+            en_line, en_value = en[key]
+            bg_line, bg_value = bg[key]
+            try:
+                signature = arguments(key)
+                if arguments(en_value) != signature:
+                    errors.append(f"{en_path}:{en_line}: format arguments differ from key {key!r}")
+                if arguments(bg_value) != signature:
+                    errors.append(f"{bg_path}:{bg_line}: format arguments differ from key {key!r}")
+            except ValueError as error:
+                errors.append(f"{name}, {key!r}: {error}")
+    if not english or not bulgarian:
+        errors.append("Both English and Bulgarian localization directories must contain string tables")
+    if not errors:
+        errors.extend(check_literal_localizations(app, keys))
+    return errors
+
+
+def check_literal_localizations(app, keys):
+    sources = {path: path.read_text() for path in app.rglob("*.swift")}
+    helpers = {}
+    for source in sources.values():
+        for name, table in TEXT_HELPER.findall(source):
+            helpers.setdefault(name, set()).add(table)
+
+    errors = []
+    for path, source in sources.items():
+        calls = [(match.start(), *match.groups()) for match in TABLE_CALL.finditer(source)]
+        for match in TEXT_CALL.finditer(source):
+            tables = helpers.get(match[1], ())
+            if len(tables) == 1:
+                calls.append((match.start(), match[2], next(iter(tables))))
+        for offset, key, table in sorted(calls):
+            if key not in keys.get(table, ()):
+                line = source.count("\n", 0, offset) + 1
+                errors.append(f"{path}:{line}: missing localization {table}/{key}")
+    return errors
+
+
+def authenticated_tests():
+    names = set()
+    for path in (IOS / "UITests").glob("*.swift"):
+        source = path.read_text()
+        fixtures = re.compile(r"\bAuthenticatedFixture\s*\(")
+        identified = 0
+        for match in TEST.finditer(source):
+            calls = len(fixtures.findall(match["body"]))
+            if not calls:
+                continue
+            if match[1] in names:
+                raise ValueError(f"{path}: duplicate authenticated XCTest method name {match[1]}")
+            names.add(match[1])
+            identified += calls
+        if identified != len(fixtures.findall(source)):
+            raise ValueError(f"{path}: authenticated fixture use found outside a discoverable XCTest method")
+    if not names:
+        raise ValueError("No authenticated UI tests discovered")
+    return names
+
+
+def check_authenticated_results(results):
+    passed = set()
+
+    def visit(node):
+        if isinstance(node, dict):
+            if node.get("result") == "Passed":
+                passed.add(node.get("name", "").partition("(")[0])
+            for child in node.values():
+                visit(child)
+        elif isinstance(node, list):
+            for child in node:
+                visit(child)
+
+    visit(results)
+    return sorted(authenticated_tests() - passed)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--authenticated-results", action="store_true", help="read xcresulttool test JSON from stdin")
+    options = parser.parse_args()
+    try:
+        if options.authenticated_results:
+            missing = check_authenticated_results(json.load(sys.stdin))
+            if missing:
+                parser.exit(1, "Authenticated iOS tests did not pass: " + ", ".join(missing) + "\n")
+            print("Authenticated iOS tests passed.")
+            return
+        errors = check_localizations()
+        counted = len(authenticated_tests())
+        if errors:
+            parser.exit(1, "\n".join(errors) + "\n")
+        print(f"Localization checks passed. Found {counted} authenticated UI tests.")
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"{error}\n")
+
+
+if __name__ == "__main__":
+    main()
