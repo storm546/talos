@@ -4,6 +4,10 @@ import TalosCore
 
 @MainActor
 final class HealthKitReader {
+    enum ReviewScope {
+        case checkIn, profile
+    }
+
     private let store = HKHealthStore()
     let isAvailable = HKHealthStore.isHealthDataAvailable()
 
@@ -32,12 +36,19 @@ final class HealthKitReader {
         return try await workoutSamples(from: yesterday, to: now)
     }
 
-    func requestReadAccess() async throws {
-        let types: Set<HKObjectType> = [resting, pulse, hrv, sleep, weight, steps, HKObjectType.workoutType()]
-        try await store.requestAuthorization(toShare: [], read: types)
+    func readTypes(for scope: ReviewScope) -> Set<HKObjectType> {
+        let checkInTypes: Set<HKObjectType> = [resting, pulse, hrv, sleep]
+        switch scope {
+        case .checkIn: return checkInTypes
+        case .profile: return checkInTypes.union([weight, steps, HKObjectType.workoutType()])
+        }
     }
 
-    func read(now: Date = Date(), calendar: Calendar = .current) async throws -> HealthPreview {
+    func requestReadAccess(for scope: ReviewScope) async throws {
+        try await store.requestAuthorization(toShare: [], read: readTypes(for: scope))
+    }
+
+    func read(_ scope: ReviewScope, now: Date = Date(), calendar: Calendar = .current) async throws -> HealthPreview {
         let today = calendar.startOfDay(for: now)
         let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
         let last24Hours = now.addingTimeInterval(-86_400)
@@ -46,9 +57,10 @@ final class HealthKitReader {
         async let resting = quantities(self.resting, unit: bpm, from: last24Hours, to: now)
         async let hrv = quantities(self.hrv, unit: .secondUnit(with: .milli), from: last24Hours, to: now)
         async let sleep = sleepStages(from: yesterday, to: now)
-        async let weight = quantities(self.weight, unit: .gramUnit(with: .kilo), from: today, to: now)
-        async let steps = stepTotal(from: today, to: now)
-        async let workouts = recentWorkouts(now: now, calendar: calendar)
+        async let weight: [HealthReading<Double>] = scope == .profile
+            ? quantities(self.weight, unit: .gramUnit(with: .kilo), from: today, to: now) : []
+        async let steps: Int? = scope == .profile ? stepsToday(now: now, calendar: calendar) : nil
+        async let workouts: [HealthWorkout] = scope == .profile ? recentWorkouts(now: now, calendar: calendar) : []
 
         let stages = try await sleep
         let restingSamples = try await resting

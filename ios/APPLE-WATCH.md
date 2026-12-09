@@ -4,6 +4,8 @@
 
 An athlete can open Apple Health in the iOS Profile and explicitly review recent HealthKit readings. A paired Apple Watch contributes data through the iPhone's HealthKit store, alongside other authorized sources. The draft asks for read access to resting and regular heart rate, heart rate variability, sleep, body mass, step count and workouts. Talos displays available readings and keeps the preview in memory for the active screen. Reading the preview uses HealthKit on the iPhone. The athlete can then open a separate form to save selected values to the club. A signed device build needs the HealthKit capability and a localized `NSHealthShareUsageDescription`. [HealthKit authorization](https://developer.apple.com/documentation/healthkit/authorizing-access-to-health-data)
 
+From Check-in, Talos requests and reads only resting heart rate, pulse, HRV and sleep. Athletes can copy resting heart rate and sleep times into the check-in form. The preview labels HealthKit’s SDNN separately from the RMSSD used in readiness. Body mass, steps and workouts are available in the Profile review.
+
 Review requires a fresh explicit action after leaving the screen or backgrounding the app. Before requesting access, the screen asks the athlete to proceed only if the Health store belongs to them. The review destination follows the active Talos session. A sign-out or account change discards in-flight results. HealthKit read permission belongs to the installed app and can survive a Talos account change. HealthKit intentionally makes an empty store and denied read access indistinguishable. Copy describes available data and gives Apple Health as the place to manage access.
 
 | Reading | iPhone preview behavior |

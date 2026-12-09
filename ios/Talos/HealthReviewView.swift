@@ -139,16 +139,17 @@ struct HealthReviewView: View {
     }
 
     private func read(_ request: Action) async {
+        let scope: HealthKitReader.ReviewScope = useInCheckIn == nil ? .profile : .checkIn
         do {
             try Task.checkCancellation()
             if request == .requestAccess {
-                try await reader.requestReadAccess()
+                try await reader.requestReadAccess(for: scope)
                 try Task.checkCancellation()
                 guard action == request else { return }
                 requestedAccess = true
             }
             let timestamp = Date()
-            let result = try await reader.read(now: timestamp)
+            let result = try await reader.read(scope, now: timestamp)
             try Task.checkCancellation()
             guard action == request else { return }
             preview = result
