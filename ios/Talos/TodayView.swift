@@ -102,7 +102,7 @@ struct TodayView: View {
                         }
                         figureCard(session: session)
                         if let summary {
-                            ForEach(Array(summary.findings.enumerated()), id: \.offset) { _, finding in
+                            ForEach(Array(visibleFindings(summary).enumerated()), id: \.offset) { _, finding in
                                 DisclosureGroup {
                                     Text(finding.text)
                                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -329,6 +329,13 @@ struct TodayView: View {
             Text("todayCache.updated \(time)", tableName: "TodayCache")
         }
         return text.font(.footnote).foregroundStyle(.secondary)
+    }
+
+    /// With any card hidden, only findings tagged with a known, visible card are shown (same gate as the widget).
+    private func visibleFindings(_ summary: TodaySummary) -> [TodaySummary.Finding] {
+        layout.hidden.isEmpty ? summary.findings : summary.findings.filter {
+            $0.card.flatMap(TodayCard.init(rawValue:)).map { !layout.hidden.contains($0) } ?? false
+        }
     }
 
     private func readinessPanel(_ readiness: TodaySummary.Readiness) -> some View {

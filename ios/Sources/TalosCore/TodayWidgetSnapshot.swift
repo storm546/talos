@@ -11,6 +11,8 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
     public let language: String
     public let savedAt: Date
     public let readiness: String?
+    /// False when readiness, sleep or check-in is hidden; nil in snapshots written before the field existed.
+    public let readinessVisible: Bool?
     public let checkedIn: Bool?
     public let eatenKcal: Double?
     public let targetKcal: Double?
@@ -29,6 +31,7 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
         // No link without a visible check-in card; a nil `checkedIn` already means "no entry", so the nonce carries it.
         self.linkNonce = hidden.contains(.checkIn) ? nil : linkNonce
         let readinessHidden = !hidden.isDisjoint(with: [.readiness, .sleep, .checkIn])
+        readinessVisible = !readinessHidden
         readiness = readinessHidden ? nil : summary.readiness.map(\.status).flatMap { ["good", "take_care", "still_learning", "normal"].contains($0) ? $0 : nil }
         checkedIn = hidden.contains(.checkIn) ? nil : summary.checkin?.done
         let eaten = hidden.contains(.nutrition) ? nil : summary.nutrition?.eaten.kcal
