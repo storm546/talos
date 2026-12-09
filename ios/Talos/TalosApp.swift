@@ -46,10 +46,26 @@ private struct TechniqueView: View {
             if account.session?.user.role == "athlete" {
                 TechniqueHistoryView()
             } else {
-                ContentUnavailableView("technique.guest", systemImage: "viewfinder")
+                List {
+                    importJump
+                    Text("technique.guest").foregroundStyle(.secondary)
+                }
             }
         }
         .navigationTitle("tab.technique")
+        .toolbar {
+            if account.session?.user.role == "athlete" {
+                ToolbarItem(placement: .topBarLeading) { importJump }
+            }
+        }
+    }
+
+    private var importJump: some View {
+        NavigationLink {
+            RecordedJumpView()
+        } label: {
+            Label("technique.importJump", systemImage: "video")
+        }
     }
 }
 

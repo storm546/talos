@@ -2,8 +2,40 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-xcodebuild -version
+mode=${1:-test}
+if [[ $# -gt 1 || ( "$mode" != test && "$mode" != --prepare && "$mode" != --build-movement ) ]]; then
+    echo "Usage: $0 [--prepare]" >&2
+    exit 2
+fi
+if [[ "$(uname -s)" != Darwin ]]; then
+    echo "Talos iOS builds require macOS, Xcode 26.4, and JDK 17." >&2
+    exit 1
+fi
+
+if [[ -z "${JAVA_HOME:-}" ]]; then
+    JAVA_HOME=$(/usr/libexec/java_home -v 17) || { echo "Install JDK 17 to build TalosMovement." >&2; exit 1; }
+    export JAVA_HOME
+fi
+
+gradle_tasks=(assembleTalosMovementReleaseXCFramework)
+if [[ "$mode" == test ]]; then
+    if [[ "$(uname -m)" != arm64 ]]; then
+        echo "Talos simulator tests need a native Apple Silicon shell for MediaPipe. Use --prepare for an iOS device build or run the Apple Silicon workflow." >&2
+        exit 1
+    fi
+    xcodebuild -version
+    gradle_tasks+=(iosSimulatorArm64Test)
+fi
+# Xcode sets SDKROOT for the app destination. Kotlin/Native selects its own SDK for each slice.
+(
+    unset SDKROOT
+    ../gradlew --no-daemon --max-workers=2 -p MovementCore "${gradle_tasks[@]}"
+)
+if [[ "$mode" == --build-movement ]]; then exit 0; fi
+
 xcodegen generate --spec project.yml
+if [[ "$mode" == --prepare ]]; then exit 0; fi
+
 swift test --jobs 1
 
 # Let callers select a device. Otherwise pick an available iPhone from the newest runtime.
@@ -29,4 +61,4 @@ fi
 
 xcodebuild -project Talos.xcodeproj -scheme Talos \
     -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" \
-    -parallel-testing-enabled NO test
+    -parallel-testing-enabled NO TALOS_MOVEMENT_PREPARED=YES test
