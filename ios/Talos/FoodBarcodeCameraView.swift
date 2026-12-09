@@ -52,7 +52,7 @@ struct FoodBarcodeCameraView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: AVCaptureSession.runtimeErrorNotification,
-                                                         object: capture.session)) { _ in
+                                                         object: capture.session).receive(on: DispatchQueue.main)) { _ in
             guard generation != nil else { return }
             stop()
             stage = .failed
@@ -71,6 +71,7 @@ struct FoodBarcodeCameraView: View {
                     .aspectRatio(4 / 3, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 16))
                     .accessibilityHidden(true)
+                    .privacySensitive()
                 barcodeText("foodBarcode.aim")
                 if device.hasTorch {
                     Button(action: toggleTorch) { barcodeText(torchOn ? "foodBarcode.torchOff" : "foodBarcode.torchOn") }
