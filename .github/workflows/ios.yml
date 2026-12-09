@@ -161,6 +161,7 @@ jobs:
           path: |
             ${{ runner.temp }}/TalosBuild.xcresult
             ${{ runner.temp }}/Talos.xcresult
+            ${{ runner.temp }}/TalosFixture.log
           if-no-files-found: ignore
           retention-days: 7
       - name: Delete the disposable iPhone

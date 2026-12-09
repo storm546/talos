@@ -7,7 +7,6 @@ final class TalosToolUITests: XCTestCase {
         let fixture = try AuthenticatedFixture(self)
         let app = fixture.app
         app.launch()
-        defer { fixture.restoreGuest() }
         try fixture.signIn(athlete: 5, name: "Даниел Стоянов")
 
         app.open(try XCTUnwrap(URL(string: "talos://tool/sessions")))
@@ -49,7 +48,6 @@ final class TalosToolUITests: XCTestCase {
         let fixture = try AuthenticatedFixture(self)
         let app = fixture.app
         app.launch()
-        defer { fixture.restoreGuest() }
 
         let link = try XCTUnwrap(URL(string: "talos://tool/checkin"))
         app.open(link)

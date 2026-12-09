@@ -7,7 +7,6 @@ final class WorkoutReflectionUITests: XCTestCase {
         let fixture = try AuthenticatedFixture(self)
         let app = fixture.app
         app.launch()
-        defer { fixture.restoreGuest() }
         try fixture.signIn()
 
         app.tabBars.buttons["Training"].tap()

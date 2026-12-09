@@ -7,7 +7,6 @@ final class ClubAssistantUITests: XCTestCase {
         let fixture = try AuthenticatedFixture(self)
         let app = fixture.app
         app.launch()
-        defer { fixture.restoreGuest() }
         try fixture.signIn(athlete: 6, name: "Елена Димитрова")
 
         app.open(try XCTUnwrap(URL(string: "talos://tool/assistant")))

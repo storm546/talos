@@ -7,7 +7,6 @@ final class ClubLeaderboardUITests: XCTestCase {
         let fixture = try AuthenticatedFixture(self)
         let app = fixture.app
         app.launch()
-        defer { fixture.restoreGuest() }
         try fixture.signIn(athlete: 7, name: "Мартин Колев")
 
         let link = app.buttons["profile-leaderboard"]

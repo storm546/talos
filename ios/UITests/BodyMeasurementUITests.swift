@@ -8,7 +8,6 @@ final class BodyMeasurementUITests: XCTestCase {
         let fixture = try AuthenticatedFixture(self)
         let app = fixture.app
         app.launch()
-        defer { fixture.restoreGuest() }
         try fixture.signIn(athlete: 3, name: "Иван Николов")
 
         let link = app.buttons["profile-body-measurements"]

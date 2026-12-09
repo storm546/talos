@@ -7,7 +7,6 @@ final class NutritionPlanUITests: XCTestCase {
         let fixture = try AuthenticatedFixture(self)
         let app = fixture.app
         app.launch()
-        defer { fixture.restoreGuest() }
         try fixture.signIn()
 
         let food = app.tabBars.buttons["Food"]
