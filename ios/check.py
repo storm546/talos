@@ -204,6 +204,15 @@ def validate_selection(selection):
     raise ValueError(f"{selection!r}: no such XCTest in this checkout")
 
 
+def validate_selections(specification):
+    selections = specification.split(",") if specification else []
+    for selection in selections:
+        validate_selection(selection)
+    if len(set(selections)) != len(selections):
+        raise ValueError("Selected XCTest paths must be unique")
+    return selections
+
+
 def test_cases(nodes, target="", suite=""):
     for node in nodes:
         kind = node.get("nodeType", "")
@@ -220,22 +229,21 @@ def test_cases(nodes, target="", suite=""):
 
 def check_authenticated_results(cases, only_testing=""):
     passed = {path for path, result in cases if result == "Passed"}
-    required = {only_testing} if only_testing else authenticated_tests()
+    required = set(only_testing.split(",")) if only_testing else authenticated_tests()
     return sorted(required - passed)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--authenticated-results", action="store_true", help="read xcresulttool test JSON from stdin")
-    parser.add_argument("--only-testing", default="", help="require the selected XCTest method to have passed")
-    parser.add_argument("--selection-only", action="store_true", help="validate only the selected XCTest path")
+    parser.add_argument("--only-testing", default="", help="require these comma-separated XCTest paths")
+    parser.add_argument("--selection-only", action="store_true", help="validate only the selected XCTest paths")
     parser.add_argument("--fix", action="store_true", help="repair missing Swift imports and string terminators")
     options = parser.parse_args()
     if options.fix and (options.selection_only or options.authenticated_results):
         parser.error("--fix is only available during source checks")
     try:
-        if options.only_testing:
-            validate_selection(options.only_testing)
+        selections = validate_selections(options.only_testing)
         if options.selection_only:
             return
         if options.authenticated_results:
@@ -257,7 +265,7 @@ def main():
         if errors:
             parser.exit(1, "\n".join(errors) + "\n")
         if output := os.environ.get("GITHUB_OUTPUT"):
-            needs_fixture = not options.only_testing or options.only_testing in journeys
+            needs_fixture = not selections or not journeys.isdisjoint(selections)
             with Path(output).open("a") as stream:
                 stream.write(f"auth_fixture={int(needs_fixture)}\n")
         print(f"Localization checks passed. Found {len(journeys)} authenticated UI tests.")

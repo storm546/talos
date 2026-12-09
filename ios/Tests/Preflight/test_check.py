@@ -126,5 +126,19 @@ class PreflightTests(unittest.TestCase):
                 check.validate_selection(path)
 
 
+    def test_batch_selection_requires_all_unique_tests_to_pass(self):
+        guest = "TalosUITests/TalosLaunchTests/testGuestShoppingListSurvivesRelaunch"
+        athlete = "TalosUITests/TalosToolUITests/testCheckInURLContinuesAfterSignIn"
+        selection = f"{guest},{athlete}"
+        self.assertEqual(check.validate_selections(selection), [guest, athlete])
+        self.assertEqual(check.check_authenticated_results([(guest, "Passed"), (athlete, "Skipped")], selection),
+                         [athlete])
+        self.assertEqual(check.check_authenticated_results([(guest, "Passed"), (athlete, "Passed")], selection), [])
+        for invalid in (f"{guest},", f"{guest},{guest}", f"{guest},TalosUITests/TalosToolUITests/testTypo"):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(ValueError):
+                    check.validate_selections(invalid)
+
+
 if __name__ == "__main__":
     unittest.main()

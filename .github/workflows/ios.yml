@@ -32,7 +32,7 @@ on:
         default: full
         options: [preflight, compile, full]
       only_test:
-        description: Optional XCTest path such as TalosUITests/ExampleUITests/testExample
+        description: Optional comma-separated XCTest paths in Target/Class/testMethod form
         type: string
         default: ''
 

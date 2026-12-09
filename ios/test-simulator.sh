@@ -90,7 +90,10 @@ if [[ -n "${TALOS_ONLY_TESTING:-}" ]]; then
     if [[ "$mode" == --test-built ]]; then
         python3 check.py --only-testing "$TALOS_ONLY_TESTING" --selection-only
     fi
-    destination+=("-only-testing:$TALOS_ONLY_TESTING")
+    IFS=, read -r -a selections <<< "$TALOS_ONLY_TESTING"
+    for selection in "${selections[@]}"; do
+        destination+=("-only-testing:$selection")
+    done
 fi
 
 if [[ "$mode" == --compile || "$mode" == test ]]; then

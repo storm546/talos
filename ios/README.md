@@ -20,7 +20,7 @@ Run `./check.sh --fix` for the same repairs followed by Swift validation. Review
 
 A manual workflow run can stop after `preflight` or `compile`. Pushes and pull requests run the full workflow. For an Apple SDK compile check from Linux, use `gh workflow run ios.yml --ref ios/port -f stage=compile`.
 
-XCTest failures show the rerun path (`Target/Class/testMethod`) in the workflow summary. To rerun it on a hosted Mac, use `gh workflow run ios.yml --ref ios/port -f only_test=Target/Class/testMethod`. Linux validates the path and determines whether the test needs the club fixture. For a test that works without the fixture, set `TALOS_ONLY_TESTING` to that path with `--test-built` to reuse a local simulator build. The full pull-request check still runs every required journey.
+XCTest failures show the rerun path (`Target/Class/testMethod`) in the workflow summary. To rerun it on a hosted Mac, use `gh workflow run ios.yml --ref ios/port -f only_test=Target/Class/testMethod`. Separate paths with commas to run several tests in one build. Linux validates every path and starts the club fixture if any selected test needs it. For tests that work without the fixture, set `TALOS_ONLY_TESTING` to the same selection with `--test-built` to reuse a local simulator build. The full pull-request check still runs every required journey.
 
 To add an authenticated journey, instantiate `AuthenticatedFixture` inside its XCTest method. Preflight discovers the method and checks its recorded result. To add a route, update the tool enum and its destination. The URL test covers every declared case automatically.
 
