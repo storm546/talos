@@ -43,6 +43,18 @@ struct FieldMeasurementRows: View {
 
     var body: some View {
         Section {
+            if let ms = result.timeMs {
+                let digits = result.tool == .reaction ? 3 : 2
+                let seconds = (Double(ms) / 1_000).formatted(.number.precision(.fractionLength(digits)).locale(locale))
+                fieldText("field.seconds \(seconds)").font(.title2.monospacedDigit())
+            }
+            if let precision = result.precisionMs, let fps = result.fps {
+                fieldText("field.speed.precision \(number(precision)) \(number(fps))")
+            }
+            if let distance = result.distanceM { fieldText("field.speed.measuredDistance \(number(distance))") }
+            if let start = result.start { fieldText(start == "cue" ? "field.speed.cue" : "field.speed.crossing") }
+            if let test = result.test { fieldText(test == "505" ? "field.speed.505" : "field.speed.tTest") }
+            if result.tool == .reaction || result.start == "cue" { fieldText("field.speed.cueAccuracy") }
             if let left = result.leftDeg { fieldText("field.leftAngle \(number(left))") }
             if let right = result.rightDeg { fieldText("field.rightAngle \(number(right))") }
             if let error = result.errorDeg, result.tool == .knee { fieldText("field.romError \(number(error))") }

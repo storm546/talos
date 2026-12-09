@@ -118,6 +118,7 @@ private struct TalosTabs: View {
             case .cardio: OutdoorCardioView()
             case .rom: FieldTestView(balance: false)
             case .balance: FieldTestView(balance: true)
+            case .speed: SpeedTestView()
             case .formHistory: TechniqueHistoryView(kind: .form, requestSignIn: presentSignIn)
             case .jumpHistory: TechniqueHistoryView(kind: .jumps, requestSignIn: presentSignIn)
             case .readiness: ReadinessJumpView()

@@ -3,6 +3,17 @@ import Foundation
 import XCTest
 
 final class FieldMeasurementTests: XCTestCase {
+    func testSpeedMeasurementValidatesServerLimitsAndOnlySavesMetrics() throws {
+        let metrics = #"{"kind":"reaction","time_ms":157,"precision_ms":16.7,"fps":59.88,"frames":[0,1]}"#
+        let trial = try FieldMeasurement(metricsJSON: Data(metrics.utf8), tool: .reaction)
+        XCTAssertEqual(trial.timeMs, 157)
+        let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: trial.body) as? [String: Any])
+        XCTAssertEqual(Set(payload.keys), ["kind", "time_ms", "precision_ms", "fps", "client_id"])
+        let invalid = metrics.replacingOccurrences(of: "157", with: "35")
+        XCTAssertThrowsError(try FieldMeasurement(metricsJSON: Data(invalid.utf8), tool: .reaction))
+        XCTAssertThrowsError(try FieldMeasurement(metricsJSON: Data(metrics.utf8), tool: .sprint))
+    }
+
     func testRangeOfMotionQueueEncodesOnlyMeasurementsWithStableIdentity() throws {
         let bytes = Data("""
         {"kind":"rom","joint":"knee_flexion","view":"side","left_deg":49.5,"right_deg":null,
