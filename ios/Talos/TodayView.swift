@@ -136,6 +136,16 @@ struct TodayView: View {
                         }
                         .accessibilityIdentifier("today-week-overview")
                         NavigationLink {
+                            SleepHistoryView()
+                        } label: {
+                            Label {
+                                Text("sleep.title", tableName: "SleepHistory")
+                            } icon: {
+                                Image(systemName: "bed.double")
+                            }
+                        }
+                        .accessibilityIdentifier("today-sleep-history")
+                        NavigationLink {
                             StrengthWorkoutView()
                         } label: {
                             Label {
