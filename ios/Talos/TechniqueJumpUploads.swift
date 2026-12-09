@@ -54,7 +54,7 @@ struct TechniqueJumpUploadActions: View {
                     entry = stored
                 } else {
                     entry = try JumpSubmission(techniqueMetricsJSON: bytes, clubSession: clubSession)
-                    try queue.enqueue(entry, session: session)
+                    try queue.enqueue(entry, for: session)
                     stored = entry
                     onQueued()
                 }
