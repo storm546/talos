@@ -175,8 +175,12 @@ internal fun MainActivity.workoutReflectionHistory() {
     val rows = workoutReflections()
     bottomSheet(getString(R.string.reflection_history), footer = if (rows.isEmpty()) null else { dialog, actions ->
         button(getString(R.string.reflection_clear_all), parent = actions, look = ActionTone.TEXT) {
-            dialog.dismiss()
+            if (owner != reflectionOwner()) {
+                dialog.dismiss()
+                return@button
+            }
             confirmSheet(R.string.reflection_clear_all, R.string.reflection_clear_confirm) {
+                dialog.dismiss()
                 if (owner == reflectionOwner()) {
                     saveReflections(owner, emptyList())
                     workoutReflectionHistory()
@@ -188,8 +192,12 @@ internal fun MainActivity.workoutReflectionHistory() {
         if (rows.isEmpty()) text(getString(R.string.reflection_empty), parent = panel)
         rows.forEach { entry ->
             reflectionRow(panel, entry) {
-                dialog.dismiss()
-                if (owner == reflectionOwner()) editReflection(owner, entry) { workoutReflectionHistory() }
+                if (owner == reflectionOwner()) {
+                    editReflection(owner, entry) {
+                        dialog.dismiss()
+                        workoutReflectionHistory()
+                    }
+                } else dialog.dismiss()
             }
         }
     }

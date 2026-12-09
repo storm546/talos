@@ -151,7 +151,12 @@ internal fun workoutRecoveryChecks(test: Instrumentation) {
                 check(host.page.findViewWithTag<View>("today-workout-reflections").performClick())
             }
             tapSheet(R.string.reflection_after_value, host.getString(R.string.reflection_manageable))
+            test.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            tapSheet(R.string.reflection_after_value, host.getString(R.string.reflection_manageable))
             tapSheet(R.string.reflection_easy)
+            check(host.workoutReflections().single().after == WorkoutFeeling.EASY)
+            tapSheet(R.string.reflection_clear_all)
+            tapSheet(R.string.cancel)
             check(host.workoutReflections().single().after == WorkoutFeeling.EASY)
             tapSheet(R.string.reflection_clear_all)
             tapSheet(R.string.reflection_clear_all)
