@@ -149,6 +149,30 @@ final class FoodLogQueueTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(try queue.entries(for: owner).isEmpty)
     }
 
+    @MainActor
+    func testMealCopyKeepsOneReceiptAcrossRelaunchAndRejectsAnotherAthletesPreview() throws {
+        let directory = try scratchDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let owner = try session()
+        let copies: [NutritionDiary.Entry] = try JSONDecoder().decode([NutritionDiary.Entry].self, from: Data("""
+        [{"id":9,"athleteId":5,"day":"2026-12-08","meal":"lunch","kcal":350},
+         {"id":8,"athleteId":5,"day":"2026-12-08","meal":"lunch","kcal":160},
+         {"id":7,"athleteId":5,"day":"2026-12-07","meal":"dinner","kcal":450}]
+        """.utf8))
+        let meals = NutritionDiary.RecentMeal.latest(in: copies, pageSize: 3)
+        XCTAssertEqual(meals.map(\.meal), [.lunch])
+        let lunch = try XCTUnwrap(meals.first)
+        XCTAssertEqual(lunch.entries.map(\.id), [8, 9])
+        XCTAssertThrowsError(try queueIn(directory).enqueueCopy(lunch, to: "2026-12-09", for: session(athlete: 6)))
+        let entry = try queueIn(directory).enqueueCopy(lunch, to: "2026-12-09", for: owner)
+        let restored = try queueIn(directory).enqueueCopy(lunch, to: "2026-12-09", for: owner)
+        XCTAssertEqual(restored.id, entry.id)
+        XCTAssertEqual(restored.body, entry.body)
+        let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: restored.body) as? [String: String])
+        XCTAssertEqual(payload, ["from_day": "2026-12-08", "to_day": "2026-12-09", "from_meal": "lunch",
+                                 "to_meal": "lunch", "client_id": entry.id])
+    }
+
     private func session(host: String = "club.example", athlete: Int = 5, token: String = "test") throws -> ClubSession {
         try ClubSession(server: ClubAPI.serverURL("https://\(host)"),
                         user: ClubUser(id: athlete, name: "Fixture", role: "athlete", clubId: 1), token: token)

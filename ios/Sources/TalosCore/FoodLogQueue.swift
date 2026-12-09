@@ -17,6 +17,7 @@ public final class FoodLogQueue {
         public let kcal: Double?
         public let nameBg: String?
         public let nameEn: String?
+        public fileprivate(set) var copyFromDay: String? = nil
         public fileprivate(set) var rejection: Int?
         let body: Data
     }
@@ -108,6 +109,30 @@ public final class FoodLogQueue {
         try update(entry.id, for: session, outcome: nil)
     }
 
+    public func enqueueCopy(_ meal: NutritionDiary.RecentMeal, to day: String, for session: ClubSession) throws -> Entry {
+        struct Copy: Encodable {
+            let fromDay: String
+            let toDay: String
+            let fromMeal: NutritionDiary.Meal
+            let toMeal: NutritionDiary.Meal
+            let clientId: String
+        }
+        guard meal.day < day, AthleteWeightHistory.date(meal.day) != nil, AthleteWeightHistory.date(day) != nil,
+              !meal.entries.isEmpty, meal.entries.allSatisfy({ $0.athleteId == session.user.id &&
+                  $0.day == meal.day && $0.meal == meal.meal }) else { throw QueueError.wrongAccount }
+        if let prior = try entries(for: session).first(where: {
+            $0.copyFromDay == meal.day && $0.day == day && $0.meal == meal.meal
+        }) {
+            return prior
+        }
+        let id = UUID().uuidString.lowercased()
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let body = try encoder.encode(Copy(fromDay: meal.day, toDay: day, fromMeal: meal.meal, toMeal: meal.meal, clientId: id))
+        return try append(Entry(id: id, day: day, meal: meal.meal, grams: nil, kcal: nil, nameBg: nil,
+                                nameEn: nil, copyFromDay: meal.day, body: body), for: session)
+    }
+
     public func retryAfterConsent(_ entry: Entry, for session: ClubSession) throws {
         guard !isSending(for: session) else { throw QueueError.sending }
         let url = try file(for: session)
@@ -153,9 +178,17 @@ public final class FoodLogQueue {
     }
 
     private static func submit(_ entry: Entry, _ session: ClubSession) async throws {
-        let receipt: NutritionDiary.Entry = try await ClubAPI(server: session.server).request(
-            "/api/food-logs", method: "POST", token: session.token, body: entry.body
-        )
+        let api = ClubAPI(server: session.server)
+        if entry.copyFromDay != nil {
+            let rows: [NutritionDiary.Entry] = try await api.request("/api/food-logs/copy", method: "POST",
+                                                                     token: session.token, body: entry.body)
+            guard !rows.isEmpty, rows.allSatisfy({ $0.id > 0 && $0.athleteId == session.user.id &&
+                $0.day == entry.day && $0.meal == entry.meal && $0.clientId?.hasPrefix(entry.id + ":") == true
+            }) else { throw ClubError.invalidResponse }
+            return
+        }
+        let receipt: NutritionDiary.Entry = try await api.request("/api/food-logs", method: "POST",
+                                                                   token: session.token, body: entry.body)
         guard receipt.id > 0, receipt.athleteId == session.user.id, receipt.day == entry.day,
               receipt.clientId == entry.id else { throw ClubError.invalidResponse }
     }

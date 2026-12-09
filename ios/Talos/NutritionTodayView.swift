@@ -46,6 +46,13 @@ struct NutritionTodayView: View {
         let title: LocalizedStringKey
     }
 
+    private struct MealCopy: Identifiable {
+        let selection: Request
+        let meal: NutritionDiary.RecentMeal
+
+        var id: NutritionDiary.Meal { meal.id }
+    }
+
     @Environment(ClubAccount.self) private var account
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
@@ -54,6 +61,8 @@ struct NutritionTodayView: View {
     @State private var revision = 0
     @State private var failed: Request?
     @State private var loaded: (request: Request, diary: NutritionDiary)?
+    @State private var recent: (Request, [NutritionDiary.RecentMeal])?
+    @State private var mealCopy: MealCopy?
     @State private var loggingDay: LoggingDay?
     @State private var confirmation: Confirmation?
     @State private var confirming = false
@@ -117,6 +126,7 @@ struct NutritionTodayView: View {
         .onChange(of: current) { _, _ in
             confirming = false
             confirmation = nil
+            mealCopy = nil
         }
         .onDisappear { mutation?.cancel() }
         .onChange(of: PendingFoodLogs.queue.serverRevision(for: account.session)) { _, _ in
@@ -134,6 +144,11 @@ struct NutritionTodayView: View {
             FoodLogView(day: selected.id) {
                 loaded = nil
                 revision += 1
+            }
+        }
+        .sheet(item: $mealCopy) { preview in
+            RepeatMealReview(meal: preview.meal, destination: preview.selection.day) {
+                try enqueueCopy(preview)
             }
         }
         .navigationDestination(for: BarcodeDay.self) { selected in
@@ -226,6 +241,7 @@ struct NutritionTodayView: View {
 
     @ViewBuilder
     private func diaryRows(_ diary: NutritionDiary, selection: Request) -> some View {
+        let meals = recent?.0 == selection ? recent?.1 ?? [] : []
         Section {
             if diary.meals.isEmpty {
                 label("nutrition.emptyDay")
@@ -237,6 +253,7 @@ struct NutritionTodayView: View {
                 valueRow("nutrition.carbs", grams(totals.carbsG))
                 valueRow("nutrition.fat", grams(totals.fatG))
             }
+            if let newest = meals.first { repeatButton(newest, selection: selection) }
         } header: {
             label("nutrition.loggedTotals")
         }
@@ -258,6 +275,9 @@ struct NutritionTodayView: View {
                         entryRow(entry, selection: selection)
                     }
                 }
+                if let source = meals.dropFirst().first(where: { $0.meal == meal }) {
+                    repeatButton(source, selection: selection)
+                }
             } header: {
                 mealHeading(meal, kcal: entries.isEmpty ? nil : diary.summary.byMealKcal[meal.rawValue])
             }
@@ -275,6 +295,35 @@ struct NutritionTodayView: View {
             label("nutrition.completeNote")
         }
         .disabled(mutation != nil || selection != request)
+    }
+
+    private func repeatButton(_ meal: NutritionDiary.RecentMeal, selection: Request) -> some View {
+        Button { mealCopy = MealCopy(selection: selection, meal: meal) } label: {
+            label("nutrition.repeatMeal \(label(nutritionMealName(meal.meal)))")
+        }
+        .accessibilityIdentifier("nutrition-repeat-\(meal.meal.rawValue)")
+        .disabled(mutation != nil || selection != request)
+    }
+
+    private func enqueueCopy(_ preview: MealCopy) throws {
+        let selection = preview.selection
+        guard selection == request, mutation == nil, let session = account.session else { throw CancellationError() }
+        let queue = PendingFoodLogs.queue
+        let entry = try queue.enqueueCopy(preview.meal, to: selection.day, for: session)
+        mealCopy = nil
+        mutation = Task {
+            defer { mutation = nil }
+            let report = await queue.flush(for: session)
+            guard !Task.isCancelled, account.sessionID == selection.sessionID else { return }
+            if report.failure as? ClubError == .http(401) { try? account.expire(selection.sessionID); return }
+            switch report.outcomes[entry.id] {
+            case .saved: show("nutrition.mealCopied", for: selection)
+            case .erased: show("nutrition.copyErased", for: selection)
+            case .rejected(403): show("nutrition.saveForbidden", for: selection)
+            case .rejected: show("nutrition.copyRejected", for: selection)
+            case nil: show("nutrition.copyQueued", for: selection)
+            }
+        }
     }
 
     private func mealHeading(_ meal: NutritionDiary.Meal, kcal: Double?) -> some View {
@@ -457,11 +506,16 @@ struct NutritionTodayView: View {
 
     private func load(_ selected: Request) async {
         guard request == selected, let session = account.session else { return }
+        let api = ClubAPI(server: session.server)
+        async let repeats = try? api.recentNutritionMeals(before: selected.day, session: session)
         do {
-            let diary = try await ClubAPI(server: session.server).nutritionDiary(day: selected.day, session: session)
+            let diary = try await api.nutritionDiary(day: selected.day, session: session)
             guard !Task.isCancelled, request == selected else { return }
             loaded = (selected, diary)
             failed = nil
+            let meals = await repeats ?? []
+            guard !Task.isCancelled, request == selected else { return }
+            recent = (selected, meals)
         } catch {
             guard !Task.isCancelled, request == selected else { return }
             if error as? ClubError == .http(401) { try? account.expire(selected.sessionID) }

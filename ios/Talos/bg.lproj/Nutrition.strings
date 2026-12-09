@@ -93,3 +93,12 @@
 "nutrition.completionUnavailable" = "Този клубен сървър не поддържа отбелязване на завършени дни.";
 "nutrition.invalidCompleteDay" = "Клубът не разрешава да отбележите тази дата като завършена.";
 "nutrition.completionFailed" = "Клубът не потвърди тази промяна в дневника. Опитайте отново.";
+"nutrition.repeatMeal %@" = "Повторете: %@";
+"nutrition.repeatDates %@ %@" = "Копиране от %1$@ към %2$@.";
+"nutrition.copyMeal" = "Копирайте храненето";
+"nutrition.copyFrom %@" = "Хранене от %@";
+"nutrition.mealCopied" = "Храненето е копирано.";
+"nutrition.copyQueued" = "Копието е запазено на това устройство. Ще се синхронизира при връзка с клуба.";
+"nutrition.copyErased" = "Това копие на храненето вече е изтрито и не може да бъде възстановено.";
+"nutrition.copyRejected" = "Клубът не можа да копира храненето.";
+"nutrition.copyStorage" = "Копието на храненето не можа да се запази на устройството.";

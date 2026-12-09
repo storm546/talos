@@ -93,3 +93,12 @@
 "nutrition.completionUnavailable" = "This club server does not offer diary completion.";
 "nutrition.invalidCompleteDay" = "The club does not allow marking this date complete.";
 "nutrition.completionFailed" = "The club did not confirm this diary change. Try again.";
+"nutrition.repeatMeal %@" = "Repeat %@";
+"nutrition.repeatDates %@ %@" = "Copy from %1$@ to %2$@.";
+"nutrition.copyMeal" = "Copy meal";
+"nutrition.copyFrom %@" = "Meal from %@";
+"nutrition.mealCopied" = "Meal copied.";
+"nutrition.copyQueued" = "Meal copy saved on this device. It will sync when the club is reachable.";
+"nutrition.copyErased" = "This meal copy was previously erased and cannot be restored.";
+"nutrition.copyRejected" = "The club could not copy that meal.";
+"nutrition.copyStorage" = "Could not save this meal copy on the device.";
