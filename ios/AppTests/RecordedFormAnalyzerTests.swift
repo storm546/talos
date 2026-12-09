@@ -29,6 +29,44 @@ final class RecordedFormAnalyzerTests: XCTestCase {
         XCTAssertEqual(fields["client_id"] as? String, analysis.clientID.uuidString.lowercased())
     }
 
+    func testLiveSetShowsCountAndFinishesWithMetricsOnly() throws {
+        let exercise = try XCTUnwrap(RecordedFormAnalyzer.catalogue.first { $0.id == "squat" })
+        let tracker = LiveFormTracker(exercise: exercise, side: nil)
+        let standing = squatFrame(0)
+        let notVisible = Array(repeating: RecordedPoseClip.Point(x: 0, y: 0, z: 0, visibility: 0), count: 33)
+        let absent = try tracker.receive(time: 0, image: notVisible, world: notVisible, aspect: 1)
+        guard case .frame(let framing) = absent else { return XCTFail("An empty pose must request framing") }
+        XCTAssertEqual(framing.guide, .framing)
+        XCTAssertFalse(tracker.canStart)
+
+        var countdown = false
+        for index in 1...160 {
+            let update = try tracker.receive(time: Int64(index * 25), image: standing.image, world: standing.world, aspect: 1)
+            if case .frame(let snapshot) = update, snapshot.guide == .countdown(3) { countdown = true }
+            if tracker.running { break }
+        }
+        XCTAssertTrue(countdown)
+        XCTAssertTrue(tracker.running, "Holding the ready position must start the set")
+
+        var counted = false
+        for index in 0...200 {
+            let frame = squatFrame(index)
+            let update = try tracker.receive(time: 4_100 + frame.milliseconds, image: frame.image, world: frame.world, aspect: 1)
+            if case .frame(let snapshot) = update, snapshot.complete == 1 { counted = true }
+        }
+        XCTAssertTrue(counted, "A complete visible repetition must count before the set ends")
+
+        let analysis = try tracker.finish()
+        XCTAssertFalse(tracker.running)
+        XCTAssertEqual(analysis.source, .live)
+        XCTAssertEqual(analysis.result.summary.repetitionCount, 1)
+        let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: analysis.uploadBody()) as? [String: Any])
+        XCTAssertEqual(Set(fields.keys), ["exercise", "side", "view", "fps", "quality", "summary", "warnings",
+                                          "repetitions", "source", "mode", "client_id"])
+        XCTAssertEqual(fields["source"] as? String, "live")
+        XCTAssertEqual(fields["mode"] as? String, "reps")
+    }
+
     private func squatFrame(_ index: Int) -> RecordedPoseClip.PoseFrame {
         typealias Point = RecordedPoseClip.Point
         let seconds = Double(index) / 50

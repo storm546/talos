@@ -22,6 +22,15 @@ final class HealthKitReader {
         try await store.requestAuthorization(toShare: [], read: [steps])
     }
 
+    func requestWeightAccess() async throws {
+        try await store.requestAuthorization(toShare: [], read: [weight])
+    }
+
+    func weightToday(now: Date = .now, calendar: Calendar = .current) async throws -> HealthReading<Double>? {
+        let readings = try await quantities(weight, unit: .gramUnit(with: .kilo), from: calendar.startOfDay(for: now), to: now)
+        return HealthPreview(now: now, calendar: calendar, weight: readings).weight
+    }
+
     func stepsToday(now: Date = Date(), calendar: Calendar = .current) async throws -> Int? {
         try await stepTotal(from: calendar.startOfDay(for: now), to: now)
     }

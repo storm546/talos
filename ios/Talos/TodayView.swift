@@ -78,6 +78,10 @@ struct TodayView: View {
                             }
                         }
                         .accessibilityIdentifier("today-readiness-jump")
+                        NavigationLink { AthleteFeedbackView() } label: {
+                            Label { feedbackText("feedback.title") } icon: { Image(systemName: "bubble.left.and.bubble.right") }
+                        }
+                        .accessibilityIdentifier("today-athlete-feedback")
 
                         NavigationLink {
                             WeekOverviewView()

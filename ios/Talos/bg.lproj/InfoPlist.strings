@@ -1,6 +1,6 @@
 "CFBundleDisplayName" = "Talos";
 "NSHealthShareUsageDescription" = "Talos може да Ви покаже последните данни за активност и възстановяване от Apple Health.";
-"NSCameraUsageDescription" = "Talos използва камерата, за да разчита баркодове и хранителни етикети и да записва Вашите скокове за анализ на движението на устройството.";
+"NSCameraUsageDescription" = "Talos използва камерата, за да разчита баркодове и хранителни етикети, да записва скокове и да анализира техниката на упражненията на устройството.";
 "shortcut.checkin" = "Самочувствие";
 "shortcut.workout" = "Тренировка";
 "shortcut.scan_food" = "Сканирайте храна";

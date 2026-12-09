@@ -8,18 +8,20 @@ public struct HealthWeightWrite: Encodable, Sendable {
 
     public init?(date: Date, kg: Double, now: Date = .now, timeZone: TimeZone = .current) {
         guard kg.isFinite, (20...400).contains(kg) else { return nil }
-
-        // The diary date is local. The server checks its 30-day write window in UTC.
-        var utc = Calendar(identifier: .gregorian)
-        utc.timeZone = TimeZone(secondsFromGMT: 0)!
-        let today = utc.startOfDay(for: now)
-        guard let first = utc.date(byAdding: .day, value: -30, to: today),
-              let last = utc.date(byAdding: .day, value: 1, to: today) else { return nil }
         let day = talosDay(date, timeZone: timeZone)
-        guard (talosDay(first, timeZone: utc.timeZone)...talosDay(last, timeZone: utc.timeZone)).contains(day)
-        else { return nil }
+        guard Self.allowedDays(now: now).contains(day) else { return nil }
         self.day = day
         self.kg = kg
+    }
+
+    static func allowedDays(now: Date) -> ClosedRange<String> {
+        // The diary date is local. The server checks its 30-day write window in UTC.
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = .gmt
+        let today = utc.startOfDay(for: now)
+        let first = utc.date(byAdding: .day, value: -30, to: today) ?? today
+        let last = utc.date(byAdding: .day, value: 1, to: today) ?? today
+        return talosDay(first, timeZone: utc.timeZone)...talosDay(last, timeZone: utc.timeZone)
     }
 
     var path: String { "/api/me/weights/\(day)" }

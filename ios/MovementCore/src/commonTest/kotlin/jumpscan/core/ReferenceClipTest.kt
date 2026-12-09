@@ -63,5 +63,12 @@ class ReferenceClipTest {
         frames.forEach { live.feed(it) }
         assertTrue(recorded.summary.repetitionCount > 0)
         assertEquals(MovementAnalysis.formJson(recorded), MovementAnalysis.formJson(live.finish()))
+
+        val bridged = MovementAnalysis.startForm("squat", null, aspect)
+        val observedCount = frames.maxOf { MovementAnalysis.trackForm(bridged, it).complete }
+        assertTrue(observedCount > 0)
+        val result = MovementAnalysis.finishForm(bridged)
+        assertTrue(result.contains("\"repetition_count\":${recorded.summary.repetitionCount},"))
+        assertTrue(result.contains("\"mode\":\"reps\",\"source\":\"live\""))
     }
 }

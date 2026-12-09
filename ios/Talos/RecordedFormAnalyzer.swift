@@ -14,6 +14,8 @@ struct RecordedFormExercise: Identifiable, Sendable {
         let labelEn: String
         let labelBg: String
         let unit: String
+        let cueEn: String
+        let cueBg: String
     }
 
     let id: String
@@ -51,15 +53,19 @@ struct RecordedFormResult: Decodable, Sendable {
 }
 
 struct RecordedFormAnalysis: Sendable {
+    enum Source: String, Sendable { case video, live }
+
     let result: RecordedFormResult
     let clientID: UUID
+    let source: Source
     private let metricsJSON: Data
 
-    init(metricsJSON: Data, clientID: UUID = UUID()) throws {
+    init(metricsJSON: Data, clientID: UUID = UUID(), source: Source = .video) throws {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         result = try decoder.decode(RecordedFormResult.self, from: metricsJSON)
         self.clientID = clientID
+        self.source = source
         self.metricsJSON = metricsJSON
     }
 
@@ -69,8 +75,8 @@ struct RecordedFormAnalysis: Sendable {
             throw ClubError.invalidResponse
         }
         metrics["client_id"] = clientID.uuidString.lowercased()
-        metrics["source"] = "video"
-        metrics.removeValue(forKey: "mode")
+        metrics["source"] = source.rawValue
+        if source == .video { metrics.removeValue(forKey: "mode") }
         return try JSONSerialization.data(withJSONObject: metrics, options: [.sortedKeys])
     }
 }
@@ -85,7 +91,8 @@ enum RecordedFormAnalyzer {
                                  experimental: exercise.experimental, sided: exercise.sided,
                                  view: exercise.signalFront == nil ? exercise.view : "either", mode: exercise.mode,
                                  catalogue: exercise.catalogue, checks: exercise.checks.map { check in
-                RecordedFormExercise.Check(id: check.key, labelEn: check.labelEn, labelBg: check.labelBg, unit: check.unit)
+                RecordedFormExercise.Check(id: check.key, labelEn: check.labelEn, labelBg: check.labelBg,
+                                           unit: check.unit, cueEn: check.cueEn, cueBg: check.cueBg)
             })
         }
         #else

@@ -26,4 +26,28 @@ object MovementAnalysis {
 
     @Throws(IllegalArgumentException::class, IllegalStateException::class)
     fun formJson(metrics: FormMetrics): String = metrics.toJson()
+
+    fun formIsInFrame(frame: Frame): Boolean = formInFrame(frame)
+
+    fun formViewName(frames: List<Frame>, aspect: Float): String = FormStream.cameraView(frames, aspect).name.lowercase()
+
+    @Throws(IllegalArgumentException::class, IllegalStateException::class)
+    fun startForm(exercise: String, side: String?, aspect: Float): FormStream = FormStream(exercise, side, aspect)
+
+    @Throws(IllegalArgumentException::class, IllegalStateException::class)
+    fun trackForm(stream: FormStream, frame: Frame): FormProgress {
+        stream.feed(frame)
+        return stream.progress
+    }
+
+    @Throws(IllegalArgumentException::class, IllegalStateException::class)
+    fun finishForm(stream: FormStream): String {
+        val metrics = stream.finish()
+        val exercise = FormExercises[metrics.exercise]
+        val reps = if (exercise.signal.legacy) metrics.repetitions.map { rep ->
+            if (rep.status == "unclear") rep else rep.copy(checks = mapOf("knee_flexion_peak" to rep.depth,
+                "knee_alignment" to listOfNotNull(rep.fppaL, rep.fppaR).maxOrNull()))
+        } else metrics.repetitions
+        return metrics.copy(repetitions = reps, mode = exercise.mode, source = "live").toJson()
+    }
 }

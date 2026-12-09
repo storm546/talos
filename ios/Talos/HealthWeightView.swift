@@ -3,7 +3,8 @@ import TalosCore
 
 @MainActor
 struct HealthWeightView: View {
-    private let reading: HealthReading<Double>
+    private let reading: HealthReading<Double>?
+    private let recordedWeights: [String: Double]
     private let onSaved: () -> Void
 
     @Environment(ClubAccount.self) private var account
@@ -18,19 +19,26 @@ struct HealthWeightView: View {
     @State private var showingReceipt = false
     @State private var issue: LocalizedStringKey?
 
-    init(reading: HealthReading<Double>, onSaved: @escaping () -> Void = {}) {
+    init(reading: HealthReading<Double>? = nil, date: Date = .now, recordedWeights: [String: Double] = [:],
+         onSaved: @escaping () -> Void = {}) {
         self.reading = reading
+        self.recordedWeights = recordedWeights
         self.onSaved = onSaved
-        _date = State(initialValue: reading.date)
+        _date = State(initialValue: reading?.date ?? date)
     }
 
-    private var readingMatchesDate: Bool { talosDay(date) == talosDay(reading.date) }
+    private var day: String { talosDay(date) }
+    private var readingMatchesDate: Bool { reading.map { talosDay($0.date) == day } ?? false }
 
-    private var observedKg: String {
-        reading.value.formatted(.number.grouping(.never).precision(.fractionLength(0...1)).locale(locale))
+    private func formattedWeight(_ kg: Double) -> String {
+        String(kg).replacingOccurrences(of: ".", with: locale.decimalSeparator ?? ".")
     }
 
-    private var weightText: String { enteredKg ?? (readingMatchesDate ? observedKg : "") }
+    private var weightText: String {
+        if let enteredKg { return enteredKg }
+        if let reading { return readingMatchesDate ? formattedWeight(reading.value) : "" }
+        return recordedWeights[day].map(formattedWeight) ?? ""
+    }
 
     private var weight: Binding<String> {
         Binding(get: { weightText }, set: { enteredKg = $0; issue = nil })
@@ -43,9 +51,12 @@ struct HealthWeightView: View {
                 form(session)
             }
         }
-        .navigationTitle(label("weighIn.title"))
+        .navigationTitle(reading == nil ? athleteWeightText("athleteWeight.edit") : label("weighIn.title"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("common.cancel") { dismiss() }.disabled(saving != nil)
+            }
             ToolbarItem(placement: .keyboard) {
                 Button { editingWeight = false } label: { label("weighIn.done") }
             }
@@ -66,32 +77,38 @@ struct HealthWeightView: View {
 
     private func form(_ session: ClubSession) -> some View {
         Form {
-            Section {
-                LabeledContent {
-                    Text(verbatim: reading.source.name)
-                } label: { label("weighIn.source") }
-                LabeledContent {
-                    Text(reading.date, format: .dateTime.day().month(.abbreviated).hour().minute().locale(locale))
-                } label: { label("weighIn.observedAt") }
-                LabeledContent {
-                    label("weighIn.readingKg \(observedKg)").monospacedDigit()
-                } label: { label("weighIn.observedWeight") }
-            } header: {
-                label("weighIn.appleHealth")
+            if let reading {
+                Section {
+                    LabeledContent {
+                        Text(verbatim: reading.source.name)
+                    } label: { label("weighIn.source") }
+                    LabeledContent {
+                        Text(reading.date, format: .dateTime.day().month(.abbreviated).hour().minute().locale(locale))
+                    } label: { label("weighIn.observedAt") }
+                    LabeledContent {
+                        label("weighIn.readingKg \(formattedWeight(reading.value))").monospacedDigit()
+                    } label: { label("weighIn.observedWeight") }
+                } header: {
+                    label("weighIn.appleHealth")
+                }
             }
             Section {
-                DatePicker(selection: $date, in: ...Date.now, displayedComponents: .date) {
+                DatePicker(selection: $date, in: AthleteWeightHistory.editableDates(), displayedComponents: .date) {
                     label("weighIn.date")
                 }
-                .onChange(of: date) { _, _ in issue = nil }
+                .onChange(of: day) { _, _ in
+                    issue = nil
+                    enteredKg = nil
+                }
                 TextField(text: weight) {
                     label("weighIn.weight")
                 }
                 .keyboardType(.decimalPad)
                 .monospacedDigit()
                 .focused($editingWeight)
+                .accessibilityIdentifier("athlete-weight-kg")
             } footer: {
-                if !readingMatchesDate && enteredKg == nil {
+                if reading != nil && !readingMatchesDate && enteredKg == nil {
                     label("weighIn.manualOtherDate")
                 }
             }
@@ -104,6 +121,7 @@ struct HealthWeightView: View {
                     label("weighIn.save")
                 }
                 .disabled(saving != nil || showingReceipt || weightText.isEmpty)
+                .accessibilityIdentifier("athlete-weight-save")
                 if saving != nil { ProgressView() }
                 if let issue {
                     label(issue).foregroundStyle(.secondary)

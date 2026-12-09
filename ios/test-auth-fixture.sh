@@ -120,6 +120,9 @@ required = {
     "testAthleteWeekRestoresSelectedWeekAfterRelaunch",
     "testAthleteReflectionSavesEditsAndDeletesInWeekHistory",
     "testAthleteSavesManualTapeMeasurementAndRefetchesHistory",
+    "testAthleteReplyAppearsInTheirThreadAfterRelaunch",
+    "testAthleteRecordsAndTrainingLoadReadFromClub",
+    "testAthleteLogsWeightAndRefetchesDiary",
 }
 
 def collect_passes(node):
