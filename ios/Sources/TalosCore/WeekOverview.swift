@@ -100,6 +100,12 @@ public struct WeekOverview: Decodable, Sendable {
         public let exercise: String?
         public let nameBg: String?
         public let nameEn: String?
+        public let previous: Previous?
+
+        public struct Previous: Decodable, Sendable {
+            public let value: Double?
+            public let reps: Int?
+        }
     }
 
     public struct Consistency: Decodable, Sendable {
