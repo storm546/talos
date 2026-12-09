@@ -197,7 +197,7 @@ private struct TechniqueView: View {
     var body: some View {
         Group {
             if account.session?.user.role == "athlete" {
-                TechniqueHistoryView(requestSignIn: requestSignIn)
+                TechniqueHistoryView(showsTools: true, requestSignIn: requestSignIn)
             } else {
                 List {
                     importJump
@@ -363,6 +363,7 @@ private struct ProfileView: View {
                             Label { bodyMeasurementText("bodyMeasurement.title") } icon: { Image(systemName: "ruler") }
                         }
                         .accessibilityIdentifier("profile-body-measurements")
+                        NavigationLink { PendingTechniqueJumpsView() } label: { jumpUploadText("jumpUpload.title") }
                         NavigationLink {
                             CheckInReminderView()
                         } label: {

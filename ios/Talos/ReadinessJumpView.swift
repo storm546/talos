@@ -11,7 +11,7 @@ struct ReadinessJumpView: View {
     }
 
     private struct DiscardChoice {
-        let submission: ReadinessJumpSubmission
+        let submission: JumpSubmission
         let sessionID: UUID
     }
 
@@ -22,7 +22,7 @@ struct ReadinessJumpView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var date = Date()
     @State private var result: ReadinessJumpDay?
-    @State private var pending: [ReadinessJumpSubmission] = []
+    @State private var pending: [JumpSubmission] = []
     @State private var loaded: Request?
     @State private var unavailable: Request?
     @State private var capturing = false
@@ -33,7 +33,7 @@ struct ReadinessJumpView: View {
     @State private var confirmsDiscard = false
 
     private var request: Request { Request(sessionID: account.sessionID, day: talosDay(date), revision: revision) }
-    private var queue: ReadinessJumpQueue { .shared }
+    private var queue: JumpUploadQueue { .readiness }
 
     var body: some View {
         let current = request
@@ -203,13 +203,13 @@ struct ReadinessJumpView: View {
         guard account.sessionID == sessionID, let session = account.session, sending == nil else {
             throw ClubError.invalidResponse
         }
-        let entry = try ReadinessJumpSubmission(metricsJSON: analysis.metricsJSON, observation: observation)
+        let entry = try JumpSubmission(metricsJSON: analysis.metricsJSON, observation: observation)
         try queue.enqueue(entry, for: session)
         pending.append(entry)
         send(entry, sessionID: sessionID)
     }
 
-    private func send(_ entry: ReadinessJumpSubmission, sessionID: UUID) {
+    private func send(_ entry: JumpSubmission, sessionID: UUID) {
         guard account.sessionID == sessionID, let session = account.session, sending == nil else { return }
         notice = nil
         sending = Task {
@@ -248,7 +248,7 @@ struct ReadinessJumpView: View {
         }
     }
 
-    private func disposition(_ value: ReadinessJumpSubmission.Disposition) -> LocalizedStringKey {
+    private func disposition(_ value: JumpSubmission.Disposition) -> LocalizedStringKey {
         switch value {
         case .valid: "readinessJump.pendingValid"
         case .uncertain: "readinessJump.pendingExcluded"

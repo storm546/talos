@@ -11,6 +11,7 @@ struct TechniqueHistoryView: View {
 
     private let limit = 20
     let requestSignIn: () -> Void
+    private let showsTools: Bool
     @Environment(ClubAccount.self) private var account
     @State private var kind: TechniqueHistoryEntry.Kind
     @State private var offset = 0
@@ -21,8 +22,9 @@ struct TechniqueHistoryView: View {
     @State private var catalogue: [String: FormHistoryExercise] = [:]
     @State private var hasOlder = false
 
-    init(kind: TechniqueHistoryEntry.Kind = .jumps, requestSignIn: @escaping () -> Void) {
+    init(kind: TechniqueHistoryEntry.Kind = .jumps, showsTools: Bool = false, requestSignIn: @escaping () -> Void) {
         _kind = State(initialValue: kind)
+        self.showsTools = showsTools
         self.requestSignIn = requestSignIn
     }
 
@@ -35,6 +37,13 @@ struct TechniqueHistoryView: View {
         Group {
             if account.session?.user.role == "athlete" {
                 List {
+                    if showsTools {
+                        Section {
+                            NavigationLink { RecordedJumpView() } label: { techniqueText("technique.jump") }
+                            NavigationLink { RecordedFormCatalogueView() } label: { techniqueText("technique.form") }
+                            NavigationLink { OutdoorCardioView() } label: { outdoorCardioText("cardio.title") }
+                        }
+                    }
                     Picker(selection: $kind) {
                         techniqueText("technique.jumps").tag(TechniqueHistoryEntry.Kind.jumps)
                         techniqueText("technique.form").tag(TechniqueHistoryEntry.Kind.form)

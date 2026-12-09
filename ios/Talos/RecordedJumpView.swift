@@ -57,6 +57,7 @@ struct RecordedJumpView: View {
 
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
+    @Environment(ClubAccount.self) private var account
     @State private var test = Test.cmj
     @State private var angle = RecordedJumpViewAngle.auto
     @State private var selected: PhotosPickerItem?
@@ -69,6 +70,7 @@ struct RecordedJumpView: View {
     @State private var reviewing = false
     @State private var showingCamera = false
     @State private var recordingStartedAt: ReadinessJumpObservation?
+    @State private var queuedResult = false
 
     var body: some View {
         Form {
@@ -247,8 +249,16 @@ struct RecordedJumpView: View {
             }
         }
 
+        if saveReadiness == nil, measures.hasFlight, account.session?.user.role == "athlete" {
+            Section {
+                TechniqueJumpUploadActions(source: .result(analysis.metricsJSON, onQueued: { queuedResult = true }))
+            } footer: {
+                jumpUploadText("jumpUpload.privacy")
+            }
+        }
+
         Section {
-            if clip != nil, analysis.timestampsMs.count >= 2 {
+            if !queuedResult, clip != nil, analysis.timestampsMs.count >= 2 {
                 Button {
                     reviewing = true
                 } label: { jumpText("jumpCapture.frames") }
@@ -352,6 +362,7 @@ struct RecordedJumpView: View {
         clip = nil
         result = nil
         recordingStartedAt = nil
+        queuedResult = false
         progress = nil
         issue = nil
     }
