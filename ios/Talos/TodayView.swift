@@ -5,7 +5,16 @@ import UIKit
 struct TodayView: View {
     let requestSignIn: () -> Void
 
-    private struct CheckInDay: Hashable { let day: String }
+    private struct Destination: Hashable {
+        let action: TodayPrimaryAction
+        let day: String
+        let sessionID: UUID
+    }
+
+    private struct RestLog: Hashable {
+        let day: String
+        let sessionID: UUID
+    }
 
     private struct DisplayedSnapshot {
         let scope: TodaySnapshot.Scope
@@ -47,6 +56,8 @@ struct TodayView: View {
     var body: some View {
         Group {
             if let session = account.session, session.user.role == "athlete" {
+                let hasDraft = StrengthWorkoutStore.journal.hasDraft(for: session)
+                let action = summary?.primaryAction(hasDraft: hasDraft) ?? (hasDraft ? .resumeWorkout : .checkIn)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         Text(date.formatted(.dateTime.weekday(.wide).day().month().locale(locale)))
@@ -61,12 +72,25 @@ struct TodayView: View {
                             Button("common.retry") { revision += 1 }
                         }
                         if loading && summary == nil { ProgressView() }
-                        NavigationLink(value: CheckInDay(day: day)) {
-                            Label(summary?.checkin?.done == true ? "today.editCheckIn" : "today.checkIn",
-                                  systemImage: "list.bullet.clipboard")
-                                .padding(.vertical, 6)
+                        NavigationLink(value: Destination(action: action, day: day, sessionID: account.sessionID)) {
+                            primaryLabel(action).padding(.vertical, 6)
                         }
                         .buttonStyle(SignalButtonStyle())
+                        .accessibilityIdentifier("today-primary-action")
+
+                        if action == .viewRest, let training = summary?.training, training.loggedLoad == nil {
+                            NavigationLink(value: RestLog(day: day, sessionID: account.sessionID)) {
+                                Label("today.logRest", systemImage: "plus.circle")
+                            }
+                            .accessibilityIdentifier("today-log-rest")
+                        }
+                        if action != .checkIn {
+                            NavigationLink(value: Destination(action: .checkIn, day: day, sessionID: account.sessionID)) {
+                                Label(summary?.checkin?.done == true ? "today.editCheckIn" : "today.checkIn",
+                                      systemImage: "list.bullet.clipboard")
+                            }
+                            .accessibilityIdentifier("today-check-in")
+                        }
 
                         NavigationLink {
                             ReadinessJumpView { revision += 1 }
@@ -163,9 +187,38 @@ struct TodayView: View {
         .background(colorScheme == .dark ? Color(red: 0.071, green: 0.075, blue: 0.082) :
                         Color(red: 0.906, green: 0.898, blue: 0.878))
         .navigationTitle("tab.today")
-        .navigationDestination(for: CheckInDay.self) { selected in
-            CheckInView(day: selected.day) { revision += 1 }
+        .navigationDestination(for: Destination.self) { selected in
+            if selected.sessionID == account.sessionID {
+                switch selected.action {
+                case .checkIn:
+                    CheckInView(day: selected.day) { revision += 1 }
+                case .startLighter, .startPlan, .choosePlan:
+                    StrengthWorkoutView(launchPlan: selected.day == talosDay())
+                case .resumeWorkout, .viewRest, .openWorkouts:
+                    StrengthWorkoutView()
+                }
+            }
         }
+        .navigationDestination(for: RestLog.self) { selected in
+            if selected.sessionID == account.sessionID {
+                TrainingLoadView(offerRestFor: selected.day)
+            }
+        }
+    }
+
+    private func primaryLabel(_ action: TodayPrimaryAction) -> some View {
+        let title: LocalizedStringKey
+        let icon: String
+        switch action {
+        case .resumeWorkout: (title, icon) = ("today.resumeWorkout", "play.fill")
+        case .viewRest: (title, icon) = ("today.viewRest", "moon")
+        case .choosePlan: (title, icon) = ("today.chooseWorkout", "list.bullet")
+        case .startLighter: (title, icon) = ("today.startLighter", "dumbbell")
+        case .startPlan: (title, icon) = ("today.startPlan", "dumbbell")
+        case .checkIn: (title, icon) = ("today.checkIn", "list.bullet.clipboard")
+        case .openWorkouts: (title, icon) = ("today.openWorkouts", "dumbbell")
+        }
+        return Label(title, systemImage: icon)
     }
 
     private func freshness(_ displayed: DisplayedSnapshot) -> some View {

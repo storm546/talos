@@ -3,6 +3,8 @@ import TalosCore
 
 @MainActor
 struct StrengthWorkoutView: View {
+    var launchPlan = false
+
     private enum Confirmation: Identifiable {
         case duration, discardDraft(UUID), discardExercise(UUID), discardUpload(UUID)
 
@@ -43,6 +45,7 @@ struct StrengthWorkoutView: View {
     @AppStorage("timer.voice") private var voiceCues = true
     @State private var timer = RunningIntervals.shared
     @State private var draft: StrengthWorkoutDraft?
+    @State private var launchPlanPending = false
     @State private var completed: StrengthWorkoutSubmission?
     @State private var pending: [StrengthWorkoutSubmission] = []
     @State private var catalogue: [TrainingExerciseName]?
@@ -77,7 +80,7 @@ struct StrengthWorkoutView: View {
                         Button(action: begin) { strengthText("strength.start") }
                             .accessibilityIdentifier("strength-start")
                         if let session = account.session {
-                            EffectiveDayPlanSection(session: session, start: begin(plan:id:))
+                            EffectiveDayPlanSection(session: session, start: begin(plan:id:), loaded: launchPrescribedWorkout)
                                 .id(account.sessionID)
                         }
                         if let workout = (completed ?? pending.last)?.reflectionWorkout, let session = account.session {
@@ -119,6 +122,7 @@ struct StrengthWorkoutView: View {
             stopRest()
             upload?.cancel()
             draft = nil
+            launchPlanPending = false
             completed = nil
             pending = []
             catalogue = nil
@@ -132,6 +136,7 @@ struct StrengthWorkoutView: View {
             displayedSessionID = account.sessionID
             if let session = account.session, session.user.role == "athlete" {
                 restore(session)
+                launchPlanPending = launchPlan && draft == nil
             }
         }
         .task(id: draft?.id) {
@@ -504,6 +509,14 @@ struct StrengthWorkoutView: View {
         } catch {
             issue = "strength.storageFailed"
         }
+    }
+
+    private func launchPrescribedWorkout(_ plan: EffectiveDayPlan, offline: Bool) {
+        guard launchPlanPending else { return }
+        launchPlanPending = false
+        guard plan.plans.count == 1, let planID = plan.plans.first?.id else { return }
+        begin(plan: plan, id: planID)
+        if offline, issue == nil { issue = "strength.offlinePlan" }
     }
 
     private func edit(_ change: (inout StrengthWorkoutDraft) -> Void) {

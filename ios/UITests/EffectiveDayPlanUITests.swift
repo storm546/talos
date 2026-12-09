@@ -4,6 +4,7 @@ import XCTest
 final class EffectiveDayPlanUITests: XCTestCase {
     @MainActor
     func testAthleteAdjustsDailyPlanAndResumesPrescribedWorkout() throws {
+        executionTimeAllowance = 300
         let fixture = try AuthenticatedFixture(self)
         let app = fixture.app
         app.launch()
@@ -38,8 +39,11 @@ final class EffectiveDayPlanUITests: XCTestCase {
         try fixture.tap(restore)
         XCTAssertTrue(planTitle.waitForExistence(timeout: 12))
 
-        let start = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "day-plan-start-")).firstMatch
-        try fixture.tap(start)
+        try fixture.tap(app.navigationBars["Track strength workout"].buttons["Today"])
+        let primary = app.buttons["today-primary-action"]
+        for _ in 0..<4 where !primary.isHittable { app.swipeDown() }
+        XCTAssertTrue(primary.wait(for: \.label, toEqual: "Start today’s workout", timeout: 12))
+        try fixture.tap(primary)
         let workoutTitle = app.textFields["strength-title"]
         XCTAssertTrue(workoutTitle.waitForExistence(timeout: 8))
         XCTAssertEqual(workoutTitle.value as? String, "Fixture strength plan")
@@ -48,11 +52,9 @@ final class EffectiveDayPlanUITests: XCTestCase {
         XCTAssertEqual(reps.value as? String, "5")
 
         app.launch()
-        if !workoutTitle.waitForExistence(timeout: 4) {
-            try fixture.tap(today)
-            for _ in 0..<4 where !dayPlan.isHittable { app.swipeUp() }
-            try fixture.tap(dayPlan)
-        }
+        try fixture.tap(today)
+        XCTAssertTrue(primary.wait(for: \.label, toEqual: "Resume workout", timeout: 10))
+        try fixture.tap(primary)
         XCTAssertTrue(workoutTitle.waitForExistence(timeout: 8))
         XCTAssertEqual(workoutTitle.value as? String, "Fixture strength plan")
         XCTAssertEqual(reps.value as? String, "5")

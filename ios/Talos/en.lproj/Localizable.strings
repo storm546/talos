@@ -37,6 +37,13 @@
 "today.weight" = "Latest weight (kg)";
 "today.checkIn" = "Check in";
 "today.editCheckIn" = "Edit check-in";
+"today.resumeWorkout" = "Resume workout";
+"today.viewRest" = "View rest day";
+"today.chooseWorkout" = "Choose today’s workout";
+"today.startLighter" = "Start lighter workout";
+"today.startPlan" = "Start today’s workout";
+"today.openWorkouts" = "Open workouts";
+"today.logRest" = "Log rest day";
 "today.error" = "Could not refresh today’s data.";
 "today.dashboard" = "Open club dashboard";
 "readiness.good" = "Good";

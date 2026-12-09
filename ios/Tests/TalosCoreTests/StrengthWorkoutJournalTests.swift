@@ -182,7 +182,9 @@ final class StrengthWorkoutJournalTests: XCTestCase {
         let journal = StrengthWorkoutJournal { _ in directory.appendingPathComponent("workout.json") }
         let athlete = try session(id: 1)
         let today = try XCTUnwrap(AthleteWeightHistory.date("2026-12-09"))
+        XCTAssertFalse(journal.hasDraft(for: athlete))
         let original = try journal.begin(title: "In progress", for: athlete)
+        XCTAssertTrue(journal.hasDraft(for: athlete))
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let plan = try decoder.decode(EffectiveDayPlan.self, from: Data("""
@@ -200,7 +202,10 @@ final class StrengthWorkoutJournalTests: XCTestCase {
 
         XCTAssertEqual(try journal.begin(plan: plan, planID: 4, for: athlete, now: today, timeZone: .gmt), original)
         try journal.discardDraft(original.id, for: athlete)
+        XCTAssertFalse(journal.hasDraft(for: athlete))
         var draft = try journal.begin(plan: plan, planID: 4, for: athlete, now: today, timeZone: .gmt)
+        let reopened = StrengthWorkoutJournal { _ in directory.appendingPathComponent("workout.json") }
+        XCTAssertTrue(reopened.hasDraft(for: athlete))
         XCTAssertEqual(try journal.shelf(for: athlete).draft, draft)
         XCTAssertEqual(draft.planId, 4)
         XCTAssertEqual(draft.title, "Squat day")

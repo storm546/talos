@@ -5,6 +5,7 @@ import UIKit
 struct EffectiveDayPlanSection: View {
     let session: ClubSession
     let start: (EffectiveDayPlan, Int) -> Void
+    let loaded: (EffectiveDayPlan, Bool) -> Void
 
     private struct LoadedPlan {
         let plan: EffectiveDayPlan
@@ -121,6 +122,7 @@ struct EffectiveDayPlanSection: View {
             guard !Task.isCancelled, account.sessionID == sessionID, selected == request else { return }
             try? cache.saveDayPlan(result, for: scope, version: version)
             snapshot = LoadedPlan(plan: result, request: selected, offline: false)
+            loaded(result, false)
         } catch {
             guard !Task.isCancelled, account.sessionID == sessionID, selected == request else { return }
             if let connectionError = error as? URLError,
@@ -128,6 +130,7 @@ struct EffectiveDayPlanSection: View {
                 .dnsLookupFailed, .timedOut, .dataNotAllowed].contains(connectionError.code),
                let saved = cache.loadDayPlan(scope) {
                 snapshot = LoadedPlan(plan: saved, request: selected, offline: true)
+                loaded(saved, true)
                 return
             }
             snapshot = nil
