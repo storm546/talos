@@ -3,6 +3,18 @@ import XCTest
 
 final class TalosToolUITests: XCTestCase {
     @MainActor
+    func testGuestOpensPhoneDiagnostics() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-app.language", "en"]
+        app.launch()
+
+        app.open(try XCTUnwrap(URL(string: "talos://tool/diagnostics")))
+        XCTAssertTrue(app.navigationBars["Phone diagnostics"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["diagnostics-progress"].firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["Jump 1 · Front · 30 fps"].exists)
+    }
+
+    @MainActor
     func testAthleteOpensActiveClubTestAndSeesCancelledSession() throws {
         let fixture = try AuthenticatedFixture(self)
         let app = fixture.app

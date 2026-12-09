@@ -38,6 +38,7 @@ final class LiveFormCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private let output = AVCaptureVideoDataOutput()
     private var landmarker: PoseLandmarker?
     private var tracker: LiveFormTracker?
+    private var diagnostics: DiagnosticTiming?
     private var field: PoseFieldCapture?
     private var fieldTool: FieldMeasurement.Tool?
     private var receiver: (@MainActor @Sendable (Event) -> Void)?
@@ -51,10 +52,12 @@ final class LiveFormCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
     }
 
-    func open(exercise: RecordedFormExercise, side: String?, receive: @escaping @MainActor @Sendable (Event) -> Void) {
+    func open(exercise: RecordedFormExercise, side: String?, diagnostics: DiagnosticTiming? = nil,
+              receive: @escaping @MainActor @Sendable (Event) -> Void) {
         queue.async {
             self.stopOnQueue()
             self.tracker = LiveFormTracker(exercise: exercise, side: side)
+            self.diagnostics = diagnostics
             self.openOnQueue(receive: receive)
         }
     }
@@ -159,10 +162,15 @@ final class LiveFormCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         guard let firstTime else { return }
         let time = CMTimeConvertScale(timestamp - firstTime, timescale: 1_000, method: .roundTowardZero).value
         // Keep only the latest frames and avoid queuing inference above Android's usual live cadence.
-        guard time >= 0, lastTime.map({ time - $0 >= 45 }) ?? true else { return }
+        guard time >= 0, lastTime.map({ time - $0 >= 45 }) ?? true else {
+            if tracker?.running == true { diagnostics?.skipFrame() }
+            return
+        }
         lastTime = time
+        let poseStart = diagnostics != nil && tracker?.running == true ? DispatchTime.now() : nil
         do {
             let result = try landmarker.detect(videoFrame: MPImage(pixelBuffer: pixels), timestampInMilliseconds: Int(time))
+            if let poseStart { diagnostics?.recordPose(since: poseStart, time: time) }
             let image = result.landmarks.first?.map {
                 RecordedPoseClip.Point(x: $0.x, y: $0.y, z: $0.z, visibility: $0.visibility?.floatValue ?? 0)
             }
@@ -200,6 +208,10 @@ final class LiveFormCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         }
     }
 
+    func captureOutput(_ output: AVCaptureOutput, didDrop sample: CMSampleBuffer, from connection: AVCaptureConnection) {
+        if tracker?.running == true { diagnostics?.skipFrame() }
+    }
+
     private func endAfterFrame(_ event: Event) {
         // AVFoundation may wait for its delegate callback to return before it stops the session.
         landmarker = nil
@@ -221,6 +233,7 @@ final class LiveFormCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         Self.disconnect(session: session, output: output)
         landmarker = nil
         tracker = nil
+        diagnostics = nil
         field = nil
         fieldTool = nil
         firstTime = nil

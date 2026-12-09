@@ -103,7 +103,7 @@ enum RecordedJumpAnalyzer {
         #endif
     }
 
-    static func analyze(url: URL, test: String, view: RecordedJumpViewAngle = .auto,
+    static func analyze(url: URL, test: String, view: RecordedJumpViewAngle = .auto, diagnostics: DiagnosticTiming? = nil,
                         progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> RecordedJumpAnalysis {
         #if TALOS_CAMERA
         try Task.checkCancellation()
@@ -112,7 +112,8 @@ enum RecordedJumpAnalyzer {
             throw RecordedJumpError.unavailable
         }
         let work = Task.detached(priority: .userInitiated) {
-            let clip = try await RecordedPoseVideo.readClip(url, model: model, purpose: .jump, progress: progress)
+            let clip = try await RecordedPoseVideo.readClip(url, model: model, purpose: .jump, diagnostics: diagnostics,
+                                                           progress: progress)
             let result = try measure(clip, test: test, view: view)
             progress(1)
             return result
@@ -161,7 +162,7 @@ enum RecordedPoseVideo {
         }
     }
 
-    static func readClip(_ url: URL, model: String, purpose: Purpose,
+    static func readClip(_ url: URL, model: String, purpose: Purpose, diagnostics: DiagnosticTiming? = nil,
                          progress: @Sendable (Double) -> Void) async throws -> RecordedPoseClip {
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         let duration: CMTime
@@ -184,6 +185,7 @@ enum RecordedPoseVideo {
 
         let seconds = duration.seconds
         guard duration.isNumeric, seconds.isFinite, seconds > 0 else { throw RecordedJumpError.invalidClip }
+        diagnostics?.recordClipDuration(seconds)
         if purpose == .form && seconds > purpose.clipLimit { throw RecordedFormError.clipTooLong }
         // An edit that changes the time scale changes the measured duration of every motion in that segment.
         let retimed = segments.contains { segment in
@@ -248,7 +250,9 @@ enum RecordedPoseVideo {
 
         while true {
             try Task.checkCancellation()
+            let decodeStart = diagnostics.map { _ in DispatchTime.now() }
             guard let sample = output.copyNextSampleBuffer() else { break }
+            if let decodeStart { diagnostics?.recordDecode(since: decodeStart) }
             let time = CMSampleBufferGetPresentationTimeStamp(sample)
             guard time.isNumeric else { throw RecordedJumpError.unsupportedTiming }
             if time >= limitTime { continue }
@@ -273,8 +277,10 @@ enum RecordedPoseVideo {
                     throw RecordedJumpError.analysisUnavailable
                 }
                 let result: PoseLandmarkerResult
+                let poseStart = diagnostics.map { _ in DispatchTime.now() }
                 do {
                     result = try landmarker.detect(videoFrame: input, timestampInMilliseconds: Int(milliseconds))
+                    if let poseStart { diagnostics?.recordPose(since: poseStart) }
                 } catch {
                     diagnostic(error, stage: "detect video pose", frame: frames.count)
                     throw RecordedJumpError.analysisUnavailable

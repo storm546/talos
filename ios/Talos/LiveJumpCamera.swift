@@ -7,6 +7,7 @@ import UIKit
 @MainActor
 struct LiveJumpCameraView: View {
     let instructions: Text
+    var requiredRate: Int? = nil
     let onRecord: (ImportedJumpMovie, Int, ReadinessJumpObservation?) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -25,11 +26,15 @@ struct LiveJumpCameraView: View {
                     }
                     instructions
                     if camera.stage == .ready {
-                        Picker(selection: Binding(get: { camera.selectedRate }, set: camera.select)) {
-                            ForEach(camera.rates, id: \.self) { rate in
-                                cameraText("jumpCapture.camera.rate \(rate)").tag(rate)
-                            }
-                        } label: { cameraText("jumpCapture.camera.frameRate") }
+                        if let requiredRate {
+                            cameraText("jumpCapture.camera.rate \(requiredRate)")
+                        } else {
+                            Picker(selection: Binding(get: { camera.selectedRate }, set: camera.select)) {
+                                ForEach(camera.rates, id: \.self) { rate in
+                                    cameraText("jumpCapture.camera.rate \(rate)").tag(rate)
+                                }
+                            } label: { cameraText("jumpCapture.camera.frameRate") }
+                        }
                         Text("jumpCapture.camera.countdownNote", tableName: "JumpCapture")
                             .foregroundStyle(.secondary)
                         Button { camera.countDown() } label: { cameraText("jumpCapture.camera.start") }
@@ -59,7 +64,7 @@ struct LiveJumpCameraView: View {
             }
         }
         .task {
-            await camera.prepare()
+            await camera.prepare(requiredRate: requiredRate)
         }
         .onChange(of: camera.finished?.id) { _, _ in
             guard let result = camera.takeResult() else { return }
@@ -70,7 +75,7 @@ struct LiveJumpCameraView: View {
             if phase == .background { dismiss() }
             if phase == .active, camera.stage == .denied,
                AVCaptureDevice.authorizationStatus(for: .video) == .authorized {
-                Task { await camera.prepare() }
+                Task { await camera.prepare(requiredRate: requiredRate) }
             }
         }
         .onDisappear { camera.close() }
@@ -98,7 +103,7 @@ struct LiveJumpCameraView: View {
             cameraText("jumpCapture.camera.unavailable")
         case .failed:
             cameraText("jumpCapture.camera.failed")
-            Button { Task { await camera.prepare() } } label: { cameraText("jumpCapture.camera.retry") }
+            Button { Task { await camera.prepare(requiredRate: requiredRate) } } label: { cameraText("jumpCapture.camera.retry") }
         case .ready, .recording, .cue:
             EmptyView()
         }
@@ -160,7 +165,7 @@ private final class LiveJumpCameraModel: ObservableObject {
         }
     }
 
-    func prepare() async {
+    func prepare(requiredRate: Int?) async {
         guard !closed else { return }
         stage = .preparing
         let authorized = switch AVCaptureDevice.authorizationStatus(for: .video) {
@@ -171,7 +176,7 @@ private final class LiveJumpCameraModel: ObservableObject {
         guard !closed, !Task.isCancelled else { return }
         guard authorized else { stage = .denied; return }
         let preferredRate = UserDefaults.standard.integer(forKey: preferenceKey)
-        recorder.prepare(preferredRate: preferredRate) { [weak self] result in
+        recorder.prepare(preferredRate: preferredRate, requiredRate: requiredRate) { [weak self] result in
             guard let self, !closed else { return }
             switch result {
             case .success(let modes):
@@ -277,12 +282,12 @@ private final class JumpMovieRecorder: NSObject, AVCaptureFileOutputRecordingDel
         (Result<(movie: ImportedJumpMovie, startedAt: ReadinessJumpObservation?), Failure>) -> Void)?
     private var closed = false
 
-    func prepare(preferredRate: Int,
+    func prepare(preferredRate: Int, requiredRate: Int?,
                  completion: @escaping @MainActor @Sendable (Result<(rates: [Int], selected: Int), Failure>) -> Void) {
         queue.async {
             guard !self.closed else { return }
             do {
-                if self.device == nil { try self.configure() }
+                if self.device == nil { try self.configure(rates: requiredRate.map { [$0] } ?? [60, 120, 240]) }
                 let rates = self.formats.keys.sorted()
                 guard let first = rates.first else { throw Failure.unavailable }
                 let selected = rates.contains(preferredRate) ? preferredRate : first
@@ -373,12 +378,12 @@ private final class JumpMovieRecorder: NSObject, AVCaptureFileOutputRecordingDel
         }
     }
 
-    private func configure() throws {
+    private func configure(rates: [Int]) throws {
         guard let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else {
             throw Failure.unavailable
         }
         let input = try AVCaptureDeviceInput(device: camera)
-        let formats = Self.supportedFormats(camera.formats)
+        let formats = Self.supportedFormats(camera.formats, rates: rates)
         guard !formats.isEmpty else { throw Failure.unavailable }
         session.beginConfiguration()
         defer { session.commitConfiguration() }
@@ -408,10 +413,10 @@ private final class JumpMovieRecorder: NSObject, AVCaptureFileOutputRecordingDel
         device.activeVideoMaxFrameDuration = duration
     }
 
-    private static func supportedFormats(_ formats: [AVCaptureDevice.Format]) -> [Int: AVCaptureDevice.Format] {
+    private static func supportedFormats(_ formats: [AVCaptureDevice.Format], rates: [Int]) -> [Int: AVCaptureDevice.Format] {
         let preferredHeights: [Int32] = [720, 1080]
         var choices: [Int: AVCaptureDevice.Format] = [:]
-        for rate in [60, 120, 240] {
+        for rate in rates {
             for height in preferredHeights {
                 if let found = formats.first(where: { format in
                     let size = CMVideoFormatDescriptionGetDimensions(format.formatDescription)

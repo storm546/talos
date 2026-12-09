@@ -12,7 +12,7 @@ enum TalosTool: String, CaseIterable, Hashable {
     case jumpHistory = "jump_history"
     case scanFood = "scan_food"
     case mealText = "ai_entry"
-    case weight, leaderboard, sessions, rom, balance, speed, photo, recipes, cook, plans, assistant
+    case weight, leaderboard, sessions, rom, balance, speed, photo, recipes, cook, plans, assistant, diagnostics
 
     var tab: TalosTab {
         switch self {
@@ -20,7 +20,7 @@ enum TalosTool: String, CaseIterable, Hashable {
         case .jump, .form, .formHistory, .jumpHistory, .cardio, .rom, .balance, .speed: .technique
         case .timer, .calculators, .yoga, .workout, .records, .load, .plans: .training
         case .nutrition, .scanFood, .photo, .mealText, .recipes, .cook: .food
-        case .body, .weight, .leaderboard, .sessions, .assistant: .profile
+        case .body, .weight, .leaderboard, .sessions, .assistant, .diagnostics: .profile
         }
     }
 

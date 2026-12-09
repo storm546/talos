@@ -129,6 +129,7 @@ private struct TalosTabs: View {
             case .workout: StrengthWorkoutView()
             case .plans: WeekOverviewView()
             case .assistant: ClubAssistantView()
+            case .diagnostics: PhoneDiagnosticsView()
             case .records: AthleteRecordsView()
             case .load: TrainingLoadView()
             case .scanFood: FoodBarcodeView(day: route.day)
@@ -413,6 +414,10 @@ private struct ProfileView: View {
             }
 
             Section("profile.preferences") {
+                NavigationLink { PhoneDiagnosticsView() } label: {
+                    Label { Text("diagnostic.title", tableName: "PhoneDiagnostics") } icon: { Image(systemName: "stethoscope") }
+                }
+                .accessibilityIdentifier("profile-diagnostics")
                 Picker("profile.language", selection: $language) {
                     Text("profile.system").tag("system")
                     Text(verbatim: "English").tag("en")
