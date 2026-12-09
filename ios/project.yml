@@ -63,7 +63,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Talos
-        INFOPLIST_KEY_NSCameraUsageDescription: Talos uses the camera to read food barcodes and nutrition labels, record jumps, and analyze exercise form on this device.
+        INFOPLIST_KEY_NSCameraUsageDescription: Talos uses the camera for food scans, jump recordings, exercise form, and progress photos on this device.
         INFOPLIST_KEY_NSHealthShareUsageDescription: Talos can show recent activity and recovery readings from Apple Health for you to review.
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Talos uses precise location to measure your outdoor workout, including while your screen is locked. Your route stays on this device.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES

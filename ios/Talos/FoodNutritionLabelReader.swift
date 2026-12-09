@@ -5,7 +5,6 @@ import Vision
 
 enum FoodNutritionLabelReader {
     enum Failure: Error { case unreadable }
-    static let maximumImageBytes = 40 * 1_024 * 1_024
 
     static func read(_ data: Data, prefersBulgarian: Bool) async throws -> FoodNutritionLabel {
         let worker = Task.detached(priority: .userInitiated) {
@@ -15,7 +14,7 @@ enum FoodNutritionLabelReader {
                 kCGImageSourceCreateThumbnailWithTransform as String: true,
                 kCGImageSourceThumbnailMaxPixelSize as String: 2_400,
             ]
-            guard !data.isEmpty, data.count <= maximumImageBytes,
+            guard !data.isEmpty, data.count <= LocalPhoto.maximumImageBytes,
                   let source = CGImageSourceCreateWithData(data as CFData, nil),
                   let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
                 throw Failure.unreadable
