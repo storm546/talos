@@ -13,6 +13,7 @@ final class ClubAccount {
     ]
     private(set) var session: ClubSession?
     private(set) var sessionID = UUID()
+    private(set) var assistant = AssistantChat()
 
     init() {
         var query = Self.key
@@ -33,6 +34,7 @@ final class ClubAccount {
         guard start == sessionID, isCurrent() else { throw CancellationError() }
         try store(newSession)
         TodayOfflineCache.snapshot.beginSession(newSession)
+        assistant = AssistantChat()
         sessionID = UUID()
         session = newSession
     }
@@ -88,6 +90,7 @@ final class ClubAccount {
         if status != errSecItemNotFound { try Self.check(status) }
         CheckInReminder.shared.activate(nil)
         TodayOfflineCache.snapshot.beginSession(nil)
+        assistant = AssistantChat()
         session = nil
         sessionID = UUID()
     }

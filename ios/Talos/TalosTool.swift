@@ -12,7 +12,7 @@ enum TalosTool: String, CaseIterable, Hashable {
     case jumpHistory = "jump_history"
     case scanFood = "scan_food"
     case mealText = "ai_entry"
-    case weight, leaderboard, sessions, rom, balance, photo, recipes, cook, plans
+    case weight, leaderboard, sessions, rom, balance, photo, recipes, cook, plans, assistant
 
     var tab: TalosTab {
         switch self {
@@ -20,13 +20,13 @@ enum TalosTool: String, CaseIterable, Hashable {
         case .jump, .form, .formHistory, .jumpHistory, .cardio, .rom, .balance: .technique
         case .timer, .calculators, .yoga, .workout, .records, .load, .plans: .training
         case .nutrition, .scanFood, .photo, .mealText, .recipes, .cook: .food
-        case .body, .weight, .leaderboard, .sessions: .profile
+        case .body, .weight, .leaderboard, .sessions, .assistant: .profile
         }
     }
 
     func access(role: String?) -> Access {
         switch self {
-        case .leaderboard, .sessions:
+        case .leaderboard, .sessions, .assistant:
             return role == nil ? .signIn : .open
         case .feedback, .readiness, .checkin, .formHistory, .jumpHistory, .workout, .scanFood, .body, .records, .load, .weight, .photo, .mealText, .recipes, .cook, .plans:
             if role == "athlete" { return .open }

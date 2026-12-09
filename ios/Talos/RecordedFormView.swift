@@ -237,6 +237,9 @@ struct RecordedFormView: View {
         Section {
             if saved {
                 Label { formText("recordedForm.saved") } icon: { Image(systemName: "checkmark.circle") }
+                let exerciseName = exercise.name(bulgarian: bulgarian)
+                let day = Date().formatted(.dateTime.day().month(.wide).year().locale(locale))
+                AssistantLink(prompt: "assistant.formDraft \(exerciseName) \(day)")
             } else if result.repetitions.count > 100 {
                 formText("recordedForm.tooManyReps")
             } else if account.session?.user.role == "athlete" {

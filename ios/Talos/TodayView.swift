@@ -93,6 +93,7 @@ struct TodayView: View {
                             }
                         }
                         .accessibilityIdentifier("today-week-overview")
+                        AssistantLink(prompt: "assistant.todayDraft")
 
                         if session.showsHealthSteps == true, scenePhase == .active {
                             TodaySteps(refresh: healthRefresh).id(day)
