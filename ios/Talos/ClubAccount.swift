@@ -22,6 +22,7 @@ final class ClubAccount {
         if SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data {
             session = try? JSONDecoder().decode(ClubSession.self, from: data)
         }
+        TodayOfflineCache.snapshot.beginSession(session, restored: true)
     }
 
     func signIn(server: String, email: String, password: String) async throws {
@@ -31,6 +32,7 @@ final class ClubAccount {
         try Task.checkCancellation()
         guard start == sessionID else { throw CancellationError() }
         try store(newSession)
+        TodayOfflineCache.snapshot.beginSession(newSession)
         sessionID = UUID()
         session = newSession
     }
@@ -76,6 +78,7 @@ final class ClubAccount {
         let status = SecItemDelete(Self.key as CFDictionary)
         if status != errSecItemNotFound { try Self.check(status) }
         CheckInReminder.shared.activate(nil)
+        TodayOfflineCache.snapshot.beginSession(nil)
         session = nil
         sessionID = UUID()
     }

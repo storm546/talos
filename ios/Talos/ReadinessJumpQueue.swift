@@ -39,6 +39,7 @@ final class ReadinessJumpQueue {
         } catch ClubError.erasedClientID {
             outcome = .erased
         }
+        TodayOfflineCache.snapshot.invalidate(for: session)
         try FileManager.default.removeItem(at: path)
         return outcome
     }

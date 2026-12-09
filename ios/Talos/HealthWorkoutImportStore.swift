@@ -69,6 +69,7 @@ final class HealthWorkoutImportStore {
         } catch ClubError.erasedClientID {
             outcome = .erased
         }
+        TodayOfflineCache.snapshot.invalidate(for: session)
         // Persist the receipt for the original owner even if the user left its screen.
         var ledger = try read(file)
         try ledger.complete(entry)

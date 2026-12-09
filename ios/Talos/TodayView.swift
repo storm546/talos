@@ -5,12 +5,22 @@ import UIKit
 struct TodayView: View {
     private struct CheckInDay: Hashable { let day: String }
 
+    private struct DisplayedSnapshot {
+        let scope: TodaySnapshot.Scope
+        let version: UUID
+        let session: UUID
+        let summary: TodaySummary
+        let savedAt: Date
+        let fromCache: Bool
+    }
+
     @Environment(ClubAccount.self) private var account
     @Environment(\.locale) private var locale
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
     @State private var date = Date()
-    @State private var summary: TodaySummary?
+    @State private var displayed: DisplayedSnapshot?
+    @State private var loadID = UUID()
     @State private var error = false
     @State private var loading = false
     @State private var revision = 0
@@ -19,7 +29,18 @@ struct TodayView: View {
 
     private var day: String { talosDay(date) }
     private var language: String { locale.language.languageCode?.identifier == "bg" ? "bg" : "en" }
-    private var request: String { "\(day):\(language):\(revision)" }
+    private var scope: TodaySnapshot.Scope? {
+        TodaySnapshot.Scope(session: account.session, day: day, language: language)
+    }
+    private var request: String { "\(day):\(language):\(revision):\(TodayOfflineCache.snapshot.version)" }
+
+    private var current: DisplayedSnapshot? {
+        guard let displayed, displayed.scope == scope, displayed.session == account.sessionID,
+              displayed.version == TodayOfflineCache.snapshot.version else { return nil }
+        return displayed
+    }
+
+    private var summary: TodaySummary? { current?.summary }
 
     var body: some View {
         Group {
@@ -29,11 +50,12 @@ struct TodayView: View {
                         Text(date.formatted(.dateTime.weekday(.wide).day().month().locale(locale)))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
+                        if let current { freshness(current) }
                         if let readiness = summary?.readiness {
                             readinessPanel(readiness)
                         }
                         if error {
-                            Label("today.error", systemImage: "exclamationmark.circle")
+                            if summary == nil { Label("today.error", systemImage: "exclamationmark.circle") }
                             Button("common.retry") { revision += 1 }
                         }
                         if loading && summary == nil { ProgressView() }
@@ -77,10 +99,6 @@ struct TodayView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .refreshable { date = Date(); stepsRefresh += 1; await load(request) }
-                .onChange(of: PendingFoodLogs.queue.serverRevision(for: session)) { _, _ in
-                    summary = nil
-                    revision += 1
-                }
                 .task(id: request) { await load(request) }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { date = Date(); revision += 1 }
@@ -117,6 +135,18 @@ struct TodayView: View {
         .navigationDestination(for: CheckInDay.self) { selected in
             CheckInView(day: selected.day) { revision += 1 }
         }
+    }
+
+    private func freshness(_ displayed: DisplayedSnapshot) -> some View {
+        let time = displayed.savedAt.formatted(.dateTime.hour().minute().locale(locale))
+        let text = if error {
+            Text("todayCache.offline \(time)", tableName: "TodayCache")
+        } else if displayed.fromCache {
+            Text("todayCache.saved \(time)", tableName: "TodayCache")
+        } else {
+            Text("todayCache.updated \(time)", tableName: "TodayCache")
+        }
+        return text.font(.footnote).foregroundStyle(.secondary)
     }
 
     private func readinessPanel(_ readiness: TodaySummary.Readiness) -> some View {
@@ -223,23 +253,35 @@ struct TodayView: View {
     }
 
     private func load(_ expected: String) async {
-        guard let session = account.session, !Task.isCancelled else { return }
+        guard let session = account.session, let scope, request == expected, !Task.isCancelled else { return }
         let sessionID = account.sessionID
-        let query = [URLQueryItem(name: "day", value: day), URLQueryItem(name: "language", value: language)]
-        let previousDay = summary?.day
-        if let previousDay, previousDay != day { summary = nil }
+        let cache = TodayOfflineCache.snapshot
+        let version = cache.version
+        let id = UUID()
+        loadID = id
         error = false
         loading = true
-        defer { if request == expected { loading = false } }
+        defer { if loadID == id { loading = false } }
+
+        if current == nil, let saved = cache.load(scope), let result = try? saved.summary() {
+            displayed = DisplayedSnapshot(scope: scope, version: version, session: sessionID, summary: result,
+                                          savedAt: saved.savedAt, fromCache: true)
+        }
+
         do {
-            let result: TodaySummary = try await ClubAPI(server: session.server).request(
-                "/api/me/today", token: session.token, query: query
-            )
-            guard !Task.isCancelled, account.sessionID == sessionID, request == expected else { return }
-            summary = result
+            let response = try await ClubAPI(server: session.server).todaySnapshot(scope, session: session)
+            guard !Task.isCancelled, account.sessionID == sessionID, request == expected, loadID == id else { return }
+            let result = try response.summary()
+            try? cache.save(response, version: version)
+            displayed = DisplayedSnapshot(scope: scope, version: version, session: sessionID, summary: result,
+                                          savedAt: response.savedAt, fromCache: false)
         } catch {
-            guard !Task.isCancelled, account.sessionID == sessionID, request == expected else { return }
-            if (error as? ClubError) == .http(401) { try? account.expire(sessionID) }
+            guard !Task.isCancelled, account.sessionID == sessionID, request == expected, loadID == id else { return }
+            if let error = error as? ClubError, [.http(401), .http(403)].contains(error) {
+                displayed = nil
+                if cache.load(scope) != nil { cache.invalidate(for: session) }
+                if error == .http(401) { try? account.expire(sessionID) }
+            }
             self.error = true
         }
     }

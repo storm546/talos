@@ -41,12 +41,15 @@ public final class FoodLogQueue {
     }
 
     private let fileForSession: (ClubSession) throws -> URL
+    private let onServerChange: (ClubSession) -> Void
     private var sendingOwners = Set<String>()
     private var revisions: [String: Int] = [:]
     private var serverRevisions: [String: Int] = [:]
 
-    public init(fileForSession: @escaping (ClubSession) throws -> URL) {
+    public init(onServerChange: @escaping (ClubSession) -> Void = { _ in },
+                fileForSession: @escaping (ClubSession) throws -> URL) {
         self.fileForSession = fileForSession
+        self.onServerChange = onServerChange
     }
 
     public func revision(for session: ClubSession?) -> Int {
@@ -139,6 +142,7 @@ public final class FoodLogQueue {
                     result = .rejected(status)
                 }
                 report.outcomes[next.id] = result
+                if result == .saved || result == .erased { onServerChange(session) }
                 try update(next.id, for: session, outcome: result)
             }
         } catch {

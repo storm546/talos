@@ -61,6 +61,18 @@ public struct ClubAPI: Sendable {
         return ClubSession(server: server, user: response.user, token: response.token)
     }
 
+    public func todaySnapshot(_ scope: TodaySnapshot.Scope, session: ClubSession) async throws -> TodaySnapshot {
+        guard session.server == server,
+              TodaySnapshot.Scope(session: session, day: scope.day, language: scope.language) == scope else {
+            throw ClubError.invalidResponse
+        }
+        let data = try await send("/api/me/today", method: "GET", token: session.token, query: [
+            URLQueryItem(name: "day", value: scope.day),
+            URLQueryItem(name: "language", value: scope.language)
+        ])
+        return try TodaySnapshot(scope: scope, response: data)
+    }
+
     public func logout(token: String) async throws {
         _ = try await send("/api/auth/logout", method: "POST", token: token)
     }
