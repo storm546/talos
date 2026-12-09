@@ -22,7 +22,7 @@ struct AuthenticatedFixture {
 
     func signIn(athlete: Int = 1, name: String = "Александра Иванова") throws {
         let profile = app.tabBars.buttons["Profile"]
-        XCTAssertTrue(profile.waitForExistence(timeout: 10))
+        _ = try XCTUnwrap(profile.wait(for: \.isHittable, toEqual: true, timeout: 10) ? profile : nil)
         profile.tap()
         let signIn = app.buttons["Sign in"].firstMatch
         XCTAssertTrue(signIn.waitForExistence(timeout: 8))
@@ -41,6 +41,8 @@ struct AuthenticatedFixture {
         password.typeText("demo1234\n")
 
         XCTAssertTrue(password.waitForNonExistence(timeout: 15))
+        _ = try XCTUnwrap(profile.wait(for: \.isHittable, toEqual: true, timeout: 10) ? profile : nil,
+                          "Profile must remain hittable after sign-in in the same app session.")
         profile.tap()
         let athleteName = app.staticTexts[name]
         _ = try XCTUnwrap(athleteName.waitForExistence(timeout: 8) ? athleteName : nil,
@@ -48,18 +50,25 @@ struct AuthenticatedFixture {
     }
 
     func restoreGuest() {
-        app.terminate()
-        app.launch()
         defer { app.terminate() }
+        let cancelSignIn = app.navigationBars["Sign in"].buttons["Cancel"]
+        if cancelSignIn.isHittable { cancelSignIn.tap() }
         let profile = app.tabBars.buttons["Profile"]
-        guard profile.waitForExistence(timeout: 5) else {
+        guard profile.wait(for: \.isHittable, toEqual: true, timeout: 5) else {
             XCTFail("Profile must open to restore the fixture's guest state.")
             return
         }
         profile.tap()
+        let profileBar = app.navigationBars["Profile"]
+        for _ in 0..<4 where !profileBar.exists {
+            let back = app.navigationBars.firstMatch.buttons.firstMatch
+            guard back.isHittable else { break }
+            back.tap()
+        }
         let signOut = app.buttons["Sign out"]
         if signOut.exists {
             signOut.tap()
+            XCTAssertTrue(profile.wait(for: \.isHittable, toEqual: true, timeout: 5))
             profile.tap()
         }
         XCTAssertTrue(app.buttons["Sign in"].waitForExistence(timeout: 5))

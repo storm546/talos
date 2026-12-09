@@ -3,6 +3,8 @@ import TalosCore
 import UIKit
 
 struct TodayView: View {
+    let requestSignIn: () -> Void
+
     private struct CheckInDay: Hashable { let day: String }
 
     private struct DisplayedSnapshot {
@@ -133,9 +135,7 @@ struct TodayView: View {
                                 Label("today.dashboard", systemImage: "safari")
                             }
                         } else {
-                            NavigationLink {
-                                SignInView()
-                            } label: {
+                            Button(action: requestSignIn) {
                                 Label("profile.signIn", systemImage: "person.crop.circle")
                             }
                         }

@@ -25,7 +25,13 @@ struct TalosApp: App {
 private struct TalosTabs: View {
     private struct PendingSignIn: Identifiable {
         let id = UUID()
-        let tool: TalosTool
+        var tool: TalosTool?
+    }
+
+    private struct StackIdentity: Hashable {
+        let tab: TalosTab
+        let session: UUID
+        let revision: UUID?
     }
 
     private struct Destination: Hashable {
@@ -40,18 +46,18 @@ private struct TalosTabs: View {
     @State private var revisions: [TalosTab: UUID] = [:]
     @State private var navigationSession: UUID?
     @State private var signIn: PendingSignIn?
+    @State private var afterSignIn: (tool: TalosTool, session: UUID)?
     @State private var athleteRequired = false
     @State private var shortcuts = TalosToolShortcuts.shared
 
     var body: some View {
         TabView(selection: $selection) {
-            tab(.today, "tab.today", "gauge.with.dots.needle.67percent") { TodayView() }
-            tab(.technique, "tab.technique", "viewfinder") { TechniqueView() }
+            tab(.today, "tab.today", "gauge.with.dots.needle.67percent") { TodayView(requestSignIn: presentSignIn) }
+            tab(.technique, "tab.technique", "viewfinder") { TechniqueView(requestSignIn: presentSignIn) }
             tab(.food, "tab.food", "fork.knife") { FoodView() }
             tab(.training, "tab.training", "dumbbell") { TrainingView() }
-            tab(.profile, "tab.profile", "person.crop.circle") { ProfileView() }
+            tab(.profile, "tab.profile", "person.crop.circle") { ProfileView(requestSignIn: presentSignIn) }
         }
-        .id(account.sessionID)
         .tint(scheme == .dark ? Color(red: 1, green: 0.83, blue: 0) : Color(red: 0.48, green: 0.35, blue: 0))
         .onChange(of: account.sessionID, initial: true) { _, _ in
             OutdoorCardioRecorder.shared.selectSession(account)
@@ -63,11 +69,11 @@ private struct TalosTabs: View {
         .onChange(of: shortcuts.selection, initial: true) { _, _ in
             if let tool = shortcuts.take() { open(tool) }
         }
-        .sheet(item: $signIn) { pending in
+        .sheet(item: $signIn, onDismiss: resumeAfterSignIn) { pending in
             NavigationStack {
-                SignInView {
-                    guard signIn?.id == pending.id else { return }
-                    open(pending.tool)
+                SignInView(isCurrent: { signIn?.id == pending.id }) {
+                    guard let request = signIn, request.id == pending.id, let tool = request.tool else { return }
+                    afterSignIn = (tool, account.sessionID)
                 }
             }
         }
@@ -78,24 +84,26 @@ private struct TalosTabs: View {
 
     private func tab<Root: View>(_ tab: TalosTab, _ title: LocalizedStringKey, _ symbol: String,
                                  @ViewBuilder root: () -> Root) -> some View {
-        let session = account.sessionID
-        let revision = revisions[tab]
+        let identity = StackIdentity(tab: tab, session: account.sessionID, revision: revisions[tab])
         let path = Binding(
             get: {
-                guard session == account.sessionID, navigationSession == session,
-                      revision == revisions[tab] else { return NavigationPath() }
+                guard identity.session == account.sessionID, navigationSession == identity.session,
+                      identity.revision == revisions[tab] else { return NavigationPath() }
                 return paths[tab] ?? NavigationPath()
             },
             set: { value in
-                guard session == account.sessionID, navigationSession == session,
-                      revision == revisions[tab] else { return }
+                guard identity.session == account.sessionID, navigationSession == identity.session,
+                      identity.revision == revisions[tab] else { return }
                 paths[tab] = value
             }
         )
-        return NavigationStack(path: path) {
-            root().navigationDestination(for: Destination.self, destination: destination)
+        // The tab host owns its stable identity. Only its account-scoped navigation stack is recreated.
+        return ZStack {
+            NavigationStack(path: path) {
+                root().navigationDestination(for: Destination.self, destination: destination)
+            }
+            .id(identity)
         }
-        .id(revision)
         .tabItem { Label(title, systemImage: symbol) }
         .tag(tab)
     }
@@ -108,8 +116,8 @@ private struct TalosTabs: View {
             case .jump: RecordedJumpView()
             case .form: RecordedFormCatalogueView()
             case .cardio: OutdoorCardioView()
-            case .formHistory: TechniqueHistoryView(kind: .form)
-            case .jumpHistory: TechniqueHistoryView(kind: .jumps)
+            case .formHistory: TechniqueHistoryView(kind: .form, requestSignIn: presentSignIn)
+            case .jumpHistory: TechniqueHistoryView(kind: .jumps, requestSignIn: presentSignIn)
             case .readiness: ReadinessJumpView()
             case .timer: IntervalTimerView()
             case .calculators: ToolkitView()
@@ -123,20 +131,38 @@ private struct TalosTabs: View {
         }
     }
 
+    private func presentSignIn() {
+        guard account.session == nil, signIn == nil else { return }
+        afterSignIn = nil
+        signIn = PendingSignIn(tool: nil)
+    }
+
+    private func resumeAfterSignIn() {
+        guard let pending = afterSignIn else { return }
+        afterSignIn = nil
+        guard account.sessionID == pending.session else { return }
+        open(pending.tool)
+    }
+
     private func open(_ tool: TalosTool) {
         resetForSession()
         athleteRequired = false
         switch tool.access(role: account.session?.user.role) {
         case .signIn:
-            signIn = PendingSignIn(tool: tool)
-            return
+            if signIn == nil { presentSignIn() }
+            signIn?.tool = tool
         case .athleteRequired:
             signIn = nil
+            afterSignIn = nil
             athleteRequired = true
             show(.today)
         case .open:
-            signIn = nil
-            show(tool)
+            if signIn != nil {
+                afterSignIn = (tool, account.sessionID)
+                signIn = nil
+            } else {
+                show(tool)
+            }
         }
     }
 
@@ -160,12 +186,13 @@ private struct TalosTabs: View {
 }
 
 private struct TechniqueView: View {
+    let requestSignIn: () -> Void
     @Environment(ClubAccount.self) private var account
 
     var body: some View {
         Group {
             if account.session?.user.role == "athlete" {
-                TechniqueHistoryView()
+                TechniqueHistoryView(requestSignIn: requestSignIn)
             } else {
                 List {
                     importJump
@@ -285,10 +312,10 @@ private struct TrainingView: View {
 }
 
 private struct ProfileView: View {
+    let requestSignIn: () -> Void
     @Environment(ClubAccount.self) private var account
     @AppStorage("app.language") private var language = "system"
     @AppStorage("app.appearance") private var appearance = "system"
-    @State private var signingIn = false
     @State private var signOutError = false
 
     var body: some View {
@@ -325,7 +352,7 @@ private struct ProfileView: View {
                         do { try account.signOut() } catch { signOutError = true }
                     }
                 } else {
-                    Button("profile.signIn") { signingIn = true }
+                    Button("profile.signIn", action: requestSignIn)
                 }
             }
 
@@ -343,7 +370,6 @@ private struct ProfileView: View {
             }
         }
         .navigationTitle("tab.profile")
-        .sheet(isPresented: $signingIn) { NavigationStack { SignInView() } }
         .alert("profile.signOutError", isPresented: $signOutError) { Button("common.ok", role: .cancel) {} }
     }
 }
