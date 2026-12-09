@@ -135,6 +135,7 @@ struct HealthWeightView: View {
             do {
                 try Task.checkCancellation()
                 try await ClubAPI(server: session.server).saveHealthWeight(write, session: session)
+                TodayOfflineCache.snapshot.invalidate(for: session)
                 guard !Task.isCancelled, account.sessionID == sessionID else { return }
                 showingReceipt = true
                 onSaved()

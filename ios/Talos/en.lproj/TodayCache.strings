@@ -1,0 +1,3 @@
+"todayCache.saved %@" = "Saved at %@";
+"todayCache.updated %@" = "Updated at %@";
+"todayCache.offline %@" = "Could not refresh. Showing data saved at %@.";

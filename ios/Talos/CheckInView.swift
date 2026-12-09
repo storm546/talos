@@ -191,8 +191,9 @@ struct CheckInView: View {
             let receipt: Receipt = try await ClubAPI(server: session.server).request(
                 "/api/me/checkins/\(day)", method: "PUT", token: session.token, body: try fields.payload()
             )
-            guard !Task.isCancelled, account.sessionID == id else { return }
             guard receipt.day == day, receipt.athleteId == session.user.id else { throw ClubError.invalidResponse }
+            TodayOfflineCache.snapshot.invalidate(for: session)
+            guard !Task.isCancelled, account.sessionID == id else { return }
             didSave()
             dismiss()
         } catch {

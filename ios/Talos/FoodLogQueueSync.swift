@@ -6,7 +6,7 @@ import TalosCore
 
 @MainActor
 enum PendingFoodLogs {
-    static let queue = FoodLogQueue { session in
+    static let queue = FoodLogQueue(onServerChange: { TodayOfflineCache.snapshot.invalidate(for: $0) }) { session in
         var directory = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                                      appropriateFor: nil, create: true)
             .appendingPathComponent("PendingFoodLogs", isDirectory: true)
