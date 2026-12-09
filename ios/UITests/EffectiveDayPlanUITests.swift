@@ -10,8 +10,9 @@ final class EffectiveDayPlanUITests: XCTestCase {
         app.launch()
         try fixture.signIn(athlete: 3, name: "Иван Николов")
 
-        let today = app.tabBars.buttons["Today"]
-        try fixture.tap(today)
+        let today = try XCTUnwrap(URL(string: "talos://tool/today"))
+        app.open(today)
+        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 12))
         let dayPlan = app.buttons["today-day-plan"]
         for _ in 0..<4 where !dayPlan.isHittable { app.swipeUp() }
         try fixture.tap(dayPlan)
@@ -52,7 +53,7 @@ final class EffectiveDayPlanUITests: XCTestCase {
         XCTAssertEqual(reps.value as? String, "5")
 
         app.launch()
-        try fixture.tap(today)
+        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 12))
         XCTAssertTrue(primary.wait(for: \.label, toEqual: "Resume workout", timeout: 10))
         try fixture.tap(primary)
         XCTAssertTrue(workoutTitle.waitForExistence(timeout: 8))
