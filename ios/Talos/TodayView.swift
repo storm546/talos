@@ -168,6 +168,9 @@ struct TodayView: View {
 
                         if let summary {
                             measurements(summary)
+                            if let figure = summary.figure {
+                                TodayMuscleFigureView(figure: figure, nutrition: summary.nutrition)
+                            }
                             TodayMetricsView(summary: summary, requestSignIn: requestSignIn)
                             ForEach(Array(summary.findings.enumerated()), id: \.offset) { _, finding in
                                 DisclosureGroup {
