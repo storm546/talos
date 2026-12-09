@@ -25,7 +25,7 @@ struct TodayView: View {
     @State private var loading = false
     @State private var revision = 0
 
-    @State private var stepsRefresh = 0
+    @State private var healthRefresh = 0
 
     private var day: String { talosDay(date) }
     private var language: String { locale.language.languageCode?.identifier == "bg" ? "bg" : "en" }
@@ -78,7 +78,10 @@ struct TodayView: View {
                         .accessibilityIdentifier("today-readiness-jump")
 
                         if session.showsHealthSteps == true, scenePhase == .active {
-                            TodaySteps(refresh: stepsRefresh).id(day)
+                            TodaySteps(refresh: healthRefresh).id(day)
+                        }
+                        if session.showsHealthWorkoutSuggestions == true, scenePhase == .active {
+                            TodayWorkoutSuggestions(day: day, refresh: healthRefresh).id(day)
                         }
 
                         if let summary {
@@ -98,7 +101,7 @@ struct TodayView: View {
                     .padding(20)
                     .frame(maxWidth: .infinity)
                 }
-                .refreshable { date = Date(); stepsRefresh += 1; await load(request) }
+                .refreshable { date = Date(); healthRefresh += 1; await load(request) }
                 .task(id: request) { await load(request) }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { date = Date(); revision += 1 }

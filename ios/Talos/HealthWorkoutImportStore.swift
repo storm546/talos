@@ -14,10 +14,9 @@ final class HealthWorkoutImportStore {
         try read(ledgerFile(for: session)).pending
     }
 
-    func review(_ workouts: [HealthWorkout], for session: ClubSession) async throws -> HealthWorkoutImport.Review {
+    func review(_ workouts: [HealthWorkout], for session: ClubSession,
+                now: Date = Date(), calendar: Calendar = .current) async throws -> HealthWorkoutImport.Review {
         let file = try ledgerFile(for: session)
-        let now = Date()
-        let calendar = Calendar.current
         let candidates = try read(file).offers(workouts, knownStarts: [], now: now, calendar: calendar)
         if candidates.isEmpty { return HealthWorkoutImport.Review(offers: [], checkedServer: true) }
 
@@ -26,16 +25,20 @@ final class HealthWorkoutImportStore {
             starts = try await ClubAPI(server: session.server).healthWorkoutStarts(session: session, now: now, calendar: calendar)
         } catch is URLError {
             try Task.checkCancellation()
-            return HealthWorkoutImport.Review(offers: try read(file).offers(candidates, knownStarts: []),
+            return HealthWorkoutImport.Review(offers: try read(file).offers(candidates, knownStarts: [],
+                                                                          now: now, calendar: calendar),
                                               checkedServer: false)
         } catch ClubError.http(let status) where status == 429 || (500...599).contains(status) {
             try Task.checkCancellation()
-            return HealthWorkoutImport.Review(offers: try read(file).offers(candidates, knownStarts: []),
+            return HealthWorkoutImport.Review(offers: try read(file).offers(candidates, knownStarts: [],
+                                                                          now: now, calendar: calendar),
                                               checkedServer: false)
         }
         try Task.checkCancellation()
         // Another window may have handled a workout while this request was in flight.
-        return HealthWorkoutImport.Review(offers: try read(file).offers(candidates, knownStarts: starts), checkedServer: true)
+        return HealthWorkoutImport.Review(offers: try read(file).offers(candidates, knownStarts: starts,
+                                                                      now: now, calendar: calendar),
+                                          checkedServer: true)
     }
 
     func dismiss(_ workout: HealthWorkout, for session: ClubSession) throws {

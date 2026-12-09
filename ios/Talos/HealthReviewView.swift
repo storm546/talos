@@ -5,6 +5,7 @@ import TalosCore
 @MainActor
 struct HealthReviewView: View {
     private enum Action: Equatable { case requestAccess, refresh }
+    private enum TodayReading: Equatable { case steps, workouts }
     private enum Handoff: String, Identifiable {
         case weight, workouts
         var id: String { rawValue }
@@ -17,8 +18,8 @@ struct HealthReviewView: View {
     }
 
     @Environment(ClubAccount.self) private var account
-    @State private var linkingSteps = false
-    @State private var stepSettingsFailed = false
+    @State private var linking: TodayReading?
+    @State private var settingFailed: TodayReading?
     @Environment(\.dismiss) private var dismiss
 
     @Environment(\.scenePhase) private var scenePhase
@@ -42,7 +43,7 @@ struct HealthReviewView: View {
                     } label: {
                         text(requestedAccess ? "health.refresh" : "health.request")
                     }
-                    .disabled(action != nil)
+                    .disabled(action != nil || linking != nil)
                     .accessibilityIdentifier("apple-health-review")
 
                     if action != nil {
@@ -61,27 +62,26 @@ struct HealthReviewView: View {
 
             if useInCheckIn == nil, reader.isAvailable, account.session?.user.role == "athlete" {
                 Section {
-                    Toggle(isOn: Binding(get: { linkingSteps || account.session?.showsHealthSteps == true },
-                                         set: changeSteps)) {
+                    Toggle(isOn: Binding(get: { linking == .steps || account.session?.showsHealthSteps == true },
+                                         set: { changeTodayReading(.steps, enabled: $0) })) {
                         text("health.steps.showOnToday")
                     }
-                    if stepSettingsFailed { text("health.steps.settingFailed") }
+                    .disabled(action != nil || linking == .workouts)
+                    if settingFailed == .steps { text("health.steps.settingFailed") }
                 } footer: {
                     text("health.steps.consent")
                 }
-                .task(id: linkingSteps) {
-                    guard linkingSteps else { return }
-                    let owner = account.sessionID
-                    do {
-                        try await reader.requestStepAccess()
-                        try Task.checkCancellation()
-                        guard linkingSteps, scenePhase != .background else { return }
-                        try account.setHealthSteps(true, for: owner)
-                    } catch {
-                        guard !Task.isCancelled, linkingSteps, account.sessionID == owner else { return }
-                        stepSettingsFailed = true
+                Section {
+                    Toggle(isOn: Binding(get: {
+                        linking == .workouts || account.session?.showsHealthWorkoutSuggestions == true
+                    }, set: { changeTodayReading(.workouts, enabled: $0) })) {
+                        text("health.workouts.showOnToday")
                     }
-                    linkingSteps = false
+                    .disabled(action != nil || linking == .steps)
+                    .accessibilityIdentifier("apple-health-workouts-today-toggle")
+                    if settingFailed == .workouts { text("health.workouts.settingFailed") }
+                } footer: {
+                    text("health.workouts.consent")
                 }
             }
 
@@ -126,6 +126,10 @@ struct HealthReviewView: View {
             guard let action else { return }
             await read(action)
         }
+        .task(id: linking) {
+            guard let linking else { return }
+            await enableTodayReading(linking)
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { clear() }
         }
@@ -156,19 +160,44 @@ struct HealthReviewView: View {
         action = nil
     }
 
-    private func changeSteps(_ enabled: Bool) {
-        stepSettingsFailed = false
+    private func changeTodayReading(_ reading: TodayReading, enabled: Bool) {
+        settingFailed = nil
         if enabled {
-            linkingSteps = true
+            linking = reading
         } else {
-            linkingSteps = false
-            do { try account.setHealthSteps(false, for: account.sessionID) }
-            catch { stepSettingsFailed = true }
+            linking = nil
+            do { try setTodayReading(reading, enabled: false, owner: account.sessionID) }
+            catch { settingFailed = reading }
+        }
+    }
+
+    private func enableTodayReading(_ reading: TodayReading) async {
+        let owner = account.sessionID
+        do {
+            switch reading {
+            case .steps: try await reader.requestStepAccess()
+            case .workouts: try await reader.requestWorkoutAccess()
+            }
+            try Task.checkCancellation()
+            guard linking == reading, scenePhase != .background, account.sessionID == owner else { return }
+            try setTodayReading(reading, enabled: true, owner: owner)
+        } catch {
+            guard !Task.isCancelled, linking == reading, account.sessionID == owner else { return }
+            settingFailed = reading
+        }
+        linking = nil
+    }
+
+    private func setTodayReading(_ reading: TodayReading, enabled: Bool, owner: UUID) throws {
+        switch reading {
+        case .steps: try account.setHealthSteps(enabled, for: owner)
+        case .workouts: try account.setHealthWorkoutSuggestions(enabled, for: owner)
         }
     }
 
     private func clear() {
-        linkingSteps = false
+        linking = nil
+        settingFailed = nil
         handoff = nil
         action = nil
         requestedAccess = false

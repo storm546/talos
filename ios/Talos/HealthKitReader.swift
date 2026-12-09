@@ -22,6 +22,16 @@ final class HealthKitReader {
         try await stepTotal(from: calendar.startOfDay(for: now), to: now)
     }
 
+    func requestWorkoutAccess() async throws {
+        try await store.requestAuthorization(toShare: [], read: [HKObjectType.workoutType()])
+    }
+
+    func recentWorkouts(now: Date = Date(), calendar: Calendar = .current) async throws -> [HealthWorkout] {
+        let today = calendar.startOfDay(for: now)
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
+        return try await workoutSamples(from: yesterday, to: now)
+    }
+
     func requestReadAccess() async throws {
         let types: Set<HKObjectType> = [resting, pulse, hrv, sleep, weight, steps, HKObjectType.workoutType()]
         try await store.requestAuthorization(toShare: [], read: types)
@@ -38,7 +48,7 @@ final class HealthKitReader {
         async let sleep = sleepStages(from: yesterday, to: now)
         async let weight = quantities(self.weight, unit: .gramUnit(with: .kilo), from: today, to: now)
         async let steps = stepTotal(from: today, to: now)
-        async let workouts = workoutSamples(from: yesterday, to: now)
+        async let workouts = recentWorkouts(now: now, calendar: calendar)
 
         let stages = try await sleep
         let restingSamples = try await resting
