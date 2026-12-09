@@ -150,6 +150,10 @@ def days_between(first, last):
 
 # --- data for one athlete ---
 
+# Legacy uploads have only a receipt date. Explicitly unknown observations never fill a readiness day.
+JUMP_DAY = "CASE WHEN observation_source IS NULL THEN substr(created_at, 1, 10) ELSE observed_local_day END"
+
+
 def athlete_data(db, athlete_id, first, last):
     """Check-ins by day and readiness jumps (valid trials by day in order, and excluded counts) in [first, last]."""
     checkins = {row["day"]: dict(row) for row in db.execute(
@@ -157,10 +161,11 @@ def athlete_data(db, athlete_id, first, last):
         (athlete_id, first.isoformat(), last.isoformat()))}
     trials, excluded = {}, {}
     for row in db.execute(
-            "SELECT created_at, metrics FROM jumps WHERE athlete_id = ? AND json_extract(metrics, '$.test') = 'readiness' "
-            "AND created_at >= ? AND created_at < ? ORDER BY created_at, id",
-            (athlete_id, first.isoformat(), (last + timedelta(days=1)).isoformat())):
-        metrics, day = json.loads(row["metrics"]), row["created_at"][:10]
+            f"SELECT {JUMP_DAY} AS day, metrics FROM jumps "
+            "WHERE athlete_id = ? AND json_extract(metrics, '$.test') = 'readiness' "
+            f"AND ({JUMP_DAY}) BETWEEN ? AND ? ORDER BY day, julianday(coalesce(observed_at, created_at)), id",
+            (athlete_id, first.isoformat(), last.isoformat())):
+        metrics, day = json.loads(row["metrics"]), row["day"]
         if metrics.get("warnings") or not metrics.get("jump_height_cm"):
             excluded[day] = excluded.get(day, 0) + 1  # uncertain results are left out and counted (SPEC 9)
         else:

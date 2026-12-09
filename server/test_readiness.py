@@ -260,6 +260,115 @@ def test_readiness_jumps_use_the_best_valid_trial_and_count_uncertain_ones(api, 
     assert jump["baseline"]["mean"] == 30.5 and jump["typical_error"] == 0 and jump["state"] == "worse"
 
 
+def test_readiness_camera_uses_original_local_day_and_keeps_receipt_order(api, auth, monkeypatch):
+    client, path = api
+    athlete, headers = make_athlete(client, auth)
+    today = readiness_api.utc_today()
+    receipt = datetime.combine(today, time(18), timezone.utc).isoformat()
+    monkeypatch.setattr(main, "now_iso", lambda: receipt)
+    local_day = today - timedelta(days=2)
+    observed = f"{local_day}T00:15:00+02:00"
+    assert datetime.fromisoformat(observed).astimezone(timezone.utc).date() == local_day - timedelta(days=1)
+    base = {**METRICS, "test": "readiness", "warnings": []}
+    measured = {**base, "observation_source": "camera", "observed_at": observed, "client_id": "readiness-1"}
+    first = client.post("/api/jumps", json=measured, headers=headers)
+    assert first.status_code == 201 and first.json()["created_at"] == receipt
+
+    # A replay returns the original receipt without changing the observation or metrics.
+    replay = client.post("/api/jumps", json={**measured, "observed_at": f"{today}T01:15:00Z",
+                                             "jump_height_cm": 80}, headers=headers)
+    assert replay.status_code == 200 and replay.json() == first.json()
+    for fields in ({"observation_source": "camera", "observed_at": f"{local_day}T00:05:00+02:00",
+                    "jump_height_cm": 12.0}, {"observation_source": "unknown", "jump_height_cm": 80.0},
+                   {"jump_height_cm": 20.0}):
+        response = client.post("/api/jumps", json={**base, **fields}, headers=headers)
+        assert response.status_code == 201, response.text
+
+    report = client.get(f"/api/athletes/{athlete}/readiness?days=4&day={today}", headers=headers).json()
+    assert [(factors(report, i)["jump"]["trials"], factors(report, i)["jump"]["value"])
+            for i in range(4)] == [(1, 20.0), (0, None), (2, METRICS["jump_height_cm"]), (0, None)]
+    with main.database(path) as db:
+        _, trials, excluded = readiness_api.athlete_data(db, athlete, local_day, today)
+        assert trials[local_day.isoformat()] == [12.0, METRICS["jump_height_cm"]]
+        assert not excluded
+    history = client.get("/api/jumps", headers=headers).json()
+    assert len(history) == 4 and [row["id"] for row in history] == sorted((row["id"] for row in history), reverse=True)
+    assert history[1]["observation_source"] == "unknown" and history[1]["observed_local_day"] is None
+    assert "observation_source" not in history[0]  # Legacy JSON shape also stays compatible.
+    assert (history[-1]["created_at"], history[-1]["observed_at"], history[-1]["observed_local_day"]) == (
+        receipt, observed, local_day.isoformat())
+    assert client.get("/api/me/export", headers=headers).json()["jumps"][0] == history[-1]
+    coach = auth("coach")
+    coach_history = client.get(f"/api/jumps?athlete_id={athlete}", headers=coach).json()
+    assert len(coach_history) == len(history) and all("observed_at" not in row for row in coach_history)
+    roster = client.get("/api/athletes", headers=coach)
+    assert roster.status_code == 200 and any(row["id"] == athlete for row in roster.json())
+    csv = client.get(f"/api/athletes/{athlete}/export.csv", headers=coach)
+    assert csv.status_code == 200 and "observed_at" not in csv.text.splitlines()[0]
+
+    assert client.delete("/api/me/data", headers=headers).status_code == 204
+    erased = client.post("/api/jumps", json=measured, headers=headers)
+    assert erased.status_code == 409 and erased.json()["code"] == "erased_client_id"
+    assert client.get("/api/jumps", headers=headers).json() == []
+
+
+def test_readiness_camera_timestamp_validation_allows_long_offline_queue(api, auth, monkeypatch):
+    client, _ = api
+    _, headers = make_athlete(client, auth)
+    receipt = datetime.combine(readiness_api.utc_today(), time(12), timezone.utc)
+    monkeypatch.setattr(main, "now_iso", lambda: receipt.isoformat())
+    base = {**METRICS, "test": "readiness", "client_id": "validation"}
+    old = "2001-01-02T00:15:00+14:00"
+    for values in (
+        {"observed_at": old}, {"observation_source": "camera"},
+        {"observation_source": "unknown", "observed_at": old}, {"observation_source": "manual"},
+        *({"observation_source": "camera", "observed_at": stamp} for stamp in (
+            "2001-01-02T00:15:00", "2001-02-29T00:15:00Z", "2001-01-02T00:15:00+14:01",
+            "2001-01-02T00:15:00-12:01", "2001-01-02T00:15:00-00:00", "2001-01-02T00:15:00+00:60",
+            "1999-12-31T23:59:59Z", (receipt + timedelta(minutes=6)).isoformat())),
+    ):
+        response = client.post("/api/jumps", json={**base, **values}, headers=headers)
+        assert response.status_code == 422, (values, response.text)
+
+    # Rejections did not burn the client's ID. The jump queue has no expiry.
+    first = client.post("/api/jumps", json={**base, "observation_source": "camera", "observed_at": old}, headers=headers)
+    assert first.status_code == 201, first.text
+    skew = (receipt + timedelta(minutes=5)).isoformat()
+    assert client.post("/api/jumps", json={**base, "client_id": "skew", "observation_source": "camera",
+                                          "observed_at": skew}, headers=headers).status_code == 201
+
+
+def test_readiness_migrates_legacy_jump_date_and_preserves_erasure(api, auth):
+    client, path = api
+    athlete, headers = make_athlete(client, auth)
+    receipt_day = readiness_api.utc_today() - timedelta(days=2)
+    receipt = datetime.combine(receipt_day, time(18), timezone.utc).isoformat()
+    legacy_id = "pre-observation-and-receipts"
+    metrics = {**METRICS, "test": "readiness", "warnings": []}
+
+    # Represent a pre-upgrade public database with a legacy jump and the existing food/training receipt table.
+    with main.database(path) as db:
+        db.execute("DROP INDEX jumps_readiness_day")
+        for column in ("observation_source", "observed_local_day", "observed_at"):
+            db.execute(f"ALTER TABLE jumps DROP COLUMN {column}")
+        db.execute("INSERT INTO jumps(athlete_id, created_at, metrics, client_id) VALUES (?, ?, ?, ?)",
+                   (athlete, receipt, json.dumps(metrics), legacy_id))
+        assert not db.execute("SELECT digest FROM offline_receipts WHERE athlete_id=?", (athlete,)).fetchall()
+
+    main.init_db(path)
+    main.init_db(path)  # Restarting keeps the fallback and can no longer reapply the migration.
+    result = client.get(f"/api/athletes/{athlete}/readiness?days=1&day={receipt_day}", headers=headers).json()
+    assert factors(result)["jump"]["trials"] == 1
+    assert factors(result)["jump"]["value"] == metrics["jump_height_cm"]
+    history = client.get("/api/jumps", headers=headers).json()
+    assert len(history) == 1 and history[0]["created_at"] == receipt and "observation_source" not in history[0]
+
+    assert client.delete("/api/me/data", headers=headers).status_code == 204
+    replay = client.post("/api/jumps", json={**metrics, "client_id": legacy_id}, headers=headers)
+    assert replay.status_code == 409 and replay.json()["code"] == "erased_client_id"
+    assert client.get("/api/jumps", headers=headers).json() == []
+
+
 def test_sessions_per_day_with_types_idempotent_and_scoped(api, auth):
     client, path = api
     athlete, headers = make_athlete(client, auth)
