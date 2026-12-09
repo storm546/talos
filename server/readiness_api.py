@@ -21,7 +21,7 @@ from fastapi import Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import assistant_api, readiness as r
+from . import assistant_api, offline_receipts, readiness as r
 from .input_bounds import SQLITE_MAX, SqlitePath
 
 SESSION_KINDS = ("practice", "gym", "match", "conditioning", "other")
@@ -361,14 +361,15 @@ def install(app, h):
         h.require_role(user, "athlete")
         if not user["consent_recorded"]:
             raise HTTPException(403, "Consent must be recorded by a coach or admin before recording sessions")
-        day = parse_day(body.day, earliest=30)
-        if emit is None:
-            return
-        if body.client_id is not None:
+        if emit is not None and body.client_id is not None:
+            offline_receipts.accept(db, user["id"], "training_sessions", body.client_id)
             previous = db.execute("SELECT * FROM training_sessions WHERE athlete_id = ? AND client_id = ?",
                                   (user["id"], body.client_id)).fetchone()
             if previous is not None:
                 return JSONResponse(status_code=200, content=session_row(previous))
+        day = parse_day(body.day, earliest=30)
+        if emit is None:
+            return
         now = h.now_iso()
         cursor = db.execute(
             "INSERT INTO training_sessions(athlete_id, day, kind, minutes, rpe, source, notes, client_id, created_at) "
@@ -396,11 +397,7 @@ def install(app, h):
                 raise HTTPException(409, "This session comes from the check-in; change it there")
             if row["client_id"]:
                 # A phone may still have the original request queued after a lost response.
-                db.execute(
-                    "INSERT INTO offline_receipts(athlete_id, digest, erased) VALUES (?, ?, 1) "
-                    "ON CONFLICT(athlete_id, digest) DO UPDATE SET erased = 1",
-                    (user["id"], offline_receipts.digest(user["id"], "training_sessions", row["client_id"])),
-                )
+                offline_receipts.erase(db, user["id"], "training_sessions", row["client_id"])
             db.execute("DELETE FROM training_sessions WHERE id = ?", (session_id,))
             h.audit(db, user["id"], "training_session_deleted", session_id)
             emit(h.athlete_viewers(db, user), {"type": "training_session", "id": session_id,
