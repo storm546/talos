@@ -12,13 +12,14 @@ final class SleepHistoryTests: XCTestCase {
     func testAveragesMissingNightsAndMidnightRollover() throws {
         let history = try SleepHistory(rows: rows("""
         [{"day":"2026-03-29","athlete_id":5,"bedtime":"23:30","wake_time":"07:00"},
-         {"day":"2026-03-24","bedtime":"22:00","wake_time":"06:00"},
          {"day":"2026-03-23","bedtime":"22:00","wake_time":"06:00"},
-         {"day":"2026-03-10","bedtime":"01:00","wake_time":"08:30"},
+         {"day":"2026-03-22","bedtime":"22:00","wake_time":"06:00"},
+         {"day":"2026-03-10","bedtime":"00:30","wake_time":"08:30"},
          {"day":"2026-03-09","bedtime":"bad","wake_time":"08:30"},
          {"day":"2026-03-08","bedtime":null,"wake_time":null}]
         """), through: "2026-03-29", athlete: 5)
-        XCTAssertEqual(history.nights.map(\.day), ["2026-03-10", "2026-03-23", "2026-03-24", "2026-03-29"])
+        XCTAssertEqual(history.nights.map(\.day), ["2026-03-10", "2026-03-22", "2026-03-23", "2026-03-29"])
+        // Window is today-6 inclusive (Android parity): 03-23 is recent, 03-22 is reference.
         XCTAssertEqual(history.nights.last?.minutes, 450)
         XCTAssertEqual(history.recentCount, 2)
         XCTAssertEqual(history.recentAverageMinutes, 465)
