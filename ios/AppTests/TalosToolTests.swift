@@ -23,7 +23,7 @@ final class TalosToolTests: XCTestCase {
 
     func testAthleteToolsCheckRoleAndQuickActionsUseSameDestinations() {
         let athleteTools: [TalosTool] = [.checkin, .feedback, .readiness, .formHistory, .jumpHistory, .workout,
-                                          .scanFood, .body, .weight, .records, .load, .photo, .mealText, .recipes, .cook]
+                                          .scanFood, .body, .weight, .records, .load, .photo, .mealText, .recipes, .cook, .plans]
         for tool in athleteTools {
             XCTAssertEqual(tool.access(role: nil), .signIn)
             XCTAssertEqual(tool.access(role: "athlete"), .open)
@@ -37,6 +37,7 @@ final class TalosToolTests: XCTestCase {
         XCTAssertEqual(TalosTool.body.tab, .profile)
         XCTAssertEqual(TalosTool.weight.tab, .profile)
         XCTAssertEqual(TalosTool.records.tab, .training)
+        XCTAssertEqual(TalosTool.plans.tab, .training)
         XCTAssertEqual(TalosTool.load.tab, .training)
         XCTAssertEqual(TalosTool.leaderboard.tab, .profile)
         XCTAssertEqual(TalosTool.leaderboard.access(role: nil), .signIn)
