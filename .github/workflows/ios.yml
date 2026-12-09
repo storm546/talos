@@ -58,7 +58,16 @@ jobs:
           trap 'xcrun simctl delete "$SIMULATOR_UDID" || true' EXIT
           export SIMULATOR_UDID TALOS_AUTH_FIXTURE=1
           ./test-simulator.sh
+      - name: Keep the simulator result on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Talos-simulator-result
+          path: ${{ runner.temp }}/Talos.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Build unsigned iPhone release
+        if: ${{ !cancelled() && hashFiles('ios/Talos.xcodeproj/project.pbxproj') != '' }}
         working-directory: ios
         run: |
           xcodebuild -project Talos.xcodeproj -scheme Talos -configuration Release \

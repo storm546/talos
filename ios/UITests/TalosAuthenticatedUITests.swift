@@ -10,7 +10,8 @@ final class TalosAuthenticatedUITests: XCTestCase {
         let url = try XCTUnwrap(URL(string: server))
         XCTAssertEqual(url.scheme, "https")
         XCTAssertEqual(url.host(), "127.0.0.1")
-        guard url.scheme == "https", url.host() == "127.0.0.1", url.port != nil else { return }
+        _ = try XCTUnwrap(url.port)
+        guard url.scheme == "https", url.host() == "127.0.0.1" else { return }
 
         let app = XCUIApplication()
         // Prefill the same editable server preference as the normal UI. Use the actual credential fields to sign in.
