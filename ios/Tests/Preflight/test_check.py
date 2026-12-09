@@ -50,6 +50,19 @@ class PreflightTests(unittest.TestCase):
             results["testNodes"][0]["result"] = "Passed"
             self.assertEqual(check.check_authenticated_results(results), [])
 
+    def test_core_type_requires_import_in_each_swift_file(self):
+        with tempfile.TemporaryDirectory() as root, patch.object(check, "IOS", Path(root)):
+            core = Path(root) / "Sources" / "TalosCore"
+            app = Path(root) / "Talos"
+            core.mkdir(parents=True)
+            app.mkdir()
+            (core / "FieldMeasurement.swift").write_text("public struct FieldMeasurement {}\n")
+            source = app / "Capture.swift"
+            source.write_text('// FieldMeasurement\n#if TALOS_CAMERA\nlet value: FieldMeasurement? = nil\n#endif\n')
+            self.assertIn("Capture.swift:3: add 'import TalosCore' for FieldMeasurement", check.check_core_imports()[0])
+            source.write_text("import TalosCore\n" + source.read_text())
+            self.assertEqual(check.check_core_imports(), [])
+
 
 if __name__ == "__main__":
     unittest.main()
