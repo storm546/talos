@@ -2,6 +2,7 @@ package jumpscan.app
 
 import android.app.Instrumentation
 import android.content.Intent
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -113,6 +114,12 @@ internal fun workoutActiveChecks(test: Instrumentation) {
             click("workout-log-next")
             next("Cable row", 2, 2)
             until { TimerState.running && TimerState.kind == "rest" && find<Button>("workout-rest-more").isShown }
+    until {
+        val countdown = find<TextView>("workout-rest-countdown")
+        val bounds = Rect()
+        countdown.text.isNotBlank() && countdown.width > 0 &&
+            countdown.getGlobalVisibleRect(bounds) && bounds.width() == countdown.width
+    }
             var before = 0L
             test.runOnMainSync { before = TimerState.phaseEnd }
             click("workout-rest-more")

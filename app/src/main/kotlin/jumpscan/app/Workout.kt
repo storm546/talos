@@ -654,9 +654,11 @@ private fun MainActivity.restBar() {
     bar.addView(label, if (compact) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, -2, 1f))
     text(getString(R.string.rest_title).uppercase(locale), 12, getColor(R.color.on_hero), label).apply {
         letterSpacing = .14f; setPadding(0, 0, if (compact) dp(8) else 0, 0)
+        if (compact) layoutParams.width = LinearLayout.LayoutParams.WRAP_CONTENT
     }
     val countdown = TextView(this).apply {
         textSize = if (compact) 20f else 32f
+        tag = "workout-rest-countdown"
         instrumentType(numeric = true); setTextColor(getColor(R.color.signal))
         label.addView(this)
     }
