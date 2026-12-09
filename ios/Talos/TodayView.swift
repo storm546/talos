@@ -41,6 +41,7 @@ struct TodayView: View {
     @State private var savedLayout = TodayLayout()
     @State private var layoutOwner: String?
     @State private var customizing = false
+    @State private var starterPreferences: (sessionID: UUID, value: StarterPreferences)?
 
     private var day: String { talosDay(date) }
     private var language: String { locale.language.languageCode?.identifier == "bg" ? "bg" : "en" }
@@ -57,9 +58,18 @@ struct TodayView: View {
 
     private var summary: TodaySummary? { current?.summary }
 
+    private var preferences: StarterPreferences? {
+        guard let starterPreferences, starterPreferences.sessionID == account.sessionID else { return nil }
+        return starterPreferences.value
+    }
+
     var body: some View {
         Group {
-            if let session = account.session, session.user.role == "athlete" {
+            if preferences == nil {
+                Color.clear
+            } else if preferences?.simpleToday == true {
+                simpleToday
+            } else if let session = account.session, session.user.role == "athlete" {
                 let hasDraft = StrengthWorkoutStore.journal.hasDraft(for: session)
                 let action = summary?.primaryAction(hasDraft: hasDraft) ?? (hasDraft ? .resumeWorkout : .checkIn)
                 ScrollView {
@@ -145,14 +155,7 @@ struct TodayView: View {
                 List {
                     Section {
                         if account.session == nil {
-                            NavigationLink {
-                                StarterWorkoutView(
-                                    prefersUntrackedMovement: StarterPreferencesStore.load(owner: nil).untrackedMovement
-                                )
-                            } label: {
-                                Label { Text("starter.today", tableName: "StarterWorkout") } icon: { Image(systemName: "figure.strengthtraining.functional") }
-                            }
-                            .accessibilityIdentifier("today-starter-workout")
+                            starterWorkoutLink
                         }
                         NavigationLink {
                             ToolkitView()
@@ -175,6 +178,8 @@ struct TodayView: View {
         .background(colorScheme == .dark ? Color(red: 0.071, green: 0.075, blue: 0.082) :
                         Color(red: 0.906, green: 0.898, blue: 0.878))
         .navigationTitle("tab.today")
+        .onAppear(perform: reloadStarterPreferences)
+        .onChange(of: account.sessionID) { reloadStarterPreferences() }
         .navigationDestination(for: Destination.self) { selected in
             if selected.sessionID == account.sessionID {
                 switch selected.action {
@@ -192,6 +197,53 @@ struct TodayView: View {
                 TrainingLoadView(offerRestFor: selected.day)
             }
         }
+    }
+
+    private var simpleToday: some View {
+        let owner = account.session?.owner
+        return List {
+            Section {
+                if owner == nil {
+                    starterWorkoutLink
+                } else {
+                    VStack(alignment: .leading, spacing: 4) {
+                        starterWorkoutLabel
+                        Text("starter.today.guestOnly", tableName: "StarterWorkout")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                link("today-starter-food") { StarterFoodView(owner: owner) } label: {
+                    iconLabel(Text("starter.today.food", tableName: "StarterWorkout"), "fork.knife")
+                }
+            }
+            Section {
+                link("today-starter-preferences") { StarterPreferencesView(owner: owner) } label: {
+                    iconLabel(Text("prefs.title", tableName: "StarterPreferences"), "figure.walk")
+                }
+                if owner == nil {
+                    Button(action: requestSignIn) {
+                        Label("profile.signIn", systemImage: "person.crop.circle")
+                    }
+                }
+            }
+        }
+    }
+
+    private var starterWorkoutLabel: some View {
+        iconLabel(Text("starter.today", tableName: "StarterWorkout"), "figure.strengthtraining.functional")
+    }
+
+    private var starterWorkoutLink: some View {
+        link("today-starter-workout") {
+            StarterWorkoutView(prefersUntrackedMovement: preferences?.untrackedMovement == true)
+        } label: {
+            starterWorkoutLabel
+        }
+    }
+
+    private func reloadStarterPreferences() {
+        starterPreferences = (account.sessionID, StarterPreferencesStore.load(owner: account.session?.owner))
     }
 
     /// Saves the edited layout for the session that loaded it, then drops the cached snapshot so the

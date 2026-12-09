@@ -1,5 +1,7 @@
 "starter.title" = "At-home workout";
 "starter.today" = "At-home workout";
+"starter.today.guestOnly" = "Guided starter workouts are available in guest mode.";
+"starter.today.food" = "Your next meal";
 "starter.intro" = "Use a clear wall and a sturdy chair without wheels. Allow about 5 minutes for one round or 10 for two. Rest between moves and skip any that feel uncomfortable.";
 "starter.guest" = "Guest activity is saved on this phone. Other people using guest mode can see it.";
 "starter.last" = "Last session";
