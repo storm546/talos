@@ -102,3 +102,10 @@
 "nutrition.copyErased" = "Това копие на храненето вече е изтрито и не може да бъде възстановено.";
 "nutrition.copyRejected" = "Клубът не можа да копира храненето.";
 "nutrition.copyStorage" = "Копието на храненето не можа да се запази на устройството.";
+"nutrition.editEntry" = "Редактиране на записа";
+"nutrition.editNamed %@" = "Редактирайте %@";
+"nutrition.editGrams" = "Количество (г)";
+"nutrition.invalidEdit" = "Проверете количеството, името, калориите и макронутриентите.";
+"nutrition.entryGone" = "Този запис за храна е премахнат.";
+"nutrition.entryUpdated" = "Записът за храна е обновен.";
+"nutrition.editFailed" = "Записът за храна не можа да се обнови.";

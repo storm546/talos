@@ -3,6 +3,23 @@ import XCTest
 @testable import TalosCore
 
 final class NutritionDiaryTests: XCTestCase {
+    func testDiaryEditKeepsServingOnMealMoveAndRejectsInvalidQuickValues() throws {
+        let decoder = JSONDecoder()
+        let food = try decoder.decode(NutritionDiary.Entry.self, from: Data(
+            #"{"id":1,"athleteId":5,"day":"2026-12-09","meal":"lunch","grams":42.5,"kcal":140}"#.utf8
+        ))
+        let move = try XCTUnwrap(NutritionDiary.EntryEdit(entry: food, meal: .dinner, grams: 42.5,
+            label: "", kcal: nil, protein: nil, carbs: nil, fat: nil))
+        let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(move)) as? [String: String])
+        XCTAssertEqual(payload, ["meal": "dinner"])
+
+        let quick = try decoder.decode(NutritionDiary.Entry.self, from: Data(
+            #"{"id":2,"athleteId":5,"day":"2026-12-09","meal":"snack","kcal":100,"label":"Shake"}"#.utf8
+        ))
+        XCTAssertNil(NutritionDiary.EntryEdit(entry: quick, meal: .snack, grams: nil,
+            label: "Shake", kcal: 100, protein: -1, carbs: 0, fat: 0))
+    }
+
     func testDiaryDecodesServerAmountsAndLocalizesNames() throws {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase

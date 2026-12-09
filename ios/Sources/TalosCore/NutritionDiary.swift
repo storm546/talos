@@ -29,6 +29,10 @@ public struct NutritionDiary: Sendable {
         public let meal: Meal
         public let grams: Double?
         public let kcal: Double
+        public let proteinG: Double?
+        public let carbsG: Double?
+        public let fatG: Double?
+        public let label: String?
         let clientId: String?
         private let nameBg: String?
         private let nameEn: String?
@@ -39,6 +43,40 @@ public struct NutritionDiary: Sendable {
             let names = language == "bg" ? [nameBg, nameEn] : [nameEn, nameBg]
             return names.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .first { !$0.isEmpty }
+        }
+    }
+
+    public struct EntryEdit: Encodable, Sendable {
+        let meal: Meal
+        let grams: Double?
+        let label: String?
+        let kcal: Double?
+        let proteinG: Double?
+        let carbsG: Double?
+        let fatG: Double?
+
+        public init?(entry: Entry, meal: Meal, grams: Double?, label: String, kcal: Double?,
+                     protein: Double?, carbs: Double?, fat: Double?) {
+            self.meal = meal
+            if entry.grams != nil {
+                guard let grams, grams > 0, grams <= 5_000 else { return nil }
+                self.grams = grams == entry.grams ? nil : grams
+                self.label = nil
+                self.kcal = nil
+                proteinG = nil
+                carbsG = nil
+                fatG = nil
+            } else {
+                let name = label.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard (1...100).contains(name.unicodeScalars.count), let kcal, (0...10_000).contains(kcal),
+                      let protein, let carbs, let fat, [protein, carbs, fat].allSatisfy({ (0...1_000).contains($0) }) else { return nil }
+                self.grams = nil
+                self.label = name
+                self.kcal = kcal
+                proteinG = protein
+                carbsG = carbs
+                fatG = fat
+            }
         }
     }
 
@@ -168,6 +206,18 @@ public struct NutritionDiary: Sendable {
 }
 
 public extension ClubAPI {
+    func editNutritionEntry(_ entry: NutritionDiary.Entry, change: NutritionDiary.EntryEdit,
+                            session: ClubSession) async throws {
+        guard session.server == server, session.user.role == "athlete", entry.id > 0,
+              entry.athleteId == session.user.id else { throw ClubError.invalidResponse }
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let receipt: NutritionDiary.Entry = try await request("/api/food-logs/\(entry.id)", method: "PATCH",
+            token: session.token, body: encoder.encode(change))
+        guard receipt.id == entry.id, receipt.athleteId == entry.athleteId, receipt.day == entry.day,
+              receipt.meal == change.meal else { throw ClubError.invalidResponse }
+    }
+
     func recentNutritionMeals(before day: String, session: ClubSession) async throws -> [NutritionDiary.RecentMeal] {
         guard session.server == server, session.user.role == "athlete", let target = AthleteWeightHistory.date(day) else {
             throw ClubError.invalidResponse
