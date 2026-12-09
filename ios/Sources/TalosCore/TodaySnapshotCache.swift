@@ -78,13 +78,18 @@ public final class TodaySnapshotCache {
 
     private let file: () throws -> URL
     private let defaults: UserDefaults
+    private let onSave: (TodaySnapshot) -> Void
+    private let onClear: () -> Void
     private static let versionKey = "today.snapshot.version"
     private var owner: String?
     public private(set) var version: UUID
 
-    public init(defaults: UserDefaults, file: @escaping () throws -> URL) {
+    public init(defaults: UserDefaults, file: @escaping () throws -> URL,
+                onSave: @escaping (TodaySnapshot) -> Void = { _ in }, onClear: @escaping () -> Void = {}) {
         self.defaults = defaults
         self.file = file
+        self.onSave = onSave
+        self.onClear = onClear
         version = defaults.string(forKey: Self.versionKey).flatMap(UUID.init(uuidString:)) ?? UUID()
     }
 
@@ -102,6 +107,7 @@ public final class TodaySnapshotCache {
     public func save(_ snapshot: TodaySnapshot, version expected: UUID) throws {
         guard snapshot.scope.owner == owner else { throw CancellationError() }
         try write(snapshot, to: file, version: expected)
+        onSave(snapshot)
     }
 
     public func loadDayPlan(_ scope: TodaySnapshot.Scope) -> EffectiveDayPlan? {
@@ -171,5 +177,6 @@ public final class TodaySnapshotCache {
         if let url = try? file() { try? FileManager.default.removeItem(at: url) }
         if let url = try? dayPlanFile() { try? FileManager.default.removeItem(at: url) }
         if let url = try? briefingFile() { try? FileManager.default.removeItem(at: url) }
+        onClear()
     }
 }
