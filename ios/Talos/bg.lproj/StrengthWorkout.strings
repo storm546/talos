@@ -15,6 +15,9 @@
 "strength.finish" = "Завършете тренировката";
 "strength.discard" = "Премахнете";
 "strength.set %lld" = "Серия %lld";
+"strength.previous %lld" = "Предишен път: %lld повторения";
+"strength.previousLoaded %lld %@" = "Предишен път: %lld повторения с %@ кг";
+"strength.planChanged" = "Планът за днес не е актуален. Отворете тренировката отново, за да го обновите.";
 "strength.reps" = "Повторения";
 "strength.load" = "Тежест (кг), по желание";
 "strength.effort" = "Усещане за усилие (RPE), по желание";

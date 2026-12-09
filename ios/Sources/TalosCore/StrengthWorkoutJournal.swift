@@ -51,9 +51,21 @@ public final class StrengthWorkoutJournal {
 
     @discardableResult
     public func begin(title: String, for session: ClubSession) throws -> StrengthWorkoutDraft {
+        try begin(for: session) { _ in StrengthWorkoutDraft(title: title) }
+    }
+
+    @discardableResult
+    public func begin(plan dayPlan: EffectiveDayPlan, planID: Int, for session: ClubSession,
+                      now: Date = Date(), timeZone: TimeZone = .current) throws -> StrengthWorkoutDraft {
+        try begin(for: session) { shelf in
+            try dayPlan.draft(for: planID, catalogue: shelf.catalogue ?? [], now: now, timeZone: timeZone)
+        }
+    }
+
+    private func begin(for session: ClubSession, make: (Shelf) throws -> StrengthWorkoutDraft) throws -> StrengthWorkoutDraft {
         var current = try shelf(for: session)
         if let draft = current.draft { return draft }
-        let draft = StrengthWorkoutDraft(title: title)
+        let draft = try make(current)
         current.draft = draft
         try write(current, for: session)
         return draft

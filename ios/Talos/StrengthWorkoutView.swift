@@ -74,6 +74,10 @@ struct StrengthWorkoutView: View {
                     if let draft {
                         editor(draft)
                     } else {
+                        if let session = account.session {
+                            EffectiveDayPlanSection(session: session, start: begin(plan:id:))
+                                .id(account.sessionID)
+                        }
                         Button(action: begin) { strengthText("strength.start") }
                             .accessibilityIdentifier("strength-start")
                         if let workout = (completed ?? pending.last)?.reflectionWorkout, let session = account.session {
@@ -128,8 +132,10 @@ struct StrengthWorkoutView: View {
             displayedSessionID = account.sessionID
             if let session = account.session, session.user.role == "athlete" {
                 restore(session)
-                if needsCatalogueRefresh { await loadCatalogue() }
             }
+        }
+        .task(id: draft?.id) {
+            if needsCatalogueRefresh { await loadCatalogue() }
         }
         .alert(strengthText(confirmation?.title ?? "strength.discardDraftTitle"), isPresented: $confirms,
                presenting: confirmation) { action in
@@ -297,6 +303,14 @@ struct StrengthWorkoutView: View {
                         form: RecordedFormExercise?) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             strengthText("strength.set \(index + 1)").font(.headline).accessibilityAddTraits(.isHeader)
+            if let reps = set.previousReps {
+                if let load = set.previousLoadKg {
+                    strengthText("strength.previousLoaded \(reps) \(number(load))")
+                        .foregroundStyle(.secondary)
+                } else {
+                    strengthText("strength.previous \(reps)").foregroundStyle(.secondary)
+                }
+            }
             Group {
                 TextField(text: setField(\.reps, set: set, exercise: exercise)) { strengthText("strength.reps") }
                     .keyboardType(.numberPad)
@@ -420,7 +434,8 @@ struct StrengthWorkoutView: View {
     }
 
     private var needsCatalogueRefresh: Bool {
-        draft?.exercises.contains { exercise in
+        if draft?.planId != nil && catalogue == nil { return true }
+        return draft?.exercises.contains { exercise in
             let item = exercise.exercise
             return item.isSharedCatalogueExercise == nil && catalogueEntry(for: item).isSharedCatalogueExercise == nil &&
                 item.nameEn.flatMap(RecordedFormAnalyzer.workoutExercise(named:)) != nil
@@ -433,7 +448,7 @@ struct StrengthWorkoutView: View {
 
     private func workoutForm(for exercise: TrainingExerciseName) -> RecordedFormExercise? {
         let entry = catalogueEntry(for: exercise)
-        guard entry.isSharedCatalogueExercise == true, let name = exercise.nameEn,
+        guard entry.isSharedCatalogueExercise == true, let name = exercise.nameEn ?? entry.nameEn,
               entry.nameEn?.lowercased() == name.lowercased() else { return nil }
         return RecordedFormAnalyzer.workoutExercise(named: name)
     }
@@ -473,6 +488,19 @@ struct StrengthWorkoutView: View {
             draft = try journal.begin(title: title, for: session)
             completed = nil
             issue = nil
+        } catch {
+            issue = "strength.storageFailed"
+        }
+    }
+
+    private func begin(plan: EffectiveDayPlan, id: Int) {
+        guard displayedSessionID == account.sessionID, let session = account.session else { return }
+        do {
+            draft = try journal.begin(plan: plan, planID: id, for: session)
+            completed = nil
+            issue = nil
+        } catch ClubError.invalidResponse {
+            issue = "strength.planChanged"
         } catch {
             issue = "strength.storageFailed"
         }
