@@ -32,7 +32,8 @@ public struct TodaySnapshot: Codable, Sendable {
             throw ClubError.invalidResponse
         }
         let visible = Set(["day", "language", "role", "readiness", "checkin", "plan", "adjustment", "nutrition",
-                           "training", "weight", "next_session", "unread", "findings"])
+                           "training", "weight", "next_session", "records", "body", "form", "week", "unread",
+                           "findings"])
         self.scope = scope
         self.savedAt = savedAt
         self.response = try JSONSerialization.data(withJSONObject: object.filter { visible.contains($0.key) })

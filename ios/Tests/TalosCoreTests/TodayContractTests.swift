@@ -148,4 +148,41 @@ final class TodayContractTests: XCTestCase {
             XCTAssertThrowsError(try ClubAPI.serverURL(value))
         }
     }
+
+    func testTodayDecodesRecordsBodyFormAndWeekAndLegacyPayloadsStayNil() throws {
+        let session = try JSONDecoder().decode(ClubSession.self, from: Data(
+            #"{"server":"https://club.example","token":"t","user":{"id":4,"name":"A","role":"athlete","clubId":1}}"#.utf8))
+        let scope = try XCTUnwrap(TodaySnapshot.Scope(session: session, day: "2026-12-09", language: "en"))
+        let legacy = try TodaySnapshot(scope: scope, response: Data(#"{"day":"2026-12-09","findings":[]}"#.utf8)).summary()
+        XCTAssertNil(legacy.records)
+        XCTAssertNil(legacy.body)
+        XCTAssertNil(legacy.form)
+        XCTAssertNil(legacy.week)
+
+        let response = Data(#"""
+        {"day":"2026-12-09","findings":[],"secret":"x",
+         "records":[{"measure":"cmj","value":42.5,"unit":"cm","date":"2026-12-08","reps":null,"exercise":null,
+                     "name_bg":"Скок","name_en":"Jump","previous":{"value":40,"source_id":3,"reps":null}},
+                    {"measure":"e1rm","value":100,"unit":"kg","date":"2026-12-08","reps":3,"exercise":"squat",
+                     "name_bg":null,"name_en":null,"previous":null}],
+         "body":{"day":"2026-12-01","pct":14.2,"error_pct":null,"series":[15,14.2],"first_day":"2026-11-01","first_pct":15},
+         "form":{"exercise":null,"day":"2026-12-08","reps":8,"partial":null,"hold_ms":null,"notes":2},
+         "week":{"week":"2026-W50","consistency":{"checkin":{"percent":80,"done":4,"days":5},"training":null,
+                 "streak":{"weeks":3,"done":2,"target":3}}}}
+        """#.utf8)
+        let today = try TodaySnapshot(scope: scope, response: response).summary()
+        XCTAssertEqual(today.records?.count, 2)
+        XCTAssertEqual(today.records?.first?.previous?.value, 40)
+        XCTAssertNil(today.records?.last?.previous)
+        XCTAssertEqual(today.records?.last?.reps, 3)
+        XCTAssertEqual(today.body?.pct, 14.2)
+        XCTAssertNil(today.body?.errorPct)
+        XCTAssertEqual(today.form?.reps, 8)
+        XCTAssertEqual(today.form?.notes, 2)
+        XCTAssertNil(today.form?.holdMs)
+        XCTAssertEqual(today.week?.week, "2026-W50")
+        XCTAssertEqual(today.week?.consistency.checkin?.percent, 80)
+        XCTAssertNil(today.week?.consistency.training)
+        XCTAssertEqual(today.week?.consistency.streak?.weeks, 3)
+    }
 }

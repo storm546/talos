@@ -118,6 +118,26 @@ public struct TodaySummary: Decodable, Sendable {
         public let tone: String?
     }
 
+    public struct Body: Decodable, Sendable {
+        public let day: String
+        public let pct: Double
+        public let errorPct: Double?
+    }
+
+    public struct Form: Decodable, Sendable {
+        public let exercise: String?
+        public let day: String
+        public let reps: Int?
+        public let partial: Int?
+        public let holdMs: Int?
+        public let notes: Int
+    }
+
+    public struct Week: Decodable, Sendable {
+        public let week: String
+        public let consistency: WeekOverview.Consistency
+    }
+
     public let day: String
     public let readiness: Readiness?
     public let checkin: CheckIn?
@@ -127,6 +147,10 @@ public struct TodaySummary: Decodable, Sendable {
     public let training: Training?
     public let weight: Weight?
     public let nextSession: NextTest?
+    public let records: [WeekOverview.Record]?
+    public let body: Body?
+    public let form: Form?
+    public let week: Week?
     public let unread: Int?
     public let findings: [Finding]
 
