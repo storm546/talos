@@ -32,11 +32,17 @@ struct HealthWorkoutImportView: View {
     @State private var review: HealthWorkoutImport.Review?
     @State private var pending: [HealthWorkoutImport.Pending] = []
     @State private var selected: Selected?
+    @State private var initiallySelectedID: UUID?
     @State private var discardSelection: DiscardSelection?
     @State private var confirmsDiscard = false
     @State private var notice: LocalizedStringKey?
     @State private var readFailed = false
     @State private var submission: Task<Void, Never>?
+
+    init(workouts: [HealthWorkout], initiallySelectedID: UUID? = nil) {
+        self.workouts = workouts
+        _initiallySelectedID = State(initialValue: initiallySelectedID)
+    }
 
     private var request: Request { Request(sessionID: account.sessionID, revision: revision) }
     private var store: HealthWorkoutImportStore { .shared }
@@ -109,6 +115,7 @@ struct HealthWorkoutImportView: View {
         }
         .onChange(of: account.sessionID) { _, _ in
             selected = nil
+            initiallySelectedID = nil
             discardSelection = nil
             confirmsDiscard = false
             submission?.cancel()
@@ -203,6 +210,12 @@ struct HealthWorkoutImportView: View {
             let result = try await store.review(workouts, for: session)
             guard !Task.isCancelled, request == selected else { return }
             review = result
+            if let initiallySelectedID {
+                self.initiallySelectedID = nil
+                if let workout = result.offers.first(where: { $0.id == initiallySelectedID }) {
+                    self.selected = Selected(workout: workout, sessionID: selected.sessionID)
+                }
+            }
         } catch {
             guard !Task.isCancelled, request == selected else { return }
             if error as? ClubError == .http(401) { try? account.expire(selected.sessionID) }
@@ -355,7 +368,7 @@ private struct HealthWorkoutConfirmation: View {
     }
 }
 
-private struct HealthWorkoutImportSummary: View {
+struct HealthWorkoutImportSummary: View {
     let workout: HealthWorkout
 
     var body: some View {
@@ -372,7 +385,7 @@ private struct HealthWorkoutImportSummary: View {
     }
 }
 
-private func workoutImportText(_ key: LocalizedStringKey) -> Text {
+func workoutImportText(_ key: LocalizedStringKey) -> Text {
     Text(key, tableName: "WorkoutImport")
 }
 

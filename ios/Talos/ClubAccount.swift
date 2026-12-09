@@ -46,6 +46,15 @@ final class ClubAccount {
         session = current
     }
 
+    func setHealthWorkoutSuggestions(_ enabled: Bool, for id: UUID) throws {
+        guard id == sessionID, var current = session, current.user.role == "athlete" else {
+            throw CancellationError()
+        }
+        current.showsHealthWorkoutSuggestions = enabled
+        try store(current)
+        session = current
+    }
+
     private func store(_ value: ClubSession) throws {
         let record = try JSONEncoder().encode(value)
         let changes: [String: Any] = [

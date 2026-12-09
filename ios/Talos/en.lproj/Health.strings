@@ -36,3 +36,8 @@
 "health.steps.consent" = "Enable this only if this iPhone’s Health data belongs to you. While you are signed in, Today can read your daily step total from Apple Health, including steps synced from Apple Watch. The total stays on this device.";
 "health.steps.settingFailed" = "Couldn’t change your step display preference. Try again.";
 "health.steps.noReading" = "No step count available. You can manage access in Apple Health.";
+"health.workouts.showOnToday" = "Suggest my workouts on Today";
+"health.workouts.consent" = "Enable this only if this iPhone’s Health data belongs to you. Today can suggest recent workouts from Apple Health, including Apple Watch workouts. You choose which workouts to add to your training log.";
+"health.workouts.settingFailed" = "Couldn’t change your workout suggestions preference. Try again.";
+"health.workouts.todayTitle" = "Apple Health workout suggestions";
+"health.workouts.todayFailed" = "Workout suggestions are unavailable right now.";
