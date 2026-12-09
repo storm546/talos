@@ -63,11 +63,6 @@ struct FoodBarcodeView: View {
         .task(id: lookup) {
             if let lookup { await search(lookup) }
         }
-        .onChange(of: code) { _, _ in
-            if lookup?.code != digits { lookup = nil }
-            missingCode = nil
-            notice = nil
-        }
         .onChange(of: account.sessionID) { _, _ in
             lookup = nil
             showingCamera = false
@@ -101,7 +96,7 @@ struct FoodBarcodeView: View {
     private var lookupForm: some View {
         Form {
             Section {
-                TextField(text: $code) { barcodeText("foodBarcode.digits") }
+                TextField(text: Binding(get: { code }, set: editCode)) { barcodeText("foodBarcode.digits") }
                     .keyboardType(.numberPad)
                     .focused($editingBarcode)
                 Button(action: beginLookup) { barcodeText("foodBarcode.lookup") }
@@ -129,8 +124,15 @@ struct FoodBarcodeView: View {
     private func scanFinished() {
         guard let capturedCode, owner == account.sessionID else { return }
         self.capturedCode = nil
-        code = capturedCode
+        editCode(capturedCode)
         beginLookup()
+    }
+
+    private func editCode(_ text: String) {
+        code = text
+        lookup = nil
+        missingCode = nil
+        notice = nil
     }
 
     private func beginLookup() {
