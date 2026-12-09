@@ -23,6 +23,8 @@ final class TodaySnapshotCacheTests: XCTestCase {
         reopened.beginSession(athlete, restored: true)
 
         XCTAssertEqual(try reopened.load(expected)?.summary().findings.first?.title, "Ready")
+        XCTAssertEqual(try reopened.load(expected)?.summary().unread, 2)
+        XCTAssertEqual(try reopened.load(expected)?.summary().nextSession?.id, 38)
         XCTAssertNil(reopened.load(try scope(athlete, day: "2026-12-10")))
         XCTAssertNil(reopened.load(try scope(athlete, language: "bg")))
         XCTAssertNil(reopened.load(try scope(session(id: 5))))
@@ -146,6 +148,11 @@ final class TodaySnapshotCacheTests: XCTestCase {
     }
 
     private func body(day: String = "2026-12-09", language: String = "en", role: String = "athlete") -> Data {
-        Data(#"{"day":"\#(day)","language":"\#(language)","role":"\#(role)","findings":[{"title":"Ready","text":"Local"}],"unrelated_profile":"Private"}"#.utf8)
+        Data(#"""
+        {"day":"\#(day)","language":"\#(language)","role":"\#(role)",
+         "findings":[{"title":"Ready","text":"Local"}],"unread":2,
+         "next_session":{"id":38,"title":"Jump session","starts_at":"2026-12-10T09:00:00+02:00","place":"Main gym","test":"cmj"},
+         "unrelated_profile":"Private"}
+        """#.utf8)
     }
 }

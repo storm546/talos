@@ -103,9 +103,27 @@ struct TodayView: View {
                         }
                         .accessibilityIdentifier("today-readiness-jump")
                         NavigationLink { AthleteFeedbackView() } label: {
-                            Label { feedbackText("feedback.title") } icon: { Image(systemName: "bubble.left.and.bubble.right") }
+                            Label {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    feedbackText("feedback.title")
+                                    if let unread = summary?.unread, unread > 0 {
+                                        Text("today.unreadFeedback \(unread)").font(.footnote).foregroundStyle(.secondary)
+                                    }
+                                }
+                            } icon: { Image(systemName: "bubble.left.and.bubble.right") }
                         }
                         .accessibilityIdentifier("today-athlete-feedback")
+
+                        if let next = summary?.nextSession, next.id > 0,
+                           let start = next.start, start >= Date() {
+                            NavigationLink {
+                                ClubTestSessionsView()
+                            } label: {
+                                nextTestLabel(next, startsAt: start)
+                            }
+                            .accessibilityIdentifier("today-next-club-test")
+                            .privacySensitive()
+                        }
 
                         NavigationLink {
                             WeekOverviewView()
@@ -219,6 +237,25 @@ struct TodayView: View {
         case .openWorkouts: (title, icon) = ("today.openWorkouts", "dumbbell")
         }
         return Label(title, systemImage: icon)
+    }
+
+    private func nextTestLabel(_ test: TodaySummary.NextTest, startsAt: Date) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("today.nextTest")
+                Text(verbatim: test.title).font(.headline)
+                Text(startsAt, format: .dateTime.weekday().day().month().hour().minute().locale(locale))
+                switch test.test {
+                case "cmj": Text("technique.cmj", tableName: "Technique")
+                case "drop_jump": Text("technique.dropJump", tableName: "Technique")
+                default: EmptyView()
+                }
+                if !test.place.isEmpty { Text(verbatim: test.place) }
+            }
+        } icon: {
+            Image(systemName: "calendar.badge.clock")
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func freshness(_ displayed: DisplayedSnapshot) -> some View {

@@ -78,7 +78,9 @@ private struct FeedbackThread: View {
                     .task(id: revision) {
                         guard offset == 0, comment.id == rows.first?.id, scenePhase == .active,
                               account.sessionID == owner else { return }
-                        try? await ClubAPI(server: session.server).markFeedbackRead(session: session)
+                        guard (try? await ClubAPI(server: session.server).markFeedbackRead(session: session)) != nil,
+                              account.sessionID == owner else { return }
+                        TodayOfflineCache.snapshot.invalidate(for: session)
                     }
                 }
                 if rows.count == AthleteComment.pageSize {

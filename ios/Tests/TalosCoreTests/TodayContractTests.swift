@@ -71,6 +71,8 @@ final class TodayContractTests: XCTestCase {
           "checkin": {"done":false,"wellbeing":null,"out_of":25},
           "nutrition": {"eaten":{"kcal":0,"protein_g":0},"target":null,"logs":0},
           "training": {"logged_load":null,"daily":[0,0,0,0,42,0,0]},
+          "unread": 2,
+          "next_session": {"id":38,"title":"Jump session","starts_at":"2026-12-10T09:00:00+02:00","place":"Main gym","test":"cmj"},
           "weight": null,
           "findings": [{"card":"readiness","tone":"neutral","title":"Still learning","text":"Needs more days"}]
         }
@@ -85,6 +87,9 @@ final class TodayContractTests: XCTestCase {
         XCTAssertEqual(today.readiness?.factors.last?.value, 56.3)
         XCTAssertEqual(today.readiness?.factors.last?.baseline?.mean, 55)
         XCTAssertNil(today.training?.loggedLoad)
+        XCTAssertEqual(today.unread, 2)
+        XCTAssertEqual(today.nextSession?.title, "Jump session")
+        XCTAssertEqual(today.nextSession?.start, ISO8601DateFormatter().date(from: "2026-12-10T07:00:00Z"))
         XCTAssertEqual(today.findings.first?.text, "Needs more days")
     }
 
