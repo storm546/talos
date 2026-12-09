@@ -47,6 +47,25 @@ The script selects an available iPhone on the newest installed iOS runtime. Set 
 
 The app’s pose models are bundled directly from the Android asset files. See the [movement core guide](MovementCore/README.md) for framework and capture details.
 
+## Today widget
+
+`TodayWidget/TodayWidget.swift` is a WidgetKit extension (`cloud.stormlabs.talos.ios.widget`) with small and medium families. The app publishes through `Talos/TodayWidgetBridge.swift` whenever the offline Today cache saves an accepted snapshot and clears it on invalidation (sign-out or account switch). Both sides share `today-widget.json` in the App Group container `group.cloud.stormlabs.talos.ios`. The identifier appears in `TodayWidgetSnapshot.appGroupIdentifier`, `Talos/Talos.entitlements` and `TodayWidget/TodayWidget.entitlements`; keep the three in step. A different bundle prefix needs a new group registered under the same Apple team for both App IDs.
+
+- **Data minimization.** `TodayWidgetSnapshot` keeps only the day, language, save time, a readiness code from a fixed list, the check-in flag, eaten and target kilocalories, and one finding title (120 characters at most). It carries no tokens, account or club identifiers, or finding body text. Views mark the values `privacySensitive()` so they are redacted where the system hides sensitive content.
+- **File protection.** The file is written atomically with `completeFileProtectionUntilFirstUserAuthentication`. The widget can read it after the first unlock following a restart, including while the phone is locked, and cannot read it before then. Entries show the empty state until that unlock.
+- **Staleness.** The widget discards a snapshot whose day is not today in the device time zone. Each timeline holds the current entry and an empty entry at local midnight, and asks for a reload after 30 minutes or at midnight, whichever is sooner. WidgetKit treats that as a request, not a guarantee. The app also asks for a reload after each publish or clear.
+- **Unsigned CI and simulator builds.** The Release build in CI uses `CODE_SIGNING_ALLOWED=NO`, so no entitlements are applied. `containerURL(forSecurityApplicationGroupIdentifier:)` then returns nil, publishing quietly does nothing and the widget stays empty. CI proves the extension compiles, links and embeds. It does not prove the App Group, file protection or widget delivery. Swift package tests cover only the projection, the language and day checks, and midnight rejection.
+- **Signed device builds.** Sign both targets with a team that has the App Group (and HealthKit for the app). Enable the group for both App IDs in the developer portal, or let automatic signing create it.
+
+Checks needed on a real iPhone before calling the widget done:
+
+1. Install a signed build, sign in, open Today, add the small and medium widgets, and confirm they show the same readiness, finding, check-in and kilocalorie values as Today in English and Bulgarian.
+2. Restart the phone and, before unlocking, confirm the widget shows no data. After the first unlock, confirm it fills in, and that it still reads while the phone is locked again.
+3. Cross local midnight and confirm yesterday's values disappear without opening the app. Record the actual refresh delay.
+4. Sign out and switch accounts. Confirm the widget empties and never shows the earlier athlete's values.
+5. Confirm the medium widget opens `talos://tool/checkin` only while the check-in is open, and the widget body opens `talos://tool/today`, with signed-in and signed-out states.
+6. Check redaction on the lock screen or with Show Sensitive Content off, and the widget in Large Text and Bulgarian.
+
 ## Stormnode2 build environment
 
 The Dockur VM on stormnode2 uses Tahoe because the current Kotlin/Native movement framework build is pinned to Kotlin 2.4.21 and its documented Xcode 26.4 baseline. Xcode 26.4 requires macOS Tahoe 26.2 or later.
