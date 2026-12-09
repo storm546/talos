@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 mode=${1:-test}
-if [[ $# -gt 1 || ( "$mode" != test && "$mode" != --prepare && "$mode" != --build-movement ) ]]; then
+if [[ $# -gt 1 || ( "$mode" != test && "$mode" != --prepare ) ]]; then
     echo "Usage: $0 [--prepare]" >&2
     exit 2
 fi
@@ -31,7 +31,6 @@ fi
     unset SDKROOT
     ../gradlew --no-daemon --max-workers=2 -p MovementCore "${gradle_tasks[@]}"
 )
-if [[ "$mode" == --build-movement ]]; then exit 0; fi
 
 xcodegen generate --spec project.yml
 if [[ "$mode" == --prepare ]]; then exit 0; fi
@@ -61,4 +60,4 @@ fi
 
 xcodebuild -project Talos.xcodeproj -scheme Talos \
     -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" \
-    -parallel-testing-enabled NO TALOS_MOVEMENT_PREPARED=YES test
+    -parallel-testing-enabled NO test

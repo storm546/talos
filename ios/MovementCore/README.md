@@ -12,7 +12,7 @@ The [iOS build script](../test-simulator.sh) builds and links this framework int
 ./gradlew --no-daemon -p ios/MovementCore iosSimulatorArm64Test assembleTalosMovementReleaseXCFramework
 ```
 
-The JVM tests and device arm64 Kotlin library compilation can run on Linux. Simulator tests and framework linking require macOS. The static framework is written to `ios/MovementCore/build/XCFrameworks/release/TalosMovement.xcframework`. It contains device arm64 and simulator arm64 and x86_64 slices. The Xcode target links the correct slice without embedding the library. Xcode app builds refresh the framework through Gradle, and the simulator script assembles it once before launching the app tests. Import `TalosMovement` in Swift.
+The JVM tests and device arm64 Kotlin library compilation can run on Linux. Simulator tests and framework linking require macOS. The static framework is written to `ios/MovementCore/build/XCFrameworks/release/TalosMovement.xcframework`. It contains device arm64 and simulator arm64 and x86_64 slices. The Xcode target links the correct slice without embedding the library. Run `test-simulator.sh --prepare` from the iOS directory after changing Kotlin sources or assets. Import `TalosMovement` in Swift.
 
 ## Capture adapter
 
