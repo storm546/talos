@@ -76,7 +76,7 @@ class MainActivity : Activity() {
         private set
     private val dateChanged = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: android.content.Context, intent: Intent) {
-            if (screen == "home") home()
+            if (screen == "home") home() else refreshReadinessAfterDateChange()
         }
     }
     internal lateinit var page: LinearLayout
@@ -190,8 +190,15 @@ class MainActivity : Activity() {
             addAction(Intent.ACTION_TIME_CHANGED)
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
         })
-        if (!refreshTodayAfterDateChange()) page.findViewWithTag<LinearLayout>("today-cards")?.let { healthToday(it) }
+        if (!refreshTodayAfterDateChange() && !refreshReadinessAfterDateChange())
+            page.findViewWithTag<LinearLayout>("today-cards")?.let { healthToday(it) }
         openNudgeStream()
+    }
+
+    internal fun refreshReadinessAfterDateChange(): Boolean {
+        if (screen != "readiness" || page.tag == todayLocal()) return false
+        readinessCheck()
+        return true
     }
 
     private fun openNudgeStream() {

@@ -13,6 +13,12 @@ import jumpscan.core.JumpAnalyzer
 import jumpscan.core.JumpMetrics
 import org.json.JSONObject
 import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.time.LocalDate
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /** Checks without a server: check-in fields, legacy queued check-ins, sessions and readiness jumps. */
 internal fun Instrumentation.readinessChecks() {
@@ -150,6 +156,73 @@ internal fun Instrumentation.readinessJumpRecreationChecks() {
             removeMonitor(camera)
             runOnMainSync { host.finish() }
             clip.delete()
+        }
+    }
+}
+
+/** A day change replaces the displayed jump and a wrong-day response cannot fill the replacement. */
+internal fun Instrumentation.readinessRolloverChecks() {
+    val context = targetContext
+    val account = context.getSharedPreferences("account", 0)
+    val day = todayLocal()
+    val yesterday = LocalDate.parse(day).minusDays(1).toString()
+    val requests = LinkedBlockingQueue<String>()
+    ServerSocket(0, 8, InetAddress.getByName("127.0.0.1")).use { server ->
+        thread(isDaemon = true, name = "readiness-rollover-fixture") {
+            var replyDay = day
+            while (!server.isClosed) {
+                val client = runCatching { server.accept() }.getOrNull() ?: break
+                client.use {
+                    it.soTimeout = 4000
+                    runCatching {
+                        val reader = it.getInputStream().bufferedReader()
+                        val request = reader.readLine().orEmpty()
+                        while (!reader.readLine().isNullOrEmpty()) { /* drain headers */ }
+                        val response = if (request.startsWith("GET /api/athletes/127/readiness?")) {
+                            requests.add(request)
+                            """{"days":[{"day":"$replyDay","status":"normal","factors":[{"key":"jump","value":42,
+                                "state":"usual","trials":3,"excluded":0,"baseline":{"ready":false,"n":1,"needed":3}}]}]}"""
+                                .also { replyDay = yesterday }
+                        } else "{}"
+                        val bytes = response.toByteArray()
+                        it.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
+                            "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n").toByteArray() + bytes)
+                    }
+                }
+            }
+        }
+        withTestPreferences(account, context.getSharedPreferences("today", 0)) {
+            account.edit().clear().putString("server", "http://127.0.0.1:${server.localPort}")
+                .putString("token", "rollover-fixture").putLong("user_id", 127L).commit()
+            val host = startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+            fun awaitText(expected: String) {
+                val deadline = SystemClock.uptimeMillis() + 5000
+                do {
+                    var visible = false
+                    runOnMainSync { visible = texts(host.page).any { expected in it } }
+                    if (visible) return
+                    SystemClock.sleep(50)
+                } while (SystemClock.uptimeMillis() < deadline)
+                error("Morning jump check did not display $expected")
+            }
+            try {
+                val trialCount = host.getString(R.string.rd_today_trials, 3)
+                val expectedRequest = "GET /api/athletes/127/readiness?days=1&day=$day "
+                runOnMainSync { host.readinessCheck() }
+                check(requests.poll(5, TimeUnit.SECONDS)?.startsWith(expectedRequest) == true)
+                awaitText(trialCount)
+                runOnMainSync {
+                    val oldPage = host.page
+                    oldPage.tag = yesterday
+                    check(host.refreshReadinessAfterDateChange())
+                    check(host.page !== oldPage && host.page.tag == day)
+                    check(!host.refreshReadinessAfterDateChange())
+                    check(texts(host.page).none { trialCount in it })
+                }
+                check(requests.poll(5, TimeUnit.SECONDS)?.startsWith(expectedRequest) == true)
+                awaitText(host.getString(R.string.rd_offline))
+                runOnMainSync { check(texts(host.page).none { trialCount in it }) }
+            } finally { runOnMainSync { host.finish() } }
         }
     }
 }

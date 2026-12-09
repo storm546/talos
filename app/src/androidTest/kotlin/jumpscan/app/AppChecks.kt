@@ -92,6 +92,7 @@ class AppChecks : Instrumentation() {
             else if (only == "workout-talkback") talkBackWorkoutChecks(this)
             else if (only == "workout-form-handoff") workoutFormChecks(this)
             else if (only == "readiness-jump") { readinessChecks(); readinessJumpRecreationChecks() }
+            else if (only == "readiness-rollover") readinessRolloverChecks()
             else if (only == "today-plan") { todayChecks(this); weekChecks(this, capture = true); yogaChecks(this) }
             else if (only == "council-diary") diaryRestoreChecks(this)
             else if (only == "council-erasure") erasedReplayChecks(this, requireNotNull(fixtureServer))

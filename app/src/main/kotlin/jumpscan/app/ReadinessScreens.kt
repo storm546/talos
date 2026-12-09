@@ -67,7 +67,9 @@ internal val factorLabels = mapOf("wellbeing" to R.string.rd_wellbeing, "resting
 
 /** The morning jump check: today's trials, the best valid one against the usual, and the record button. */
 internal fun MainActivity.readinessCheck() {
+    val requestedDay = todayLocal()
     layout(getString(R.string.rd_check), "readiness")
+    page.tag = requestedDay
     text(getString(R.string.rd_check_intro), 14)
     glossary(R.string.glossary_term_starting_point, R.string.glossary_starting_point)
     val status = text(getString(R.string.rd_loading), 14)
@@ -75,8 +77,12 @@ internal fun MainActivity.readinessCheck() {
     page.addView(ruler)
     button(getString(R.string.rd_record), primary = true) { startReadinessJump() }.apply { minHeight = dp(56) }
     val api = featureApi(); val id = athleteId()
-    later(status, { api.obj("/api/athletes/$id/readiness?days=1&day=${todayLocal()}").getJSONArray("days").getJSONObject(0) }) { day ->
-        if (day == null) { status.text = getString(R.string.rd_offline); return@later }
+    later(status, { api.obj("/api/athletes/$id/readiness?days=1&day=$requestedDay").getJSONArray("days").getJSONObject(0) }) { day ->
+        if (refreshReadinessAfterDateChange()) return@later
+        if (day == null || day.optString("day") != requestedDay) {
+            status.text = getString(R.string.rd_offline)
+            return@later
+        }
         val jump = day.getJSONArray("factors").objects().first { it.getString("key") == "jump" }
         val base = jump.getJSONObject("baseline")
         val usual = if (base.getBoolean("ready")) base.getDouble("mean") else null
