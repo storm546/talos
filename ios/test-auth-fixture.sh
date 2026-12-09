@@ -107,18 +107,4 @@ xcrun simctl bootstatus "$simulator" -b
 xcrun simctl keychain "$simulator" add-root-cert "$fixture/ca.cer"
 
 # xcodebuild strips TEST_RUNNER_ and passes the value to XCTest, not to the app.
-result_bundle="${RUNNER_TEMP:?}/Talos.xcresult"
-status=0
-TEST_RUNNER_TALOS_TEST_SERVER_URL="$server_url" "$@" -resultBundlePath "$result_bundle" "${TALOS_TEST_ACTION:-test}" || status=$?
-if [[ -d "$result_bundle" ]]; then
-    result_status=0
-    xcrun xcresulttool get test-results tests --path "$result_bundle" |
-        python3 "$repo/ios/check.py" --authenticated-results --only-testing "${TALOS_ONLY_TESTING:-}" || result_status=$?
-    if [[ "$status" == 0 ]]; then
-        status=$result_status
-    fi
-elif [[ "$status" == 0 ]]; then
-    echo "Missing XCTest results at $result_bundle" >&2
-    status=1
-fi
-exit "$status"
+TEST_RUNNER_TALOS_TEST_SERVER_URL="$server_url" "$@"

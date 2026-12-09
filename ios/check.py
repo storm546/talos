@@ -142,25 +142,28 @@ def check_core_imports():
     return errors
 
 
+def xctests_in(source):
+    declarations = XCTEST_CLASS.split(source)
+    for name, body in zip(declarations[1::2], declarations[2::2]):
+        for match in TEST.finditer(body):
+            yield f"{name}/{match[1]}", match["body"]
+
+
 def authenticated_tests():
-    names = set()
-    for path in (IOS / "UITests").glob("*.swift"):
+    tests = set()
+    fixtures = re.compile(r"\bAuthenticatedFixture\s*\(")
+    for path in (IOS / "UITests").rglob("*.swift"):
         source = path.read_text()
-        fixtures = re.compile(r"\bAuthenticatedFixture\s*\(")
         identified = 0
-        for match in TEST.finditer(source):
-            calls = len(fixtures.findall(match["body"]))
-            if not calls:
-                continue
-            if match[1] in names:
-                raise ValueError(f"{path}: duplicate authenticated XCTest method name {match[1]}")
-            names.add(match[1])
-            identified += calls
+        for test, body in xctests_in(source):
+            if calls := len(fixtures.findall(body)):
+                tests.add(f"TalosUITests/{test}")
+                identified += calls
         if identified != len(fixtures.findall(source)):
             raise ValueError(f"{path}: authenticated fixture use found outside a discoverable XCTest method")
-    if not names:
+    if not tests:
         raise ValueError("No authenticated UI tests discovered")
-    return names
+    return tests
 
 
 def validate_selection(selection):
@@ -168,11 +171,10 @@ def validate_selection(selection):
     if len(parts) != 3 or parts[0] not in XCTEST_TARGETS:
         raise ValueError(f"{selection!r}: use an XCTest path in the form Target/Class/testMethod")
     target, test_class, method = parts
+    test = f"{test_class}/{method}"
     for path in (IOS / XCTEST_TARGETS[target]).rglob("*.swift"):
-        declarations = XCTEST_CLASS.split(path.read_text())
-        for name, body in zip(declarations[1::2], declarations[2::2]):
-            if name == test_class and any(match[1] == method for match in TEST.finditer(body)):
-                return
+        if any(name == test for name, _ in xctests_in(path.read_text())):
+            return
     raise ValueError(f"{selection!r}: no such XCTest in this checkout")
 
 
@@ -192,10 +194,8 @@ def test_cases(nodes, target="", suite=""):
 
 def check_authenticated_results(cases, only_testing=""):
     passed = {path for path, result in cases if result == "Passed"}
-    if only_testing:
-        return [] if only_testing in passed else [only_testing]
-    passed_methods = {path.rsplit("/", 1)[1] for path in passed if path.startswith("TalosUITests/")}
-    return sorted(authenticated_tests() - passed_methods)
+    required = {only_testing} if only_testing else authenticated_tests()
+    return sorted(required - passed)
 
 
 def main():
@@ -211,10 +211,10 @@ def main():
             return
         if options.authenticated_results:
             cases = list(test_cases(json.load(sys.stdin).get("testNodes", ())))
-            missing = check_authenticated_results(cases, options.only_testing)
-            report = [f"{result}: {path}" for path, result in cases if result not in {"Passed", "Skipped"}]
-            if missing:
-                report.append("Required iOS tests did not pass: " + ", ".join(missing))
+            missing = set(check_authenticated_results(cases, options.only_testing))
+            report = [f"{result}: {path}" for path, result in cases
+                      if result not in {"Passed", "Skipped"} or path in missing]
+            report.extend(f"No result: {path}" for path in sorted(missing - {path for path, _ in cases}))
             if report:
                 if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
                     with Path(summary).open("a") as stream:

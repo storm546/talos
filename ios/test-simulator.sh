@@ -108,8 +108,30 @@ if [[ "$mode" == test && -z "${TALOS_ONLY_TESTING:-}" ]]; then
     swift test --jobs 1
     movement iosSimulatorArm64Test
 fi
-if [[ "${TALOS_AUTH_FIXTURE:-0}" == 1 ]]; then
-    TALOS_TEST_ACTION=test-without-building ./test-auth-fixture.sh "$SIMULATOR_UDID" "${xcode[@]}" "${destination[@]}"
-else
+if [[ "${TALOS_AUTH_FIXTURE:-0}" != 1 && -z "${TALOS_ONLY_TESTING:-}" ]]; then
     "${xcode[@]}" "${destination[@]}" test-without-building
+    exit
 fi
+
+if [[ -n "${RUNNER_TEMP:-}" ]]; then
+    result_bundle="$RUNNER_TEMP/Talos.xcresult"
+else
+    results_dir=$(mktemp -d "$build_dir/retry.XXXXXX")
+    result_bundle="$results_dir/Talos.xcresult"
+fi
+test_command=("${xcode[@]}" "${destination[@]}" -resultBundlePath "$result_bundle"
+    -test-timeouts-enabled YES -default-test-execution-time-allowance 180 test-without-building)
+if [[ "${TALOS_AUTH_FIXTURE:-0}" == 1 ]]; then
+    test_command=(./test-auth-fixture.sh "$SIMULATOR_UDID" "${test_command[@]}")
+fi
+
+status=0
+"${test_command[@]}" || status=$?
+if [[ -d "$result_bundle" ]]; then
+    xcrun xcresulttool get test-results tests --path "$result_bundle" |
+        python3 check.py --authenticated-results --only-testing "${TALOS_ONLY_TESTING:-}" || status=1
+elif [[ "$status" == 0 ]]; then
+    echo "Missing XCTest results at $result_bundle" >&2
+    exit 1
+fi
+exit "$status"
