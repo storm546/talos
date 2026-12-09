@@ -3,6 +3,24 @@ import XCTest
 @testable import TalosCore
 
 final class TodayContractTests: XCTestCase {
+    func testBriefingValidatesTheDayAndPreservesCurrentAndStaleResults() throws {
+        let decoder = JSONDecoder()
+        let ready = try decoder.decode(TodayBriefing.self, from: Data("""
+        {"day":"2026-12-09","text":"  Review the planned work.  ","stale":true}
+        """.utf8))
+        XCTAssertEqual(try ready.validated(day: "2026-12-09").advice, "Review the planned work.")
+        XCTAssertTrue(ready.stale)
+        XCTAssertThrowsError(try ready.validated(day: "2026-12-10"))
+        let absent = try decoder.decode(TodayBriefing.self, from: Data("""
+        {"day":"2026-12-09","text":null,"stale":false}
+        """.utf8))
+        XCTAssertNil(try absent.validated(day: "2026-12-09").advice)
+        let invalid = try decoder.decode(TodayBriefing.self, from: Data("""
+        {"day":"2026-12-09","text":" ","stale":true}
+        """.utf8))
+        XCTAssertThrowsError(try invalid.validated(day: "2026-12-09"))
+    }
+
     func testStepPreferenceRequiresOptInAndSurvivesSessionRestore() throws {
         let saved = Data(#"{"server":"https://club.example","token":"session","user":{"id":4,"name":"Athlete","role":"athlete","clubId":1}}"#.utf8)
         var session = try JSONDecoder().decode(ClubSession.self, from: saved)

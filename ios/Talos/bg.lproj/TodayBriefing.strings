@@ -1,0 +1,10 @@
+"briefing.title" = "Дневен обзор";
+"briefing.loading" = "Обзорът се зарежда…";
+"briefing.attribution" = "Написано от езиковия модел на клуба.";
+"briefing.more" = "Прочетете целия обзор";
+"briefing.less" = "Покажете по-малко";
+"briefing.stale" = "По-ранен обзор. Данните за днес са променени.";
+"briefing.offline" = "Няма връзка. Показва се запазеният обзор.";
+"briefing.unavailable" = "Няма наличен обзор.";
+"briefing.failed" = "Обзорът не можа да се зареди.";
+"briefing.retry" = "Обновете обзора";

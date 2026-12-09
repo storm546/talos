@@ -79,6 +79,8 @@ from server.main import app, database, database_path
 from server.seed import seed
 
 def fixture_model(client, url, model, headers, messages, tools, *, allow_tools, think=True):
+    if not allow_tools and messages[0]["content"].startswith("You write a short daily summary"):
+        return {"content": "Your check-in gives context for the day. Review the planned work and log what you complete."}
     if messages[-1]["role"] == "tool":
         return {"content": "Review the proposed weigh-in below."}
     message = messages[-1]["content"]

@@ -101,6 +101,10 @@ struct TodayView: View {
                             } icon: { Image(systemName: "dumbbell") }
                         }
                         .accessibilityIdentifier("today-day-plan")
+                        if let scope {
+                            TodayBriefingView(session: session, scope: scope)
+                                .id("\(account.sessionID):\(request):\(healthRefresh)")
+                        }
                         AssistantLink(prompt: "assistant.todayDraft")
 
                         if session.showsHealthSteps == true, scenePhase == .active {
