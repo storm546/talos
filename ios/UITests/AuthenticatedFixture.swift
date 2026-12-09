@@ -37,8 +37,13 @@ struct AuthenticatedFixture {
         signIn.tap()
         try submitSignIn(athlete: athlete)
 
-        _ = try XCTUnwrap(profile.wait(for: \.isHittable, toEqual: true, timeout: 10) ? profile : nil,
-                          "Profile must remain hittable after sign-in in the same app session.")
+        // The password prompt can appear after the sign-in sheet closes.
+        let deadline = ProcessInfo.processInfo.systemUptime + 10
+        while !profile.isHittable {
+            _ = try XCTUnwrap(ProcessInfo.processInfo.systemUptime < deadline ? true : nil,
+                              "Profile must remain hittable after sign-in in the same app session.")
+            try Self.dismissPasswordPrompt(in: app, timeout: 1)
+        }
         profile.tap()
         let athleteName = app.staticTexts[name]
         _ = try XCTUnwrap(athleteName.waitForExistence(timeout: 8) ? athleteName : nil,
