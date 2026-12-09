@@ -4,6 +4,32 @@ import XCTest
 
 final class TalosAuthenticatedUITests: XCTestCase {
     @MainActor
+    func testAthleteReviewsAndCopiesRecentMeal() throws {
+        let fixture = try AuthenticatedFixture(self)
+        let app = fixture.app
+        app.launch()
+        defer { fixture.restoreGuest() }
+        try fixture.signIn(athlete: 6, name: "Елена Димитрова")
+
+        app.tabBars.buttons["Food"].tap()
+        let repeatMeal = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "nutrition-repeat-")).firstMatch
+        _ = try XCTUnwrap(repeatMeal.wait(for: \.isHittable, toEqual: true, timeout: 15) ? repeatMeal : nil)
+        repeatMeal.tap()
+        let confirm = app.buttons["nutrition-confirm-repeat"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Copy from ")).firstMatch.exists)
+        app.navigationBars.firstMatch.buttons["Cancel"].tap()
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 8))
+        XCTAssertFalse(app.staticTexts["Meal copied."].exists)
+
+        repeatMeal.tap()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 8))
+        confirm.tap()
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Meal copied."].waitForExistence(timeout: 15))
+    }
+
+    @MainActor
     func testAthleteSignInCheckInHealthAndSignOut() throws {
         let fixture = try AuthenticatedFixture(self)
         let app = fixture.app

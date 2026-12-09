@@ -115,6 +115,7 @@ import json, sys
 required = {
     "testAthleteSignInCheckInHealthAndSignOut",
     "testAthleteQuickFoodPersistsAfterRelaunchAndCanBeDeleted",
+    "testAthleteReviewsAndCopiesRecentMeal",
     "testAthleteWorkoutResumesAfterRelaunchAndSavesCompletedSet",
     "testCheckInURLContinuesAfterSignIn",
     "testAthleteWeekRestoresSelectedWeekAfterRelaunch",
