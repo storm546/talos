@@ -81,6 +81,8 @@ targets:
         buildPhase: resources
       - path: ../app/src/androidTest/assets/slowmotion.mp4
         buildPhase: resources
+      - path: Fixtures/twente-cmj-front.mp4
+        buildPhase: resources
     dependencies:
       - target: Talos
     settings:
