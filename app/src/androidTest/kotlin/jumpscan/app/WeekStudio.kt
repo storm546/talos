@@ -83,6 +83,61 @@ private class Recorder(private val status: (String) -> Int = { 200 }, private va
     val url get() = "http://127.0.0.1:${socket.localPort}"
 }
 
+private fun weeklyReflectionChecks(host: MainActivity) {
+    val monday = LocalDate.of(2025, 12, 29)
+    val account = host.getSharedPreferences("account", 0)
+    val owner = checkNotNull(host.todayAccount())
+    val prefs = host.getSharedPreferences("workout_reflections", 0)
+    val key = "${owner.id}:${owner.server}"
+    val previous = prefs.getString(key, null)
+    val entries = listOf(-1L, 0L, 0L, 6L, 7L).mapIndexed { index, offset ->
+        WorkoutReflection("week-$index", index.toLong(), monday.plusDays(offset).toString(), "Session $index",
+            "fixture", if (index == 1) WorkoutFeeling.STEADY else null, WorkoutFeeling.EASY)
+    }
+    fun draw(start: LocalDate = monday) {
+        host.drawWeek(weekFixture().put("from", start.toString()).put("to", start.plusDays(6).toString()))
+    }
+    fun card() = host.page.findViewWithTag<LinearLayout>("week-reflections-$monday")
+    fun open(index: Int) = check(card().findViewWithTag<Button>("reflection-edit-week-$index").performClick())
+    fun choose(label: Int) {
+        val window = android.view.inspector.WindowInspector.getGlobalWindowViews().last { it !== host.window.decorView &&
+            views(it).filterIsInstance<Button>().any { button -> button.text == host.getString(label) } }
+        check(views(window).filterIsInstance<Button>().single { it.text == host.getString(label) }.performClick())
+    }
+    try {
+        prefs.edit().putString(key, JSONArray(entries.map { it.toJson() }).toString()).commit()
+        draw()
+        val shown = texts(card())
+        check(shown.filter { it.startsWith("Session ") } == listOf("Session 1", "Session 2", "Session 3"))
+        check(shown.count { it == host.getString(R.string.reflection_before_value, host.getString(R.string.reflection_steady)) } == 1)
+        check(host.getString(R.string.reflection_clear_all) !in shown)
+        open(1)
+        draw() // Week data arrived while the edit sheet was open.
+        choose(R.string.reflection_manageable)
+        check(card().findViewWithTag<Button>("reflection-edit-week-1").text ==
+            host.getString(R.string.reflection_after_value, host.getString(R.string.reflection_manageable)))
+        open(2)
+        choose(R.string.reflection_remove)
+        check("Session 2" !in texts(card()) && "Session 1" in texts(card()))
+        open(3)
+        account.edit().putLong("user_id", owner.id + 1).commit()
+        choose(R.string.reflection_remove)
+        draw()
+        check(host.getString(R.string.reflection_week_empty) in texts(card()))
+        account.edit().putLong("user_id", owner.id).putString("server", "http://127.0.0.1:1").commit()
+        draw()
+        check(host.getString(R.string.reflection_week_empty) in texts(card()))
+        account.edit().putString("server", owner.server).commit()
+        draw()
+        check("Session 3" in texts(card()))
+        draw(monday.minusWeeks(2))
+        check(host.getString(R.string.reflection_week_empty) in texts(host.page))
+    } finally {
+        account.edit().putLong("user_id", owner.id).putString("server", owner.server).commit()
+        prefs.edit().putString(key, previous).commit()
+    }
+}
+
 /** Week screen, the adjustment flow, the share-in intent and the card renderer without the real server (SPEC 10.3). */
 internal fun weekChecks(test: Instrumentation, capture: Boolean = false) {
     val context = test.targetContext
@@ -148,6 +203,7 @@ internal fun weekChecks(test: Instrumentation, capture: Boolean = false) {
     }
     try {
         check(test.screenOf(host, "home") == "home")
+        if (android.os.Build.VERSION.SDK_INT >= 29) test.runOnMainSync { weeklyReflectionChecks(host) }
         // Week screen from a fixture: consistency with its plain count, the summary and the bounded navigation.
         test.runOnMainSync { host.drawWeek(weekFixture()) }
         check(test.screenOf(host, "week") == "week")

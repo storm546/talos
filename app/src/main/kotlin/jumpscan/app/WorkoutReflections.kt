@@ -5,6 +5,7 @@ import android.widget.LinearLayout
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
+import java.time.LocalDate
 import java.time.OffsetDateTime
 
 internal enum class WorkoutFeeling(val label: Int) {
@@ -126,6 +127,49 @@ internal fun MainActivity.afterWorkoutReflection(draft: WorkoutDraft, parent: Li
     draw()
 }
 
+internal fun MainActivity.weekWorkoutReflections(from: LocalDate, to: LocalDate) {
+    val owner = reflectionOwner() ?: return
+    val tag = "week-reflections-$from"
+    card().tag = tag
+    fun draw() {
+        val current = page.findViewWithTag<LinearLayout>(tag) ?: return
+        current.removeAllViews()
+        if (owner != reflectionOwner()) return
+        section(R.string.reflection_week, current)
+        val rows = workoutReflections().filter { it.day in from.toString()..to.toString() }
+        if (rows.isEmpty()) {
+            text(getString(R.string.reflection_week_empty), 14, parent = current)
+            return
+        }
+        text(getString(R.string.reflection_private), 14, parent = current)
+        rows.forEach { entry ->
+            reflectionRow(current, entry) {
+                if (owner == reflectionOwner()) editReflection(owner, entry) { draw() }
+            }
+        }
+    }
+    draw()
+}
+
+private fun MainActivity.reflectionRow(panel: LinearLayout, entry: WorkoutReflection, edit: () -> Unit) {
+    val group = settingsGroup(panel)
+    text(entry.title, 16, parent = group)
+    text(localDate(entry.day, locale), 14, parent = group)
+    entry.before?.let { text(getString(R.string.reflection_before_value, getString(it.label)), 14, parent = group) }
+    button(getString(R.string.reflection_after_value, getString(entry.after.label)), parent = group, look = ActionTone.TONAL) {
+        edit()
+    }.tag = "reflection-edit-${entry.clientId}"
+}
+
+private fun MainActivity.editReflection(owner: TodayAccount, entry: WorkoutReflection, refresh: () -> Unit) {
+    feelingSheet(R.string.reflection_after_prompt, WorkoutFeeling.after, entry.after) { choice ->
+        if (owner == reflectionOwner()) {
+            updateReflection(owner, entry, choice)
+            refresh()
+        }
+    }
+}
+
 internal fun MainActivity.workoutReflectionHistory() {
     val owner = reflectionOwner() ?: return
     val rows = workoutReflections()
@@ -133,24 +177,19 @@ internal fun MainActivity.workoutReflectionHistory() {
         button(getString(R.string.reflection_clear_all), parent = actions, look = ActionTone.TEXT) {
             dialog.dismiss()
             confirmSheet(R.string.reflection_clear_all, R.string.reflection_clear_confirm) {
-                saveReflections(owner, emptyList())
-                workoutReflectionHistory()
+                if (owner == reflectionOwner()) {
+                    saveReflections(owner, emptyList())
+                    workoutReflectionHistory()
+                }
             }
         }
     }) { dialog, panel ->
         text(getString(R.string.reflection_private), 14, parent = panel)
         if (rows.isEmpty()) text(getString(R.string.reflection_empty), parent = panel)
         rows.forEach { entry ->
-            val group = settingsGroup(panel)
-            text(entry.title, 16, parent = group)
-            text(localDate(entry.day, locale), 14, parent = group)
-            entry.before?.let { text(getString(R.string.reflection_before_value, getString(it.label)), 14, parent = group) }
-            button(getString(R.string.reflection_after_value, getString(entry.after.label)), parent = group, look = ActionTone.TONAL) {
+            reflectionRow(panel, entry) {
                 dialog.dismiss()
-                feelingSheet(R.string.reflection_after_prompt, WorkoutFeeling.after, entry.after) { choice ->
-                    updateReflection(owner, entry, choice)
-                    workoutReflectionHistory()
-                }
+                if (owner == reflectionOwner()) editReflection(owner, entry) { workoutReflectionHistory() }
             }
         }
     }

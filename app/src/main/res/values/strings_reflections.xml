@@ -18,4 +18,6 @@
     <string name="reflection_remove">Remove response</string>
     <string name="reflection_clear_all">Clear workout reflections</string>
     <string name="reflection_clear_confirm">Delete all saved workout reflections for this account from this phone?</string>
+    <string name="reflection_week">Workout reflections this week</string>
+    <string name="reflection_week_empty">No workout reflections saved this week.</string>
 </resources>

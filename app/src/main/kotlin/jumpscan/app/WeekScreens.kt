@@ -52,7 +52,7 @@ internal fun MainActivity.weekScreen(week: LocalDate? = null) {
     val api = featureApi()
     val language = if (locale.language == "bg") "bg" else "en"
     val path = "/api/me/week?language=$language" + (week?.let { "&week=${isoWeek(it)}" } ?: "")
-    val from = week ?: mondayOf(LocalDate.parse(todayLocal()))
+    val from = mondayOf(week ?: LocalDate.parse(todayLocal()))
     weekHeader(from, from.plusDays(6))
     val progress = text(getString(R.string.feature_loading), 14, parent = card()).apply {
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -76,6 +76,7 @@ private fun MainActivity.weekHeader(from: LocalDate, to: LocalDate) {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { topMargin = dp(10); if (index > 0) marginStart = dp(8) }
         }
     }
+    weekWorkoutReflections(from, to)
 }
 
 internal fun MainActivity.drawWeek(data: JSONObject, refresh: (() -> JSONObject)? = null) {

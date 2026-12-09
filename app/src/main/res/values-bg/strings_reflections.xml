@@ -18,4 +18,6 @@
     <string name="reflection_remove">Премахни отговора</string>
     <string name="reflection_clear_all">Изчисти записките за тренировките</string>
     <string name="reflection_clear_confirm">Да се изтрият ли всички записки за тренировките на този акаунт от този телефон?</string>
+    <string name="reflection_week">Записки за тренировките тази седмица</string>
+    <string name="reflection_week_empty">Няма запазени записки за тренировките тази седмица.</string>
 </resources>
