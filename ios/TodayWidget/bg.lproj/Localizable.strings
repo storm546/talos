@@ -5,3 +5,7 @@
 "widget.checkin.todo" = "Чака check-in";
 "widget.checkin.open" = "Направи check-in";
 "widget.empty" = "Отвори Talos, за да обновиш днес.";
+"widget.readiness.good" = "Готов";
+"widget.readiness.take_care" = "Внимавай";
+"widget.readiness.still_learning" = "Още се учи";
+"widget.readiness.normal" = "Нормална";

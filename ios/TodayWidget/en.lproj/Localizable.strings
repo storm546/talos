@@ -5,3 +5,7 @@
 "widget.checkin.todo" = "Check-in pending";
 "widget.checkin.open" = "Check in";
 "widget.empty" = "Open Talos to update today.";
+"widget.readiness.good" = "Ready";
+"widget.readiness.take_care" = "Take care";
+"widget.readiness.still_learning" = "Still learning";
+"widget.readiness.normal" = "Normal";
