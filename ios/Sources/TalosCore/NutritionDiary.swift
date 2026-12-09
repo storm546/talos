@@ -5,6 +5,16 @@ public struct NutritionDiary: Sendable {
         case breakfast, lunch, dinner, snack
 
         public var id: String { rawValue }
+
+        public static func suggested(for day: String, now: Date = .now, calendar: Calendar = .current) -> Meal {
+            guard day == talosDay(now, timeZone: calendar.timeZone) else { return .breakfast }
+            switch calendar.component(.hour, from: now) {
+            case 5...10: return .breakfast
+            case 11...14: return .lunch
+            case 17...21: return .dinner
+            default: return .snack
+            }
+        }
     }
 
     public struct Summary: Decodable, Sendable {

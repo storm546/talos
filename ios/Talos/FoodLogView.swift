@@ -55,6 +55,7 @@ struct FoodLogView: View {
         self.day = day
         self.entry = entry
         self.onUpdate = onUpdate
+        _meal = State(initialValue: NutritionDiary.Meal.suggested(for: day))
     }
 
     private var queue: FoodLogQueue { PendingFoodLogs.queue }
@@ -321,6 +322,8 @@ struct FoodLogView: View {
                     let name = language == "bg" ? entry.nameBg : entry.nameEn
                     if let day = entry.copyFromDay {
                         label("nutrition.copyFrom \(day)").font(.headline)
+                    } else if let ids = entry.photoEntryIDs {
+                        mealPhotoText("mealPhoto.queuedItems \(ids.count)").font(.headline)
                     } else {
                         (name.map { Text(verbatim: $0) } ?? label("nutrition.unnamedFood")).font(.headline)
                     }

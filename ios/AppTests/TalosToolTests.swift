@@ -9,7 +9,7 @@ final class TalosToolTests: XCTestCase {
             "timer": .timer, "calculators": .calculators, "yoga": .yoga, "checkin": .checkin,
             "form": .form, "workout": .workout, "nutrition": .nutrition, "scan_food": .scanFood, "cardio": .cardio,
             "feedback": .feedback, "body": .body, "weight": .weight, "records": .records, "load": .load,
-            "leaderboard": .leaderboard, "sessions": .sessions, "rom": .rom, "balance": .balance
+            "leaderboard": .leaderboard, "sessions": .sessions, "rom": .rom, "balance": .balance, "photo": .photo
         ]
         for (key, tool) in routes {
             let link = try XCTUnwrap(URL(string: "talos://tool/\(key)?athlete_id=999"))

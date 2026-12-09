@@ -89,6 +89,10 @@ struct NutritionTodayView: View {
         let day: String
     }
 
+    private struct MealPhotoDay: Hashable {
+        let day: String
+    }
+
     private struct NutritionPlanDestination: Hashable {}
 
     private var date: Date { selectedDate ?? today }
@@ -179,6 +183,12 @@ struct NutritionTodayView: View {
                 revision += 1
             }
         }
+        .navigationDestination(for: MealPhotoDay.self) { selected in
+            MealPhotoView(day: selected.day) {
+                loaded = nil
+                revision += 1
+            }
+        }
         .navigationDestination(for: NutritionPlanDestination.self) { _ in
             NutritionPlanView {
                 loaded = nil
@@ -221,6 +231,9 @@ struct NutritionTodayView: View {
             }
             NavigationLink(value: NutritionLabelDay(day: request.day)) {
                 Label { nutritionLabelText("foodNutritionLabel.title") } icon: { Image(systemName: "text.viewfinder") }
+            }
+            NavigationLink(value: MealPhotoDay(day: request.day)) {
+                Label { mealPhotoText("mealPhoto.title") } icon: { Image(systemName: "camera") }
             }
             NavigationLink(value: NutritionPlanDestination()) {
                 Label { nutritionPlanText("nutritionPlan.title") } icon: { Image(systemName: "target") }
