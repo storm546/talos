@@ -5,10 +5,12 @@ private func prefsText(_ key: LocalizedStringKey) -> Text { Text(key, tableName:
 
 /// Local Get started form. Nothing leaves the phone; the owner only picks which saved bucket is used.
 struct StarterPreferencesView: View {
+    @Environment(ClubAccount.self) private var account
     @State private var draft = StarterPreferences()
+    @State private var draftSessionID: UUID?
     @State private var query = ""
     @State private var confirmingClear = false
-    @State private var saved = false
+    @State private var status: LocalizedStringKey?
 
     private let owner: String?
     /// Overrides the chosen age when the club reports the athlete is a minor.
@@ -17,6 +19,10 @@ struct StarterPreferencesView: View {
     init(owner: String?, clubMinor: Bool = false) {
         self.owner = owner
         self.clubMinor = clubMinor
+    }
+
+    private var canWrite: Bool {
+        draftSessionID == account.sessionID && owner == account.session?.owner
     }
 
     private var shownTopics: [StarterTopic] {
@@ -59,10 +65,11 @@ struct StarterPreferencesView: View {
             Section {
                 Button { save() } label: { prefsText("prefs.save") }
                     .accessibilityIdentifier("starter-preferences-save")
-                if saved { prefsText("prefs.saved") }
                 Button(role: .destructive) { confirmingClear = true } label: { prefsText("prefs.clear") }
                     .accessibilityIdentifier("starter-preferences-clear")
+                if let status { prefsText(status) }
             }
+            .disabled(!canWrite)
         }
         .navigationTitle(Text("prefs.title", tableName: "StarterPreferences"))
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
@@ -74,6 +81,7 @@ struct StarterPreferencesView: View {
         } message: { prefsText("prefs.clear.message") }
         .onAppear(perform: reload)
         .onChange(of: clubMinor) { applyClub() }
+        .onChange(of: draft) { status = nil }
     }
 
     private func binding(_ topic: StarterTopic) -> Binding<Bool> {
@@ -84,21 +92,32 @@ struct StarterPreferencesView: View {
     private func applyClub() { if clubMinor { draft.age = .minor } }
 
     private func reload() {
+        guard owner == account.session?.owner else { return }
         draft = StarterPreferencesStore.load(owner: owner)
+        draftSessionID = account.sessionID
         applyClub()
-        saved = false
+        query = ""
+        confirmingClear = false
+        status = nil
     }
 
     private func save() {
-        applyClub()
-        draft.done = true
-        saved = StarterPreferencesStore.save(draft, owner: owner)
+        guard canWrite else { return }
+        var value = draft
+        if clubMinor { value.age = .minor }
+        value.done = true
+        status = StarterPreferencesStore.save(value, owner: owner) ? "prefs.saved" : "prefs.save.failed"
     }
 
     private func clear() {
-        guard StarterPreferencesStore.clear(owner: owner) else { return }
+        guard canWrite else { return }
+        guard StarterPreferencesStore.clear(owner: owner) else {
+            status = "prefs.clear.failed"
+            return
+        }
         draft = StarterPreferences()
         applyClub()
-        saved = false
+        query = ""
+        status = nil
     }
 }
