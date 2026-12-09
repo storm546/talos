@@ -7,6 +7,7 @@ if [[ $# -gt 1 || ( $# -eq 1 && "$1" != --static ) ]]; then
     exit 2
 fi
 
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s Tests/Preflight
 python3 check.py
 for script in check.sh test-simulator.sh test-auth-fixture.sh; do
     bash -n "$script"
