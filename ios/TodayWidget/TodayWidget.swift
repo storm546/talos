@@ -66,12 +66,16 @@ struct TodayWidgetView: View {
             let lang = s.language
             VStack(alignment: .leading, spacing: 4) {
                 Text(tr("widget.title", lang)).font(.caption.bold()).foregroundStyle(.secondary)
-                Text(readinessText(s.readiness, lang)).font(.headline).lineLimit(1).privacySensitive()
+                if s.readinessVisible != false {
+                    Text(readinessText(s.readiness, lang)).font(.headline).lineLimit(1).privacySensitive()
+                }
                 if let title = s.findingTitle, !title.isEmpty {
                     Text(title).font(.caption).lineLimit(family == .systemSmall ? 2 : 1).privacySensitive()
                 }
-                Text(s.checkedIn == true ? tr("widget.checkin.done", lang) : tr("widget.checkin.todo", lang))
-                    .font(.caption2).privacySensitive()
+                if s.checkedIn != nil || s.checkInURL != nil {
+                    Text(s.checkedIn == true ? tr("widget.checkin.done", lang) : tr("widget.checkin.todo", lang))
+                        .font(.caption2).privacySensitive()
+                }
                 if let eaten = s.eatenKcal {
                     Text(kcalText(eaten, s.targetKcal, lang)).font(.caption2).privacySensitive()
                 }
