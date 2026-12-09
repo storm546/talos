@@ -138,6 +138,33 @@ final class TodaySnapshotCacheTests: XCTestCase {
         XCTAssertThrowsError(try TodaySnapshot(scope: expected, response: body(role: "coach")))
     }
 
+    @MainActor
+    func testCallbacksFireOnlyForSuccessfulCurrentSaveAndClear() async throws {
+        let key = "TodaySnapshotCacheTests.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: key))
+        defer { defaults.removePersistentDomain(forName: key) }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(key)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let athlete = try session()
+        var saves = 0
+        var clears = 0
+        let cache = TodaySnapshotCache(defaults: defaults, file: { directory.appendingPathComponent("snapshot.json") },
+                                       onSave: { _ in saves += 1 }, onClear: { clears += 1 })
+        cache.beginSession(athlete)
+        XCTAssertEqual(clears, 1)
+        let stale = cache.version
+        let snapshot = try TodaySnapshot(scope: scope(athlete), response: body())
+        try cache.save(snapshot, version: stale)
+        XCTAssertEqual(saves, 1)
+        cache.invalidate(for: athlete)
+        XCTAssertEqual(clears, 2)
+        XCTAssertThrowsError(try cache.save(snapshot, version: stale))
+        XCTAssertEqual(saves, 1)
+        cache.beginSession(try session(id: 5))
+        XCTAssertEqual(clears, 3)
+    }
+
     private func scope(_ athlete: ClubSession, day: String = "2026-12-09", language: String = "en") throws -> TodaySnapshot.Scope {
         try XCTUnwrap(TodaySnapshot.Scope(session: athlete, day: day, language: language))
     }
