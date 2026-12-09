@@ -3,13 +3,17 @@ import XCTest
 @testable import TalosCore
 
 final class ExerciseGuideTests: XCTestCase {
+    private func json(_ values: [String]) -> String {
+        "[\(values.map { "\"\($0)\"" }.joined(separator: ","))]"
+    }
+
     private func entry(_ name: String, _ nameEn: String, movement: String = "squat", primary: [String] = ["quads"],
                        required: [String] = []) -> String {
         let text = #"{"setup":"s","steps":["a"],"mistakes":["m"],"easier":"e","harder":"h"}"#
         return #"""
-        {"muscles_primary":\#(primary.map { "\"\($0)\"" }),"muscles_secondary":[],"equipment":"x","measure":"reps",
+        {"muscles_primary":\#(json(primary)),"muscles_secondary":[],"equipment":"x","measure":"reps",
          "name_en":"\#(nameEn)","cues_bg":["бг"],"cues_en":[],"name":"\#(name)","movement":"\#(movement)",
-         "required":\#(required.map { "\"\($0)\"" }),"diagram":null,"guide":{"en":\#(text),"bg":\#(text)}}
+         "required":\#(json(required)),"diagram":null,"guide":{"en":\#(text),"bg":\#(text)}}
         """#
     }
 
