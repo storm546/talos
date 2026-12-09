@@ -1,0 +1,11 @@
+"todayMetrics.records" = "Recent records";
+"todayMetrics.noRecords" = "No new records this week.";
+"todayMetrics.record" = "Record";
+"todayMetrics.body" = "Body fat";
+"todayMetrics.technique" = "Latest technique";
+"todayMetrics.reps %lld" = "%lld reps";
+"todayMetrics.holdSeconds %@" = "%@ s hold";
+"todayMetrics.noReading" = "No reading";
+"todayMetrics.notes %lld" = "Notes: %lld";
+"todayMetrics.consistency" = "Consistency";
+"todayMetrics.noConsistency" = "Starts with your first check-in or workout.";

@@ -168,6 +168,7 @@ struct TodayView: View {
 
                         if let summary {
                             measurements(summary)
+                            TodayMetricsView(summary: summary, requestSignIn: requestSignIn)
                             ForEach(Array(summary.findings.enumerated()), id: \.offset) { _, finding in
                                 DisclosureGroup {
                                     Text(finding.text)
