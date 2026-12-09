@@ -1,38 +1,5 @@
 import SwiftUI
-
-public struct StarterPreferences: Codable, Equatable, Sendable {
-    public enum AgeBand: String, Codable, CaseIterable, Sendable {
-        case unspecified, minor, adult, older
-    }
-
-    public var age: AgeBand = .unspecified
-    public var movementPlan = false
-    public var foodPlan = false
-    public var simpleToday = false
-    public var topics: Set<StarterTopic> = []
-    public var done = false
-
-    public init() {}
-
-    /// Eating-disorder recovery keeps movement untimed and unrecorded.
-    public var untrackedMovement: Bool { topics.contains(.eatingDisorder) }
-}
-
-/// Raw values are the Android condition keys.
-public enum StarterTopic: String, Codable, CaseIterable, Identifiable, Sendable {
-    case diabetes
-    case foodAllergy = "food_allergy"
-    case celiac
-    case joints = "joint_pain"
-    case pregnancy
-    case eatingDisorder = "eating_disorder"
-    case pressure = "hypertension"
-    case kidney = "chronic_kidney_disease"
-    case asthma
-    case lactose = "lactose_intolerance"
-
-    public var id: String { rawValue }
-}
+import TalosCore
 
 func starterTopicText(_ topic: StarterTopic) -> Text {
     switch topic {
@@ -122,6 +89,10 @@ private func foodGuidance(_ topic: StarterTopic) -> StarterGuidance? {
 struct StarterGuidanceView: View {
     let topics: Set<StarterTopic>
     let movement: Bool
+
+    static func hasGuidance(_ topic: StarterTopic, movement: Bool) -> Bool {
+        (movement ? movementGuidance(topic) : foodGuidance(topic)) != nil
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {

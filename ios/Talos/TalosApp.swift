@@ -440,6 +440,13 @@ private struct ProfileView: View {
             }
 
             Section("profile.preferences") {
+                NavigationLink {
+                    StarterPreferencesView()
+                        .id(account.session?.owner)
+                } label: {
+                    Label { Text("prefs.title", tableName: "StarterPreferences") } icon: { Image(systemName: "figure.walk") }
+                }
+                .accessibilityIdentifier("profile-starter-preferences")
                 NavigationLink { PhoneDiagnosticsView() } label: {
                     Label { Text("diagnostic.title", tableName: "PhoneDiagnostics") } icon: { Image(systemName: "stethoscope") }
                 }

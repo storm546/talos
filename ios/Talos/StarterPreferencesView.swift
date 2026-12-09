@@ -4,7 +4,7 @@ import TalosCore
 private func prefsText(_ key: LocalizedStringKey) -> Text { Text(key, tableName: "StarterPreferences") }
 
 /// Local Get started form. Nothing leaves the phone; the owner only picks which saved bucket is used.
-public struct StarterPreferencesView: View {
+struct StarterPreferencesView: View {
     @Environment(ClubAccount.self) private var account
     @State private var draft = StarterPreferences()
     @State private var query = ""
@@ -14,7 +14,7 @@ public struct StarterPreferencesView: View {
     /// Set by a future club lane that reports the athlete is a minor; it overrides the chosen age.
     private let clubMinor: Bool
 
-    public init(clubMinor: Bool = false) { self.clubMinor = clubMinor }
+    init(clubMinor: Bool = false) { self.clubMinor = clubMinor }
 
     private var owner: String? { account.session?.owner }
 
@@ -27,7 +27,7 @@ public struct StarterPreferencesView: View {
         }
     }
 
-    public var body: some View {
+    var body: some View {
         Form {
             Section { prefsText("prefs.intro") }
             Section {
@@ -49,6 +49,12 @@ public struct StarterPreferencesView: View {
                     Toggle(isOn: binding(topic)) { starterTopicText(topic) }
                 }
             } header: { prefsText("prefs.topics") }
+            if draft.movementPlan && draft.topics.contains(where: { StarterGuidanceView.hasGuidance($0, movement: true) }) {
+                Section { StarterGuidanceView(topics: draft.topics, movement: true) } header: { prefsText("prefs.movement") }
+            }
+            if draft.foodPlan && draft.topics.contains(where: { StarterGuidanceView.hasGuidance($0, movement: false) }) {
+                Section { StarterGuidanceView(topics: draft.topics, movement: false) } header: { prefsText("prefs.food") }
+            }
             Section {
                 Button { save() } label: { prefsText("prefs.save") }
                     .accessibilityIdentifier("starter-preferences-save")
@@ -86,12 +92,11 @@ public struct StarterPreferencesView: View {
     private func save() {
         applyClub()
         draft.done = true
-        StarterPreferencesStore.save(draft, owner: owner)
-        saved = true
+        saved = StarterPreferencesStore.save(draft, owner: owner)
     }
 
     private func clear() {
-        StarterPreferencesStore.clear(owner: owner)
+        guard StarterPreferencesStore.clear(owner: owner) else { return }
         draft = StarterPreferences()
         applyClub()
         saved = false
