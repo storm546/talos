@@ -37,6 +37,10 @@ struct TodayView: View {
     @State private var revision = 0
 
     @State private var healthRefresh = 0
+    @State private var layout = TodayLayout()
+    @State private var savedLayout = TodayLayout()
+    @State private var layoutOwner: String?
+    @State private var customizing = false
 
     private var day: String { talosDay(date) }
     private var language: String { locale.language.languageCode?.identifier == "bg" ? "bg" : "en" }
@@ -64,9 +68,6 @@ struct TodayView: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                         if let current { freshness(current) }
-                        if let readiness = summary?.readiness {
-                            readinessPanel(readiness)
-                        }
                         if error {
                             if summary == nil { Label("today.error", systemImage: "exclamationmark.circle") }
                             Button("common.retry") { revision += 1 }
@@ -84,14 +85,6 @@ struct TodayView: View {
                             }
                             .accessibilityIdentifier("today-log-rest")
                         }
-                        if action != .checkIn {
-                            NavigationLink(value: Destination(action: .checkIn, day: day, sessionID: account.sessionID)) {
-                                Label(summary?.checkin?.done == true ? "today.editCheckIn" : "today.checkIn",
-                                      systemImage: "list.bullet.clipboard")
-                            }
-                            .accessibilityIdentifier("today-check-in")
-                        }
-
                         NavigationLink {
                             ReadinessJumpView { revision += 1 }
                         } label: {
@@ -102,76 +95,13 @@ struct TodayView: View {
                             }
                         }
                         .accessibilityIdentifier("today-readiness-jump")
-                        NavigationLink { AthleteFeedbackView() } label: {
-                            Label {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    feedbackText("feedback.title")
-                                    if let unread = summary?.unread, unread > 0 {
-                                        Text("today.unreadFeedback \(unread)").font(.footnote).foregroundStyle(.secondary)
-                                    }
-                                }
-                            } icon: { Image(systemName: "bubble.left.and.bubble.right") }
-                        }
-                        .accessibilityIdentifier("today-athlete-feedback")
-
-                        if let next = summary?.nextSession, next.id > 0,
-                           let start = next.start, start >= Date() {
-                            NavigationLink {
-                                ClubTestSessionsView()
-                            } label: {
-                                nextTestLabel(next, startsAt: start)
-                            }
-                            .accessibilityIdentifier("today-next-club-test")
-                            .privacySensitive()
-                        }
-
-                        NavigationLink {
-                            WeekOverviewView()
-                        } label: {
-                            Label {
-                                Text("week.title", tableName: "WeekOverview")
-                            } icon: {
-                                Image(systemName: "calendar")
-                            }
-                        }
-                        .accessibilityIdentifier("today-week-overview")
-                        NavigationLink {
-                            SleepHistoryView()
-                        } label: {
-                            Label {
-                                Text("sleep.title", tableName: "SleepHistory")
-                            } icon: {
-                                Image(systemName: "bed.double")
-                            }
-                        }
-                        .accessibilityIdentifier("today-sleep-history")
-                        NavigationLink {
-                            StrengthWorkoutView()
-                        } label: {
-                            Label {
-                                Text("dayPlan.title", tableName: "DayPlan")
-                            } icon: { Image(systemName: "dumbbell") }
-                        }
-                        .accessibilityIdentifier("today-day-plan")
-                        if let scope {
-                            TodayBriefingView(session: session, scope: scope)
-                                .id("\(account.sessionID):\(request):\(healthRefresh)")
-                        }
                         AssistantLink(prompt: "assistant.todayDraft")
 
-                        if session.showsHealthSteps == true, scenePhase == .active {
-                            TodaySteps(refresh: healthRefresh).id(day)
+                        ForEach(layout.visible) { card in
+                            cardView(card, session: session, action: action)
                         }
-                        if session.showsHealthWorkoutSuggestions == true, scenePhase == .active {
-                            TodayWorkoutSuggestions(day: day, refresh: healthRefresh).id(day)
-                        }
-
+                        figureCard(session: session)
                         if let summary {
-                            measurements(summary)
-                            if let figure = summary.figure {
-                                TodayMuscleFigureView(figure: figure, nutrition: summary.nutrition)
-                            }
-                            TodayMetricsView(summary: summary, requestSignIn: requestSignIn)
                             ForEach(Array(summary.findings.enumerated()), id: \.offset) { _, finding in
                                 DisclosureGroup {
                                     Text(finding.text)
@@ -188,6 +118,22 @@ struct TodayView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .refreshable { date = Date(); healthRefresh += 1; await load(request) }
+                .task(id: session.owner) {
+                    layout = TodayLayoutStore.load(owner: session.owner)
+                    savedLayout = layout
+                    layoutOwner = session.owner
+                }
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button { customizing = true } label: {
+                            Label { todayLayoutText("layout.title") } icon: { Image(systemName: "slider.horizontal.3") }
+                        }
+                        .accessibilityIdentifier("today-customize")
+                    }
+                }
+                .sheet(isPresented: $customizing, onDismiss: commitLayout) {
+                    TodayLayoutSettingsView(layout: $layout)
+                }
                 .task(id: request) { await load(request) }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { date = Date(); revision += 1 }
@@ -235,6 +181,107 @@ struct TodayView: View {
             if selected.sessionID == account.sessionID {
                 TrainingLoadView(offerRestFor: selected.day)
             }
+        }
+    }
+
+    /// Saves the edited layout for the session that loaded it, then drops the cached snapshot so the
+    /// widget is cleared and rebuilt from the next scoped refresh.
+    private func commitLayout() {
+        guard layout != savedLayout else { return }
+        guard let session = account.session, session.owner == layoutOwner else {
+            layout = savedLayout
+            return
+        }
+        TodayLayoutStore.save(layout, owner: session.owner)
+        savedLayout = layout
+        TodayOfflineCache.snapshot.invalidate(for: session)
+    }
+
+    private func link<Destination: View, Label: View>(_ id: String, @ViewBuilder to destination: () -> Destination,
+                                                      @ViewBuilder label: () -> Label) -> some View {
+        NavigationLink(destination: destination, label: label).accessibilityIdentifier(id)
+    }
+
+    private func iconLabel(_ text: Text, _ icon: String) -> some View {
+        Label { text } icon: { Image(systemName: icon) }
+    }
+
+    @ViewBuilder private func cardView(_ card: TodayCard, session: ClubSession, action: TodayPrimaryAction) -> some View {
+        switch card {
+        case .readiness:
+            if let readiness = summary?.readiness { readinessPanel(readiness) }
+        case .plan:
+            link("today-day-plan") { StrengthWorkoutView() } label: {
+                iconLabel(Text("dayPlan.title", tableName: "DayPlan"), "dumbbell")
+            }
+            if session.showsHealthWorkoutSuggestions == true, scenePhase == .active {
+                TodayWorkoutSuggestions(day: day, refresh: healthRefresh).id(day)
+            }
+        case .checkIn:
+            if action != .checkIn {
+                NavigationLink(value: Destination(action: .checkIn, day: day, sessionID: account.sessionID)) {
+                    Label(summary?.checkin?.done == true ? "today.editCheckIn" : "today.checkIn",
+                          systemImage: "list.bullet.clipboard")
+                }
+                .accessibilityIdentifier("today-check-in")
+            }
+        case .sleep:
+            link("today-sleep-history") { SleepHistoryView() } label: {
+                iconLabel(Text("sleep.title", tableName: "SleepHistory"), "bed.double")
+            }
+        case .nutrition:
+            if let nutrition = summary?.nutrition, let kcal = nutrition.eaten.kcal, nutrition.logs > 0 {
+                LabeledContent { Text(kcal, format: .number.precision(.fractionLength(0))).monospacedDigit() }
+                    label: { Text("today.energy") }
+            }
+        case .training:
+            if let load = summary?.training?.loggedLoad {
+                LabeledContent { Text(load, format: .number).monospacedDigit() } label: { Text("today.load") }
+            }
+        case .weight:
+            if let weight = summary?.weight {
+                LabeledContent { Text(weight.kg, format: .number.precision(.fractionLength(1))).monospacedDigit() }
+                    label: { Text("today.weight") }
+            }
+        case .steps:
+            if session.showsHealthSteps == true, scenePhase == .active { TodaySteps(refresh: healthRefresh).id(day) }
+        case .body, .form, .records:
+            if let summary { TodayMetricsView(summary: summary, requestSignIn: requestSignIn, card: card) }
+        case .week:
+            link("today-week-overview") { WeekOverviewView() } label: {
+                iconLabel(Text("week.title", tableName: "WeekOverview"), "calendar")
+            }
+            if let summary { TodayMetricsView(summary: summary, requestSignIn: requestSignIn, card: .week) }
+        case .nextSession:
+            if let next = summary?.nextSession, next.id > 0, let start = next.start, start >= Date() {
+                link("today-next-club-test") { ClubTestSessionsView() } label: { nextTestLabel(next, startsAt: start) }
+                    .privacySensitive()
+            }
+        case .messages:
+            link("today-athlete-feedback") { AthleteFeedbackView() } label: {
+                Label {
+                    VStack(alignment: .leading, spacing: 3) {
+                        feedbackText("feedback.title")
+                        if let unread = summary?.unread, unread > 0 {
+                            Text("today.unreadFeedback \(unread)").font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                } icon: { Image(systemName: "bubble.left.and.bubble.right") }
+            }
+        }
+    }
+
+    /// The figure and briefing sit outside the card order. Hidden cards withhold their data from both:
+    /// the briefing is model-written from all of it, so any hidden card turns it off.
+    @ViewBuilder private func figureCard(session: ClubSession) -> some View {
+        if let summary, let figure = summary.figure {
+            let shown = Set(layout.visible)
+            TodayMuscleFigureView(figure: figure, nutrition: shown.contains(.nutrition) ? summary.nutrition : nil,
+                                  showsTraining: shown.contains(.training), showsBody: shown.contains(.body))
+        }
+        if layout.hidden.isEmpty, let scope {
+            TodayBriefingView(session: session, scope: scope)
+                .id("\(account.sessionID):\(request):\(healthRefresh)")
         }
     }
 
@@ -317,27 +364,6 @@ struct TodayView: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(red: 0.043, green: 0.047, blue: 0.051), in: RoundedRectangle(cornerRadius: 16))
-    }
-
-    private func measurements(_ current: TodaySummary) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let nutrition = current.nutrition, let kcal = nutrition.eaten.kcal, nutrition.logs > 0 {
-                LabeledContent {
-                    Text(kcal, format: .number.precision(.fractionLength(0)))
-                } label: { Text("today.energy") }
-            }
-            if let load = current.training?.loggedLoad {
-                LabeledContent {
-                    Text(load, format: .number)
-                } label: { Text("today.load") }
-            }
-            if let weight = current.weight {
-                LabeledContent {
-                    Text(weight.kg, format: .number.precision(.fractionLength(1)))
-                } label: { Text("today.weight") }
-            }
-        }
-        .monospacedDigit()
     }
 
     private func readinessTitle(_ status: String) -> LocalizedStringKey {
