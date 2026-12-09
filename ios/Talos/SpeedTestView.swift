@@ -109,12 +109,13 @@ private struct SpeedCameraView: View {
     @State private var elapsed: Int64 = 0
     @State private var activity = 0.0
     @State private var aspect = CGFloat(0.75)
-    @State private var active = false
+    @State private var runID: UUID?
     @State private var issue: LocalizedStringKey?
     @State private var denied = false
     @State private var attempt = 0
     @State private var ticket: UUID?
     @State private var previousIdleState: Bool?
+    private var active: Bool { runID != nil }
 
     var body: some View {
         NavigationStack {
@@ -184,9 +185,14 @@ private struct SpeedCameraView: View {
         elapsed = 0
         guide = nil
         activity = 0
-        active.toggle()
-        if active { camera.begin(trial) }
-        else { camera.stopTrial() }
+        if active {
+            runID = nil
+            camera.stopTrial()
+        } else {
+            let id = UUID()
+            runID = id
+            camera.begin(trial, id: id)
+        }
     }
 
     private func open() async {
@@ -211,20 +217,21 @@ private struct SpeedCameraView: View {
                 aspect = angle.truncatingRemainder(dividingBy: 180) == 0 ? 4 / 3 : 3 / 4
                 previousIdleState = UIApplication.shared.isIdleTimerDisabled
                 UIApplication.shared.isIdleTimerDisabled = true
-            case .progress(let next, let milliseconds, let change, let ratio):
-                guard active else { return }
+            case .progress(let id, let next, let milliseconds, let change, let ratio):
+                guard runID == id else { return }
                 guide = LocalizedStringKey("field.speed.guide." + next)
                 elapsed = milliseconds
                 activity = change
                 aspect = ratio
-            case .result(let measurement):
-                guard active else { return }
+            case .result(let id, let measurement):
+                guard runID == id else { return }
                 close(nil)
                 finish(measurement)
-            case .failure(let key):
+            case .failure(let key, let id):
+                guard id == nil || runID == id else { return }
                 if preview == nil { close(LocalizedStringKey(key)) }
                 else {
-                    active = false
+                    runID = nil
                     issue = LocalizedStringKey(key)
                 }
             }
@@ -234,7 +241,7 @@ private struct SpeedCameraView: View {
     private func close(_ key: LocalizedStringKey?) {
         ticket = nil
         preview = nil
-        active = false
+        runID = nil
         issue = key
         camera.close()
         if let previousIdleState { UIApplication.shared.isIdleTimerDisabled = previousIdleState }
