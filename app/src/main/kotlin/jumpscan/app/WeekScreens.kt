@@ -193,13 +193,29 @@ private fun MainActivity.weekSummary(data: JSONObject, refresh: (() -> JSONObjec
 internal fun MainActivity.adjustmentSheet(current: JSONObject?): Dialog {
     var reason = current?.optString("reason")
     var mode = current?.optString("mode")
+    var saving = false
     lateinit var saveButton: Button
     fun save(dialog: Dialog, method: String, body: JSONObject?) {
-        dialog.dismiss()
+        if (saving) return
+        saving = true
+        saveButton.isEnabled = false
         val api = featureApi()
         val view = page
-        later(view, { api.send(method, "/api/me/days/${todayLocal()}/adjustment", body); true }) { saved ->
-            if (saved == true) refreshToday() else snack(getString(R.string.adj_failed))
+        val day = todayLocal()
+        val owner = todayAccount()
+        later(view, {
+            api.send(method, "/api/me/days/$day/adjustment", body)
+            if (owner != null) invalidateAdjustedDayPlan(owner, LocalDate.parse(day))
+            true
+        }) { saved ->
+            if (saved == true) {
+                dialog.dismiss()
+                refreshToday()
+            } else {
+                saving = false
+                saveButton.isEnabled = reason != null && mode != null
+                snack(getString(R.string.adj_failed))
+            }
         }
     }
     return bottomSheet(getString(R.string.adj_title), footer = { dialog, actions ->
@@ -216,12 +232,14 @@ internal fun MainActivity.adjustmentSheet(current: JSONObject?): Dialog {
             text(getString(R.string.adj_intro), 14, parent = panel)
             text(getString(R.string.adj_reason), 13, green, panel).setPadding(0, dp(12), 0, 0)
             for (pair in ADJUST_REASONS.chunked(2)) segments(pair.map { getString(it.second) }, pair.indexOfFirst { it.first == reason }, panel) {
+                if (saving) return@segments
                 reason = pair[it].first
                 saveButton.isEnabled = mode != null
                 draw()
             }
             text(getString(R.string.adj_mode), 13, green, panel).setPadding(0, dp(12), 0, 0)
             segments(ADJUST_MODES.map { getString(it.second) }, ADJUST_MODES.indexOfFirst { it.first == mode }, panel) {
+                if (saving) return@segments
                 mode = ADJUST_MODES[it].first
                 saveButton.isEnabled = reason != null
                 draw()

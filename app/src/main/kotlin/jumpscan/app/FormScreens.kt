@@ -6,6 +6,7 @@ import android.content.Intent
 import android.app.Activity
 import android.app.Fragment
 import android.os.Build
+import android.os.Bundle
 import android.provider.MediaStore
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -17,7 +18,59 @@ import java.util.UUID
 
 internal data class FormChoice(val exercise: String, val side: String?)
 internal data class FormResult(val metrics: JSONObject, val clientId: String = UUID.randomUUID().toString(),
-    var status: Int? = null)
+    var status: Int? = null, val workoutTarget: WorkoutFormTarget? = null)
+
+/** One unfinished workout set owns the result of a deliberate camera launch. */
+internal data class WorkoutFormTarget(val scope: String, val draftId: String, val exerciseId: Long,
+                                      val setId: String, val originalReps: String, val exercise: String,
+                                      val attemptId: String = UUID.randomUUID().toString()) {
+    fun bundle() = Bundle().apply {
+        putString("scope", scope)
+        putString("draft", draftId)
+        putLong("exercise_id", exerciseId)
+        putString("set", setId)
+        putString("reps", originalReps)
+        putString("exercise", exercise)
+        putString("attempt", attemptId)
+    }
+
+    fun set(draft: WorkoutDraft): LiftSet? = draft.takeIf { it.clientId == draftId }
+        ?.exercises?.asSequence()?.filter { it.id == exerciseId }?.flatMap { it.sets.asSequence() }
+        ?.firstOrNull { it.clientId == setId && !it.done && it.reps == originalReps }
+
+    companion object {
+        fun restore(saved: Bundle?): WorkoutFormTarget? {
+            saved ?: return null
+            return WorkoutFormTarget(saved.getString("scope") ?: return null, saved.getString("draft") ?: return null,
+                saved.getLong("exercise_id"), saved.getString("set") ?: return null, saved.getString("reps") ?: return null,
+                saved.getString("exercise") ?: return null, saved.getString("attempt") ?: return null)
+        }
+    }
+}
+
+internal fun FormExercise.offersWorkoutCount() = !experimental && mode == "reps" && !sided
+
+internal fun WorkoutFormTarget.completeReps(metrics: JSONObject): Int? {
+    if (metrics.optString("exercise") != exercise || metrics.optString("mode") != "reps" || !metrics.isNull("side") ||
+        metrics.optString("source") !in setOf("live", "video") ||
+        FormExercises.validated.none { it.id == exercise && it.offersWorkoutCount() }) return null
+    val value = metrics.optJSONObject("summary")?.opt("repetition_count") as? Number ?: return null
+    val count = value.toInt()
+    if (count !in 1..100 || value.toDouble() != count.toDouble()) return null
+    val reps = metrics.optJSONArray("repetitions") ?: return null
+    if (reps.length() !in count..100) return null
+    var complete = 0
+    for (index in 0 until reps.length()) {
+        val rep = reps.optJSONObject(index) ?: return null
+        if (rep.optInt("index") != index + 1) return null
+        when (rep.optString("status")) {
+            "complete" -> complete++
+            "partial", "unclear" -> Unit
+            else -> return null
+        }
+    }
+    return count.takeIf { it == complete }
+}
 
 private val repFields = linkedMapOf("depth" to R.string.form_depth,
     "knee_flexion_peak_l" to R.string.knee_flexion_peak_l, "knee_flexion_peak_r" to R.string.knee_flexion_peak_r,
@@ -85,7 +138,7 @@ internal fun MainActivity.unitLabel(unit: String) = unit.replace("torso", getStr
 private fun MainActivity.repLabel(key: String) = getString(repFields.getValue(key)).replace(Regex(" \\((°|%|ms|мс)\\)$"), "")
 
 internal fun MainActivity.formHome(message: String? = null) {
-    formFromWorkout = false
+    clearWorkoutForm()
     layout(getString(R.string.form_title), "form")
     message?.let { notice(it, caution = true) }
     // One line of purpose, then the actions as pills (DESIGN.md).
@@ -141,17 +194,58 @@ internal fun MainActivity.formHome(message: String? = null) {
     }
 }
 
-internal fun MainActivity.formExercise(exercise: FormExercise, fromWorkout: Boolean) {
+internal fun MainActivity.formExercise(exercise: FormExercise, fromWorkout: Boolean, target: WorkoutFormTarget? = null) {
     formFromWorkout = fromWorkout
+    workoutFormTarget = target
     layout(getString(R.string.form_title), "form_detail")
     exerciseCard(exercise, formIcon(exercise.id), false, settingsGroup())
     text(getString(R.string.no_video_upload), 14)
 }
 
-internal fun MainActivity.leaveFormExercise() {
-    val returnToWorkout = formFromWorkout
+internal fun MainActivity.clearWorkoutForm() {
     formFromWorkout = false
-    if (returnToWorkout) workoutActive() else formHome()
+    workoutFormTarget = null
+}
+
+internal fun MainActivity.leaveFormExercise(message: String? = null) {
+    val returnToWorkout = formFromWorkout
+    clearWorkoutForm()
+    if (returnToWorkout) {
+        workoutActive()
+        message?.let { snack(it) }
+    } else formHome(message)
+}
+
+internal fun MainActivity.armWorkoutForm(choice: FormChoice) {
+    pendingWorkoutFormTarget = workoutFormTarget?.takeIf { target ->
+        formFromWorkout && diaryScope() == target.scope && choice.exercise == target.exercise
+    }
+}
+
+internal fun MainActivity.workoutFormResult(metrics: JSONObject, origin: WorkoutFormTarget?): FormResult? {
+    if (origin != null && origin.scope != diaryScope()) return null
+    val target = origin?.takeIf { formFromWorkout && it == workoutFormTarget }
+    return FormResult(metrics, workoutTarget = target)
+}
+
+private fun MainActivity.workoutCount(result: FormResult): Int? {
+    val target = result.workoutTarget ?: return null
+    if (!formFromWorkout || result !== lastForm || target != workoutFormTarget || target.scope != diaryScope()) return null
+    val draft = WorkoutDraft.load(this) ?: return null
+    if (target.set(draft) == null) return null
+    return target.completeReps(result.metrics)
+}
+
+private fun MainActivity.fillWorkoutCount(result: FormResult) {
+    val count = workoutCount(result)
+    val target = result.workoutTarget
+    val draft = WorkoutDraft.load(this)
+    val set = if (draft != null) target?.set(draft) else null
+    if (count == null || set == null || draft == null) return leaveFormExercise(getString(R.string.workout_camera_set_changed))
+    set.reps = count.toString()
+    WorkoutDraft.save(this, draft)
+    clearWorkoutForm()
+    workoutActive(reviewSetId = set.clientId)
 }
 
 /** One exercise as a compact instrument row (DESIGN.md): icon, name and one fact line, "Live" pill, video button. */
@@ -215,10 +309,12 @@ internal fun MainActivity.formVideo() {
     layout(getString(R.string.form_title), "form_video")
     hero(formLabel(formChoice), getString(exercise.viewGuide()), getString(R.string.ui_from_video).uppercase(locale)).also { panel ->
         button(getString(R.string.record), primary = true, parent = panel) {
+            armWorkoutForm(formChoice)
             launchVideo(Intent(MediaStore.ACTION_VIDEO_CAPTURE).putExtra(MediaStore.EXTRA_VIDEO_QUALITY, 1)
                 .putExtra(MediaStore.EXTRA_DURATION_LIMIT, 60), 12)
         }
         button(getString(R.string.pick_video), parent = panel) {
+            armWorkoutForm(formChoice)
             val pick = if (Build.VERSION.SDK_INT >= 33) Intent(MediaStore.ACTION_PICK_IMAGES)
                 else Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             launchVideo(pick.setType("video/*"), 13)
@@ -278,12 +374,22 @@ internal fun MainActivity.formResult(metrics: JSONObject, result: FormResult? = 
         "low_visibility" -> R.string.low_visibility
         else -> R.string.unknown_warning
     }) }, caution = true)
+    val workoutCount = result?.let { workoutCount(it) }
+    if (workoutCount != null && result != null) {
+        button(resources.getQuantityString(R.plurals.workout_camera_use_reps, workoutCount, workoutCount), primary = true) {
+            fillWorkoutCount(result)
+        }.tag = "workout-camera-use-reps"
+        button(getString(R.string.workout_camera_retake), look = ActionTone.TEXT) {
+            formChoice = FormChoice(exercise.id, null)
+            openLiveForm(false)
+        }
+    }
     if (result != null) {
         error?.let { notice(it, caution = true) }
         result.status?.let { notice(getString(it), caution = it == R.string.feature_rejected) }
         if (metrics.getJSONArray("repetitions").length() > 100) text(getString(R.string.form_set_too_long), 14)
         else if (result.status !in listOf(R.string.feature_saved, R.string.saved_pending)) {
-            button(getString(if (token().isEmpty()) R.string.sign_in_upload else R.string.upload), primary = true) {
+            button(getString(if (token().isEmpty()) R.string.sign_in_upload else R.string.upload), primary = workoutCount == null) {
                 saveFormResult(result) { status, message ->
                     result.status = status
                     formResult(metrics, result, if (status == null) message else null)
@@ -383,6 +489,7 @@ internal fun MainActivity.openLiveForm(replay: Boolean, trial: PhoneTrial? = nul
         fragmentManager.beginTransaction().add(it, tag).commitNow()
     }
     val choice = if (trial == null) formChoice else FormChoice("squat", null)
+    if (trial == null && !replay) armWorkoutForm(choice) else pendingWorkoutFormTarget = null
     bridge.startActivityForResult(Intent(this, LiveFormActivity::class.java).putExtra("exercise", choice.exercise)
         .putExtra("side", choice.side).putExtra("replay", replay).putExtra("phone_trial", trial?.number ?: 0),
         if (trial == null) 1 else 2)
@@ -392,9 +499,11 @@ internal fun MainActivity.openLiveForm(replay: Boolean, trial: PhoneTrial? = nul
 class FormResultBridge : Fragment() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         val host = activity as? MainActivity ?: return
+        val origin = host.pendingWorkoutFormTarget
+        host.pendingWorkoutFormTarget = null
         val json = data?.getStringExtra("metrics")
         if (resultCode == Activity.RESULT_OK && json != null) {
-            val result = FormResult(JSONObject(json))
+            val result = host.workoutFormResult(JSONObject(json), origin) ?: return
             host.lastForm = result
             if (requestCode != 2) host.formResult(result.metrics, result)
         } else if (requestCode != 2) host.leaveFormExercise()

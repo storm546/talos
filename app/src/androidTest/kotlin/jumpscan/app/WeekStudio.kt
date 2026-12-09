@@ -12,11 +12,14 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.ScrollView
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /** A `week` answer shaped like the server's (SPEC 10.3), for the current ISO week. */
@@ -52,7 +55,7 @@ private fun Instrumentation.pick(dialog: Dialog, vararg labels: String) {
 }
 
 /** A tiny HTTP stand-in that records each request line and body and answers from [reply]. */
-private class Recorder(private val reply: (String) -> String) {
+private class Recorder(private val status: (String) -> Int = { 200 }, private val reply: (String) -> String?) {
     val socket = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
     val requests = java.util.concurrent.CopyOnWriteArrayList<String>()
     init {
@@ -70,8 +73,8 @@ private class Recorder(private val reply: (String) -> String) {
                     }
                     val body = CharArray(length).also { buffer -> var read = 0; while (read < length) read += input.read(buffer, read, length - read) }
                     requests.add(first + " " + String(body))
-                    val answer = reply(first).toByteArray()
-                    it.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${answer.size}\r\n" +
+                    val answer = reply(first)?.toByteArray() ?: return@use
+                    it.getOutputStream().write(("HTTP/1.1 ${status(first)} Fixture\r\nContent-Type: application/json\r\nContent-Length: ${answer.size}\r\n" +
                         "Connection: close\r\n\r\n").toByteArray() + answer)
                 }
             }
@@ -81,17 +84,67 @@ private class Recorder(private val reply: (String) -> String) {
 }
 
 /** Week screen, the adjustment flow, the share-in intent and the card renderer without the real server (SPEC 10.3). */
-internal fun weekChecks(test: Instrumentation) {
+internal fun weekChecks(test: Instrumentation, capture: Boolean = false) {
     val context = test.targetContext
     val account = context.getSharedPreferences("account", 0)
     val adjusted = todayFixture().put("adjustment", JSONObject().put("reason", "tired").put("mode", "rest"))
         .put("plan", JSONObject().put("items", org.json.JSONArray()).put("more", 0).put("logged", false).put("adjusted", "rest"))
         .put("week", JSONObject().put("week", isoWeek(LocalDate.parse(todayLocal()))).put("consistency", weekFixture().getJSONObject("consistency")))
-    val server = Recorder { line -> if (line.startsWith("GET /api/me/today")) adjusted.toString() else "{}" }
+    val day = LocalDate.now()
+    val weekday = day.dayOfWeek.value - 1
+    val items = (0 until 24).map { index ->
+        JSONObject().put("weekday", weekday).put("exercise_id", 42 + index)
+            .put("exercise", if (index == 0) "Back squat" else "Fixture exercise $index").put("sets", 3)
+            .put("reps", 5).put("reps_max", 5).put("load_kg", if (index == 1) JSONObject.NULL else 62.5)
+    }
+    val plan = JSONObject().put("id", 1).put("title", "Fixture plan").put("starts_on", weekStart(day).toString()).put("weeks", 1)
+        .put("items", JSONArray(items))
+    val lighter = JSONObject(adjusted.toString()).put("adjustment", JSONObject().put("reason", "tired").put("mode", "lighter"))
+        .put("plan", JSONObject().put("items", org.json.JSONArray().put(JSONObject().put("plan_id", 1).put("exercise", "Back squat")
+            .put("sets", 2).put("reps", 5).put("reps_max", 5).put("load_kg", 57.5))).put("more", 23).put("logged", false))
+    val lighterItems = items.map {
+        JSONObject(it.toString()).put("sets", 2).apply { if (!isNull("load_kg")) put("load_kg", 57.5) }
+    }
+    val priorSets = JSONArray((42..43).map { exercise ->
+        JSONObject().put("id", exercise).put("day", day.minusDays(1).toString()).put("exercise_id", exercise)
+            .put("set_no", 1).put("reps", 5).put("load_kg", 55.0).put("workout_id", JSONObject.NULL)
+    })
+    val logged = JSONArray().put(JSONObject().put("id", 100).put("day", day.toString()).put("exercise_id", 42)
+        .put("set_no", 1).put("reps", 5).put("load_kg", 57.5).put("plan_id", 1))
+    val todayReply = java.util.concurrent.atomic.AtomicReference(adjusted)
+    val planStatus = AtomicInteger(200)
+    val planOffline = AtomicBoolean(false)
+    val endpoint = "GET /api/me/day-plan?day=$day&include_recent=true "
+    val server = Recorder(status = { line -> if (line.startsWith(endpoint)) planStatus.get() else 200 }) { line -> when {
+        line.startsWith(endpoint) -> {
+            if (planOffline.get()) null
+            else {
+                val mode = todayReply.get().getJSONObject("adjustment").getString("mode")
+                val plans = if (mode == "rest") JSONArray() else JSONArray().put(
+                    JSONObject().put("id", 1).put("title", "Fixture plan").put("notes", "").put("items", JSONArray(lighterItems)))
+                JSONObject().put("day", day.toString()).put("mode", mode).put("plans", plans).put("recent_sets", priorSets).toString()
+            }
+        }
+        line.startsWith("GET /api/me/today") -> todayReply.get().toString()
+        line.startsWith("GET /api/plans ") -> JSONArray().put(plan).toString()
+        line.startsWith("GET /api/set-logs?from=") -> if (todayReply.get() === lighter) logged.toString() else "[]"
+        line.startsWith("GET /api/set-logs?to=") -> priorSets.toString()
+        line.startsWith("GET /api/checkins?") -> """[{"day":"$day","bedtime":"23:10","wake_time":"07:05"}]"""
+        listOf("GET /api/exercises ", "GET /api/set-logs?", "GET /api/workout-templates ").any(line::startsWith) -> "[]"
+        else -> "{}"
+    } }
     account.edit().clear().putString("server", server.url).putString("token", "fixture").putString("name", "Ana Test").putLong("user_id", 7).commit()
     context.getSharedPreferences("today", 0).edit().clear().commit()
+    context.getSharedPreferences("day_plan", 0).edit().clear().commit()
     context.saveToday(todayFixture())
     val host = test.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+    fun snapshot(name: String) {
+        if (!capture) return
+        test.waitForIdleSync()
+        val bitmap = checkNotNull(test.uiAutomation.takeScreenshot())
+        File(context.filesDir, "today-plan-$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        bitmap.recycle()
+    }
     try {
         check(test.screenOf(host, "home") == "home")
         // Week screen from a fixture: consistency with its plain count, the summary and the bounded navigation.
@@ -128,6 +181,114 @@ internal fun weekChecks(test: Instrumentation) {
         // The consistency tile (SPEC 10.9): the number and "/ 14 days".
         test.runOnMainSync { shown = host.page.findViewWithTag<android.view.View>("card-week")?.let { texts(it) }.orEmpty() }
         check("13" in shown && shown.any { it.startsWith("/ 14") }) { "week tile: $shown" }
+        fun primary() = host.page.findViewWithTag<Button>("today-primary-action")
+        test.runOnMainSync { check(primary().text == host.getString(R.string.today_view_rest)); primary().performClick() }
+        check(test.screenOf(host, "training") == "training")
+        test.runOnMainSync {
+            check(host.getString(R.string.adj_rest_day) in texts(host.page))
+            check("Back squat" !in texts(host.page))
+            host.workoutStart()
+        }
+        check(test.screenOf(host, "gym") == "gym")
+        test.runOnMainSync {
+            check(host.getString(R.string.adj_rest_day) in texts(host.page))
+            check(texts(host.page).none { "Fixture plan" in it })
+            todayReply.set(lighter)
+            host.home()
+        }
+        val planEnd = SystemClock.uptimeMillis() + 10000
+        var lighterReady = false
+        do {
+            test.runOnMainSync { lighterReady = primary().text == host.getString(R.string.today_choose_plan) }
+            if (!lighterReady) SystemClock.sleep(100)
+        } while (!lighterReady && SystemClock.uptimeMillis() < planEnd)
+        check(lighterReady)
+        snapshot("today")
+        val owner = checkNotNull(host.todayAccount())
+        val fetchLimit = SystemClock.uptimeMillis() + 10000
+        while (context.cachedDayPlan(DayPlanRequest(owner, day))?.mode != "lighter" && SystemClock.uptimeMillis() < fetchLimit) {
+            SystemClock.sleep(70)
+        }
+        check(context.cachedDayPlan(DayPlanRequest(owner, day))?.mode == "lighter") { "Today did not prefetch the effective plan" }
+        val freshStart = server.requests.size
+        test.runOnMainSync { primary().performClick() }
+        check(test.screenOf(host, "workout") == "workout")
+        val startReads = server.requests.drop(freshStart).filter { row ->
+            listOf(endpoint, "GET /api/me/today", "GET /api/plans ", "GET /api/set-logs?", "GET /api/exercises ",
+                "GET /api/workout-templates ").any(row::startsWith)
+        }
+        check(startReads.size == 1 && startReads.single().startsWith(endpoint)) { "Today start calls: $startReads" }
+        test.runOnMainSync {
+            val draft = checkNotNull(WorkoutDraft.load(host))
+            check(draft.planId == 1L)
+            check(draft.exercises.size == 24)
+            check(draft.exercises.first().sets.map { it.load } == listOf("57.5", "57.5"))
+            check(draft.exercises.first().sets.first().previous == "55 × 5")
+            check(draft.exercises[1].sets.all { it.load.isEmpty() })
+            draft.exercises.first().sets.first().done = true
+            WorkoutDraft.save(host, draft)
+            host.workoutStart(startTodayPlan = true)
+            check(WorkoutDraft.load(host)?.clientId == draft.clientId)
+            check(WorkoutDraft.load(host)?.exercises?.first()?.sets?.first()?.done == true)
+            WorkoutDraft.clear(host)
+            host.trainingHome()
+        }
+        check(test.screenOf(host, "training") == "training")
+        test.runOnMainSync {
+            check(host.getString(R.string.adj_lighter) in texts(host.page))
+            check("Fixture exercise 23" in texts(host.page))
+            check("1 / 2" in texts(host.page))
+        }
+        planOffline.set(true)
+        test.runOnMainSync { host.workoutStart(startTodayPlan = true) }
+        check(test.screenOf(host, "workout") == "workout")
+        test.runOnMainSync {
+            check(WorkoutDraft.load(host)?.exercises?.size == 24)
+            check(host.getString(R.string.day_plan_saved) in texts(host.window.decorView))
+            WorkoutDraft.clear(host)
+        }
+        check(context.cachedDayPlan(DayPlanRequest(owner, day.minusDays(1))) == null)
+        account.edit().putLong("user_id", owner.id + 1).commit()
+        check(context.cachedDayPlan(DayPlanRequest(checkNotNull(context.todayAccount()), day)) == null)
+        account.edit().putLong("user_id", owner.id).putString("server", "http://127.0.0.1:9").commit()
+        check(context.cachedDayPlan(DayPlanRequest(checkNotNull(context.todayAccount()), day)) == null)
+        account.edit().putString("server", owner.server).commit()
+        planOffline.set(false)
+        planStatus.set(500)
+        val refusedAt = server.requests.size
+        val refused = runCatching { context.loadDayPlan(DayPlanRequest(owner, day), host.todayLanguage()) }.exceptionOrNull()
+        check(refused is ApiError && refused.status == 500)
+        check(server.requests.drop(refusedAt).none { it.startsWith("GET /api/plans ") })
+        for (status in listOf(404, 405)) {
+            planStatus.set(status)
+            val legacyAt = server.requests.size
+            val legacy = context.loadDayPlan(DayPlanRequest(owner, day), host.todayLanguage())
+            check(!legacy.saved && legacy.mode == "lighter" && legacy.plans.single().getJSONArray("items").length() == 24)
+            check(legacy.plans.single().getJSONArray("items").getJSONObject(0).getDouble("load_kg") == 57.5)
+            check(server.requests.drop(legacyAt).any { it.startsWith("GET /api/plans ") })
+        }
+        planStatus.set(200)
+        val invalidated = DayPlanRequest(owner, day)
+        context.invalidateAdjustedDayPlan(owner, day)
+        check(!invalidated.current(context))
+        context.loadDayPlan(invalidated, host.todayLanguage())
+        check(context.cachedDayPlan(DayPlanRequest(owner, day)) == null)
+        context.loadDayPlan(DayPlanRequest(owner, day), host.todayLanguage())
+        context.invalidateErasedToday(owner.server, owner.id)
+        check(context.cachedDayPlan(DayPlanRequest(owner, day)) == null)
+        test.runOnMainSync {
+            host.home()
+            host.sleepDetail()
+        }
+        check(test.screenOf(host, "sleep") == "sleep")
+        val sleepEnd = SystemClock.uptimeMillis() + 10000
+        val duration = host.getString(R.string.sleep_duration, 7, 55)
+        do {
+            test.runOnMainSync { shown = texts(host.page) }
+            if (duration !in shown) SystemClock.sleep(100)
+        } while (duration !in shown && SystemClock.uptimeMillis() < sleepEnd)
+        check(duration in shown && host.getString(R.string.sleep_missing) in shown) { "sleep detail: $shown" }
+        snapshot("sleep")
         // Share into the assistant: the text becomes a draft and nothing is sent.
         val before = server.requests.size
         test.runOnMainSync {
@@ -157,10 +318,11 @@ internal fun weekChecks(test: Instrumentation) {
         check((0 until lift.height step 4).count { y -> near(lift.getPixel(lift.width / 2, y), signal) } == 0) { "arc drawn for a lift" }
         jump.recycle(); lift.recycle()
     } finally {
-        test.runOnMainSync { host.finish() }
+        test.runOnMainSync { WorkoutDraft.clear(host); host.finish() }
         server.socket.close()
         account.edit().clear().commit()
         context.getSharedPreferences("today", 0).edit().clear().commit()
+        context.getSharedPreferences("day_plan", 0).edit().clear().commit()
     }
 }
 

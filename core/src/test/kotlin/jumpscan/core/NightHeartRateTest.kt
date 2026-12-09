@@ -5,6 +5,18 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 class NightHeartRateTest {
+    @Test
+    fun estimateUsesOnePublisherAndDistinctTimes() {
+        val split = mapOf("sleep" to listOf(0L to 48.0, 60_000L to 49.0), "phone" to listOf(120_000L to 51.0))
+        assertNull(NightHeartRate.fromPublisher(split, "sleep"))
+        val enough = split + ("sleep" to (split.getValue("sleep") + (120_000L to 50.0))) +
+            ("phone" to (0L..5L).map { it * 60_000L to 40.0 })
+        assertEquals(49 to "sleep", NightHeartRate.fromPublisher(enough, "sleep"))
+        assertEquals(40 to "phone", NightHeartRate.fromPublisher(enough, "watch"))
+        assertNull(NightHeartRate.fromPublisher(mapOf("phone" to listOf(
+            0L to 40.0, 0L to 40.0, 60_000L to 41.0, 120_000L to 42.0, 120_000L to 52.0)), "phone"))
+    }
+
     private fun minute(value: Int) = value * 60_000L
 
     @Test

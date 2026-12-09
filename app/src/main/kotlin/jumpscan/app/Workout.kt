@@ -26,10 +26,11 @@ internal class LiftExercise(val id: Long, val name: String, var rest: Int, var s
 
 /** A workout in progress (SPEC 9). Kept on the phone until Finish, then sent as one workout and its sets. */
 internal class WorkoutDraft(val clientId: String, val startedAt: String, val day: String, var title: String,
-                            val templateId: Long?, val planId: Long?, var notes: String, val exercises: MutableList<LiftExercise>) {
+                            val templateId: Long?, val planId: Long?, var notes: String, val exercises: MutableList<LiftExercise>,
+                            var beforeFeeling: WorkoutFeeling? = null) {
     fun toJson(): JSONObject = JSONObject().put("client_id", clientId).put("started_at", startedAt).put("day", day)
         .put("title", title).put("template_id", templateId ?: JSONObject.NULL).put("plan_id", planId ?: JSONObject.NULL)
-        .put("notes", notes).put("exercises", JSONArray(exercises.map { ex ->
+        .put("notes", notes).put("before_feeling", beforeFeeling?.name).put("exercises", JSONArray(exercises.map { ex ->
             JSONObject().put("id", ex.id).put("name", ex.name).put("rest", ex.rest).put("superset", ex.superset ?: JSONObject.NULL)
                 .put("best", ex.best ?: JSONObject.NULL).put("sets", JSONArray(ex.sets.map { s ->
                     JSONObject().put("load", s.load).put("reps", s.reps).put("rpe", s.rpe).put("done", s.done)
@@ -62,7 +63,7 @@ internal class WorkoutDraft(val clientId: String, val startedAt: String, val day
                             if (s.isNull("previous")) null else s.getString("previous"),
                             s.optString("client_id").ifEmpty { UUID.randomUUID().toString() })
                     }.toMutableList())
-            }.toMutableList())
+            }.toMutableList(), WorkoutFeeling.read(o.optString("before_feeling"))?.takeIf { it in WorkoutFeeling.before })
 
         private fun store(activity: MainActivity) = activity.getSharedPreferences("workout", Context.MODE_PRIVATE)
         private fun key(activity: MainActivity) = "draft:${activity.athleteId()}:${activity.base()}"
@@ -106,16 +107,16 @@ private fun MainActivity.defaultRest(exercise: JSONObject?, id: Long) = getShare
     .getInt("rest_$id", when (exercise?.optString("kind")) { "strength" -> 120; "plyometric" -> 90; "mobility" -> 45; else -> 60 })
 
 /** A new exercise block, pre-filled from a template or plan item, else from the athlete's last session. */
-private fun MainActivity.newExercise(id: Long, fallbackName: String, item: JSONObject? = null): LiftExercise {
-    val gym = gymData
-    val info = gym?.exercises?.firstOrNull { it.getLong("id") == id }
+private fun MainActivity.newExercise(id: Long, fallbackName: String, item: JSONObject? = null,
+                                    usePreviousLoad: Boolean = true, gym: GymData? = gymData): LiftExercise {
+    val info = gym?.exercises?.firstOrNull { it.getLong("id") == id } ?: offlineExerciseGuide(fallbackName, id)
     val last = gym?.lastSession(id).orEmpty()
     val count = (item?.optInt("sets", 0)?.takeIf { it > 0 } ?: last.size.takeIf { it > 0 } ?: 3).coerceAtMost(50)
     val sets = MutableList(count) { i ->
         val before = last.getOrNull(i) ?: last.lastOrNull()
         val previous = last.getOrNull(i)?.let { if (it.isNull("load_kg")) "× ${it.getInt("reps")}" else "${plain(it.getDouble("load_kg"))} × ${it.getInt("reps")}" }
         val load = item?.takeIf { !it.isNull("load_kg") && it.has("load_kg") }?.getDouble("load_kg")
-            ?: before?.takeIf { !it.isNull("load_kg") }?.getDouble("load_kg")
+            ?: before?.takeIf { usePreviousLoad && !it.isNull("load_kg") }?.getDouble("load_kg")
         LiftSet(load?.let(::plain).orEmpty(), (item?.optInt("reps", 0)?.takeIf { it > 0 } ?: before?.getInt("reps"))?.toString().orEmpty(),
             previous = previous)
     }
@@ -124,22 +125,40 @@ private fun MainActivity.newExercise(id: Long, fallbackName: String, item: JSONO
     return LiftExercise(id, info?.let { catalogueName(it) } ?: fallbackName, rest, superset, gym?.best(id), sets)
 }
 
-internal fun MainActivity.workoutStart() {
+internal fun MainActivity.workoutStart(startTodayPlan: Boolean = false) {
     val draft = WorkoutDraft.load(this)
     if (draft != null && draft.day != todayLocal()) return resumeWorkout(draft)
     if (draft != null) return workoutActive()
-    workoutHome()
+    workoutHome(startTodayPlan)
 }
 
 /** The training home with today's plan and templates; the back arrow leaves a running workout to here, keeping the draft. */
-internal fun MainActivity.workoutHome() {
-    if (token().isEmpty()) return workoutChoices(emptyList(), emptyList())
+internal fun MainActivity.workoutHome(startTodayPlan: Boolean = false) {
+    val today = LocalDate.now()
+    val owner = todayAccount() ?: return workoutChoices(emptyList(), today)
+    val request = DayPlanRequest(owner, today)
     val api = featureApi()
+    val language = todayLanguage()
+    if (startTodayPlan) {
+        return work(getString(R.string.feature_loading), { loadDayPlan(request, language) }, { plan ->
+            if (request.current(this)) workoutChoices(emptyList(), today, plan, request, startTodayPlan = true)
+            else workoutHome(startTodayPlan = true)
+        }, { workoutChoices(emptyList(), today, message = it) })
+    }
     work(getString(R.string.feature_loading), {
-        Triple(GymData(exerciseGuideData(api.array("/api/exercises")), api.array("/api/set-logs?limit=500")),
-            api.array("/api/workout-templates"), api.array("/api/plans"))
-    }, { (gym, templates, plans) -> gymData = gym; workoutChoices(templates, plans) },
-        { workoutChoices(emptyList(), emptyList(), it) })
+        val plan = optionalPlanRead { loadDayPlan(request, language) }
+        if (plan?.saved == true) return@work Triple(plan, emptyList<JSONObject>(), null)
+        val templates = optionalPlanRead { api.array("/api/workout-templates") }.orEmpty()
+        val gym = optionalPlanRead {
+            GymData(exerciseGuideData(api.array("/api/exercises")), api.array("/api/set-logs?limit=500"))
+        }
+        Triple(plan, templates, gym)
+    }, { (plan, templates, gym) ->
+        if (gym != null) gymData = gym
+        val current = plan?.takeIf { request.current(this) }
+        workoutChoices(templates, today, current, request,
+            message = if (current == null) getString(R.string.day_plan_unavailable) else null)
+    }, { workoutChoices(emptyList(), today, message = it) })
 }
 
 /** A draft left over from an earlier day: ask to finish it or start new instead of silently taking over. */
@@ -154,11 +173,57 @@ private fun MainActivity.resumeWorkout(draft: WorkoutDraft) {
     }
 }
 
-private fun MainActivity.workoutChoices(templates: List<JSONObject>, plans: List<JSONObject>, message: String? = null) {
+private fun MainActivity.workoutChoices(templates: List<JSONObject>, today: LocalDate, plan: DayPlan? = null,
+                                        request: DayPlanRequest? = null, message: String? = null, startTodayPlan: Boolean = false) {
+    val todayPlans = plan?.plans.orEmpty()
+    val mode = plan?.mode
+    fun startPlan(selected: JSONObject, items: List<JSONObject>) {
+        if (request?.current(this) != true) return workoutHome(startTodayPlan = true)
+        val recent = GymData(gymData?.exercises.orEmpty(), plan?.recentSets.orEmpty())
+        beginWorkout(selected.getString("title"), null, selected.getLong("id"), items,
+            usePreviousLoad = mode != "lighter", gym = recent)
+        if (plan?.saved == true) snack(getString(R.string.day_plan_saved))
+    }
+    if (startTodayPlan && todayPlans.size == 1) {
+        val selected = todayPlans.single()
+        return startPlan(selected, selected.getJSONArray("items").objects())
+    }
     layout(getString(R.string.tab_training), "gym")
-    if (hasStarterGuidance(movement = true)) button(getString(R.string.cg_my_guidance), look = ActionTone.TONAL) { starterWorkout() }
     if (message != null) notice(message, caution = true)
-    val today = LocalDate.now()
+    if (plan?.saved == true) notice(getString(R.string.day_plan_saved))
+    val draft = WorkoutDraft.load(this)
+    if (draft != null) button(getString(R.string.workout_resume), primary = true) { workoutStart() }
+    if (mode == "rest") notice(getString(R.string.adj_rest_day))
+    if (mode == "lighter" && todayPlans.isNotEmpty()) notice(getString(R.string.adj_lighter))
+    for (selected in todayPlans) {
+        val items = selected.getJSONArray("items").objects()
+        startCard(getString(R.string.workout_today_plan, selected.getString("title")), items) {
+            startPlan(selected, items)
+        }
+    }
+    if (hasStarterGuidance(movement = true)) button(getString(R.string.cg_my_guidance), look = ActionTone.TONAL) { starterWorkout() }
+    val showEmptyPrimary = draft == null && todayPlans.isEmpty() && mode != "rest" && templates.isEmpty()
+    button(getString(R.string.workout_empty), primary = showEmptyPrimary, look = if (showEmptyPrimary) null else ActionTone.TONAL) {
+        beginWorkout(getString(R.string.workout_default_title), null, null, emptyList())
+    }
+    if (templates.isNotEmpty()) {
+        eyebrow(getString(R.string.workout_templates))
+        for (template in templates) {
+            val items = template.getJSONArray("items").objects()
+            startCard(template.getString("title"), items) { beginWorkout(template.getString("title"), template.getLong("id"), null, items) }
+        }
+    }
+    workoutStreak(today)
+    val more = settingsGroup()
+    settingRow("training", getString(R.string.guide_library), kitTitle(exerciseKit()), more) { showExerciseCatalogue() }
+    divider(more)
+    settingRow("index", getString(R.string.programs_title), getString(R.string.programs_note), more) { programs() }
+    askButton(getString(R.string.ask_training_draft))
+    toolList(R.string.section_training_more, Tools.training)
+    toolList(R.string.section_training_tools, Tools.trainingTools)
+}
+
+private fun MainActivity.workoutStreak(today: LocalDate) {
     // The gym streak from the last Today answer, so the week's count sits on the tab where training starts.
     cachedToday()?.first?.optJSONObject("week")?.optJSONObject("consistency")?.optJSONObject("streak")?.let { streak ->
         val panel = card()
@@ -175,29 +240,6 @@ private fun MainActivity.workoutChoices(templates: List<JSONObject>, plans: List
                 LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(10) })
         }
     }
-    // One obvious way to start an empty workout; today's plan comes first when there is one.
-    val todayPlans = plans.mapNotNull { plan -> planDays(plan, weekStart(today)).filter { it.first == today }.map { it.second }
-        .takeIf { it.isNotEmpty() }?.let { plan to it } }
-    for ((plan, items) in todayPlans) startCard(getString(R.string.workout_today_plan, plan.getString("title")), items) {
-        beginWorkout(plan.getString("title"), null, plan.getLong("id"), items)
-    }
-    button(getString(R.string.workout_empty), primary = todayPlans.isEmpty(), look = if (todayPlans.isEmpty()) null else ActionTone.TONAL) {
-        beginWorkout(getString(R.string.workout_default_title), null, null, emptyList())
-    }
-    if (templates.isNotEmpty()) {
-        eyebrow(getString(R.string.workout_templates))
-        for (template in templates) {
-            val items = template.getJSONArray("items").objects()
-            startCard(template.getString("title"), items) { beginWorkout(template.getString("title"), template.getLong("id"), null, items) }
-        }
-    }
-    val more = settingsGroup()
-    settingRow("training", getString(R.string.guide_library), kitTitle(exerciseKit()), more) { showExerciseCatalogue() }
-    divider(more)
-    settingRow("index", getString(R.string.programs_title), getString(R.string.programs_note), more) { programs() }
-    askButton(getString(R.string.ask_training_draft))
-    toolList(R.string.section_training_more, Tools.training)
-    toolList(R.string.section_training_tools, Tools.trainingTools)
 }
 
 /** A routine card: title and the exercises it holds, a round glowing Start button; the whole card starts it too. */
@@ -217,11 +259,14 @@ private fun MainActivity.startCard(title: String, items: List<JSONObject>, start
     panel.contentDescription = title
 }
 
-private fun MainActivity.beginWorkout(title: String, templateId: Long?, planId: Long?, items: List<JSONObject>) {
+private fun MainActivity.beginWorkout(title: String, templateId: Long?, planId: Long?, items: List<JSONObject>,
+                                      usePreviousLoad: Boolean = true, gym: GymData? = gymData) {
     // Never silently overwrite a draft the athlete may have left mid-set, e.g. after backing out to this screen.
     WorkoutDraft.load(this)?.let { return resumeWorkout(it) }
     val draft = WorkoutDraft(UUID.randomUUID().toString(), OffsetDateTime.now(ZoneOffset.UTC).withNano(0).toString(), todayLocal(),
-        title, templateId, planId, "", items.map { newExercise(it.getLong("exercise_id"), it.optString("exercise"), it) }.toMutableList())
+        title, templateId, planId, "", items.map {
+            newExercise(it.getLong("exercise_id"), it.optString("exercise"), it, usePreviousLoad, gym)
+        }.toMutableList())
     WorkoutDraft.save(this, draft)
     workoutActive()
 }
@@ -248,35 +293,109 @@ private fun MainActivity.headerCell(value: String, weight: Float, parent: Linear
     }
 
 /** The running workout: clock, exercise blocks with set rows, add exercise, notes and Finish. */
-internal fun MainActivity.workoutActive(scrollTo: Int = 0) {
+internal fun MainActivity.workoutActive(scrollTo: Int = 0, reviewSetId: String? = null) {
     val draft = WorkoutDraft.load(this) ?: return workoutStart()
     fun save() = WorkoutDraft.save(this, draft)
     layout(draft.title, "workout", headline = false)
+    val compact = resources.configuration.screenWidthDp < 400 || resources.configuration.fontScale > 1.3f
+    // Supersets run across the members of each round before moving to the next round.
+    val sequence = buildList {
+        var first = 0
+        while (first < draft.exercises.size) {
+            val last = (first..draft.exercises.lastIndex).first { draft.restsAfter(it) }
+            val group = first..last
+            for (setIndex in 0 until group.maxOf { draft.exercises[it].sets.size })
+                for (index in group) if (setIndex < draft.exercises[index].sets.size) add(index to setIndex)
+            first = last + 1
+        }
+    }
+    val rowActions = mutableMapOf<Pair<Int, Int>, (Boolean) -> Boolean>()
+    val validateLogged = mutableListOf<() -> Boolean>()
+    val library = gymData?.exercises.orEmpty()
+    val guides = draft.exercises.map { ex -> library.firstOrNull { it.optLong("id") == ex.id } ?: offlineExerciseGuide(ex.name, ex.id) }
+    fun setAt(spot: Pair<Int, Int>) = draft.exercises[spot.first].sets[spot.second]
     val head = card(hero = true)
-    val line = row(head, center = true)
-    text(draft.title, 22, getColor(R.color.on_hero), line).apply {
+    val line = row(head, center = true).apply { if (compact) orientation = LinearLayout.VERTICAL }
+    text(draft.title, 18, getColor(R.color.on_hero), line).apply {
         instrumentType(display = true); layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        if (compact) layoutParams = LinearLayout.LayoutParams(-1, -2)
     }
     val clockView = TextView(this).apply {
-        textSize = 30f; instrumentType(numeric = true); setTextColor(getColor(R.color.signal))
+        textSize = 24f; instrumentType(numeric = true); setTextColor(getColor(R.color.signal))
         line.addView(this, LinearLayout.LayoutParams(-2, -2))
     }
-    val doneCount = draft.exercises.sumOf { ex -> ex.sets.count { it.done } }
     val status = text("", 13, getColor(R.color.on_hero), head)
-    val started = OffsetDateTime.parse(draft.startedAt)
-    fun updateHead() {
-        clockView.text = clock(Duration.between(started, OffsetDateTime.now()).toMillis().coerceAtLeast(0))
-        status.text = getString(R.string.workout_status, localDateTime(draft.startedAt, locale),
-            draft.exercises.sumOf { ex -> ex.sets.count { it.done } }, draft.exercises.sumOf { it.sets.size })
+    val nextTitle = text("", 18, getColor(R.color.on_hero), head).apply {
+        tag = "workout-next-set"
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
     }
-    updateHead()
-    ticker(clockView) { updateHead() }
-    if (doneCount == 0 && draft.exercises.isEmpty()) notice(getString(R.string.workout_empty_hint))
+    val nextDetails = text("", 14, getColor(R.color.on_hero), head).apply { tag = "workout-next-target" }
+    val nextPrevious = text("", 13, getColor(R.color.on_hero), head).apply { tag = "workout-next-previous" }
+    var next: Pair<Int, Int>? = null
+    var lastQuickTap = -700L
+    val logNext = button(getString(R.string.workout_log_next), primary = true, parent = head) {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastQuickTap >= 700 && next?.let { rowActions[it]?.invoke(false) } == true) lastQuickTap = now
+    }.apply { tag = "workout-log-next"; minHeight = dp(48) }
+    val countWithCamera = button(getString(R.string.workout_camera_count), parent = head, look = ActionTone.TEXT) {
+        val spot = next ?: return@button
+        val scope = diaryScope()?.takeIf { athleteId() > 0 } ?: return@button
+        val camera = guides[spot.first]?.let(::catalogueCamera)?.takeIf { it.offersWorkoutCount() } ?: return@button
+        val set = setAt(spot)
+        val target = WorkoutFormTarget(scope, draft.clientId, draft.exercises[spot.first].id, set.clientId, set.reps, camera.id)
+        save()
+        formExercise(camera, fromWorkout = true, target = target)
+    }.apply { tag = "workout-camera-count"; minHeight = dp(48) }
+    val finish = button(getString(R.string.workout_finish), parent = head, look = ActionTone.SECONDARY) {
+        if (validateLogged.all { it() }) finishWorkout(draft)
+    }.apply { tag = "workout-finish"; minHeight = dp(48) }
+    val started = OffsetDateTime.parse(draft.startedAt)
+    fun updateClock() {
+        val value = clock(Duration.between(started, OffsetDateTime.now()).toMillis().coerceAtLeast(0))
+        if (clockView.text.toString() != value) clockView.text = value
+    }
+    fun updateNext() {
+        val done = sequence.count { setAt(it).done }
+        status.text = getString(R.string.workout_set_progress, done, sequence.size)
+        next = sequence.firstOrNull { !setAt(it).done }
+        val spot = next
+        val title = if (spot == null) {
+            getString(if (draft.exercises.isEmpty()) R.string.workout_empty_hint else R.string.workout_all_sets_done)
+        } else {
+            val ex = draft.exercises[spot.first]
+            getString(R.string.workout_next_set, ex.name, spot.second + 1, ex.sets.size)
+        }
+        if (nextTitle.text.toString() != title) nextTitle.text = title
+        val set = spot?.let(::setAt)
+        val load = set?.load?.let(::decimal)?.takeIf { it in 0.0..1000.0 }
+        val reps = set?.reps?.toIntOrNull()?.takeIf { it in 1..200 }
+        nextDetails.visibility = if (set == null) View.GONE else View.VISIBLE
+        nextDetails.text = when {
+            set == null -> ""
+            reps == null -> getString(R.string.workout_enter_reps)
+            load == null && set.load.isNotEmpty() -> getString(R.string.workout_load_range)
+            load == null -> getString(R.string.workout_next_reps, reps)
+            else -> getString(R.string.workout_next_target, reps, kgText(load))
+        }
+        val before = set?.previous
+        nextPrevious.visibility = if (before == null) View.GONE else View.VISIBLE
+        nextPrevious.text = before?.let { getString(R.string.workout_prev_target, it) }.orEmpty()
+        logNext.visibility = if (set == null) View.GONE else View.VISIBLE
+        logNext.contentDescription = if (set == null) null else getString(R.string.workout_log_next_named, title)
+        val camera = spot?.let { guides[it.first]?.let(::catalogueCamera) }
+        countWithCamera.visibility = if (camera?.offersWorkoutCount() == true && athleteId() > 0) View.VISIBLE else View.GONE
+        finish.isEnabled = done > 0
+    }
+    updateClock()
+    updateNext()
+    ticker(clockView) { updateClock() }
+    if (sequence.none { setAt(it).done } || draft.beforeFeeling != null) beforeWorkoutReflection(draft, page) { save() }
     var letter = 'A'
     var member = 0
     draft.exercises.forEachIndexed { index, ex ->
         val previousGroup = draft.exercises.getOrNull(index - 1)?.superset
-        val tag = if (ex.superset == null) null else {
+        val supersetTag = if (ex.superset == null) null else {
             if (previousGroup != ex.superset) { if (index > 0 && member > 0) letter++; member = 0 }
             member++
             "$letter$member"
@@ -284,12 +403,13 @@ internal fun MainActivity.workoutActive(scrollTo: Int = 0) {
         val block = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(18), 0, 0) }
         page.addView(block)
         val title = row(block, center = true)
-        if (tag != null) statusChip(tag, R.color.tonal, R.color.accent, title).apply {
+        if (supersetTag != null) statusChip(supersetTag, R.color.tonal, R.color.accent, title).apply {
             (layoutParams as LinearLayout.LayoutParams).apply { marginStart = 0; marginEnd = dp(8) }
-            contentDescription = getString(R.string.workout_superset_tag, tag)
+            contentDescription = getString(R.string.workout_superset_tag, supersetTag)
         }
         text(ex.name, 18, parent = title).apply { instrumentType(display = true); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
-        statusChip(getString(R.string.workout_rest_chip, clock(ex.rest * 1000L)), R.color.hover, R.color.ink, title).apply {
+        statusChip(getString(R.string.workout_rest_chip, clock(ex.rest * 1000L)), R.color.hover, R.color.ink,
+            if (compact) row(block) else title).apply {
             contentDescription = getString(R.string.workout_rest_default, clock(ex.rest * 1000L))
         }
         iconButton("more", getString(R.string.workout_remove_exercise), title) {
@@ -299,62 +419,104 @@ internal fun MainActivity.workoutActive(scrollTo: Int = 0) {
                 save()
                 workoutActive((page.parent as ScrollView).scrollY)
             }
-        }
-        val library = gymData?.exercises.orEmpty()
-        (library.firstOrNull { it.optLong("id") == ex.id } ?: offlineExerciseGuide(ex.name, ex.id))?.let { exercise ->
+        }.apply { layoutParams.width = dp(48); layoutParams.height = dp(48) }
+        guides[index]?.let { exercise ->
             button(getString(R.string.guide_title), parent = block, look = ActionTone.TEXT) {
                 exerciseGuideSheet(exercise, library, exerciseKit(), fromWorkout = true)
             }
         }
-        val columns = row(block).apply { setPadding(0, dp(6), 0, 0) }
-        headerCell(getString(R.string.workout_set), .55f, columns, 0)
-        headerCell(getString(R.string.workout_previous), 1.35f, columns)
-        headerCell(getString(R.string.unit_kg), 1f, columns)
-        headerCell(getString(R.string.workout_reps), 1f, columns)
-        headerCell(getString(R.string.workout_rpe), .85f, columns)
-        columns.addView(View(this), LinearLayout.LayoutParams(dp(44), 0).apply { marginStart = dp(6) })
+        fun inputHead(parent: LinearLayout) {
+            headerCell(getString(R.string.unit_kg), 1f, parent).maxLines = 2
+            headerCell(getString(R.string.workout_reps), 1f, parent).maxLines = 2
+            headerCell(getString(R.string.workout_rpe), .85f, parent).maxLines = 2
+        }
+        if (!compact) {
+            val columns = row(block).apply { setPadding(0, dp(6), 0, 0) }
+            headerCell(getString(R.string.workout_set), .55f, columns, 0)
+            headerCell(getString(R.string.workout_previous), 1.35f, columns)
+            inputHead(columns)
+            columns.addView(View(this), LinearLayout.LayoutParams(dp(48), 0).apply { marginStart = dp(6) })
+        }
         ex.sets.forEachIndexed { setIndex, set ->
+            if (set.clientId == reviewSetId) text(getString(R.string.workout_camera_review_reps), 14, parent = block)
             val setRow = row(block, top = 6, center = true)
-            fun paint() { setRow.background = if (set.done) shape(getColor(R.color.tonal), 10) else null }
-            text("${setIndex + 1}", 15, getColor(R.color.ink), setRow).apply {
-                instrumentType(numeric = true); gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(0, -2, .55f)
+            val identity = if (!compact) setRow else {
+                setRow.orientation = LinearLayout.VERTICAL
+                row(setRow, center = true)
             }
-            text(set.previous ?: "—", 13, getColor(R.color.muted), setRow).apply {
-                instrumentType(numeric = true); gravity = Gravity.CENTER; maxLines = 1
+            fun paint() { setRow.background = if (set.done) shape(getColor(R.color.tonal), 10) else null }
+            text(if (compact) getString(R.string.workout_set_number, setIndex + 1) else "${setIndex + 1}", 15,
+                getColor(R.color.ink), identity).apply {
+                instrumentType(numeric = true); gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(0, -2, if (compact) 1f else .55f)
+            }
+            text(set.previous?.let { if (compact) getString(R.string.workout_prev_target, it) else it } ?: "—", 13,
+                getColor(R.color.muted), identity).apply {
+                instrumentType(numeric = true); gravity = Gravity.CENTER; maxLines = if (compact) 3 else 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1.35f).apply { marginStart = dp(6) }
             }
-            smallInput(set.load, getString(R.string.unit_kg), true, setRow) { set.load = it; save() }
-            smallInput(set.reps, getString(R.string.workout_reps), false, setRow) { set.reps = it; save() }
-            smallInput(set.rpe, getString(R.string.workout_rpe), true, setRow) { set.rpe = it; save() }
-                .layoutParams = LinearLayout.LayoutParams(0, -2, .85f).apply { marginStart = dp(6) }
+            val inputs = if (!compact) setRow else {
+                inputHead(row(setRow))
+                row(setRow)
+            }
+            val load = smallInput(set.load, getString(R.string.unit_kg), true, inputs) {
+                set.load = it; save(); updateNext()
+            }.apply { tag = "workout-load-$index-$setIndex"; minHeight = dp(48) }
+            val reps = smallInput(set.reps, getString(R.string.workout_reps), false, inputs) {
+                set.reps = it; save(); updateNext()
+            }.apply { tag = "workout-reps-$index-$setIndex"; minHeight = dp(48) }
+            val effort = smallInput(set.rpe, getString(R.string.workout_rpe), true, inputs) { set.rpe = it; save() }.apply {
+                tag = "workout-effort-$index-$setIndex"; minHeight = dp(48)
+                layoutParams = LinearLayout.LayoutParams(0, -2, .85f).apply { marginStart = dp(6) }
+            }
             val tick = android.widget.ImageButton(this).apply {
-                contentDescription = getString(R.string.workout_done_set, setIndex + 1, ex.name)
+                tag = "workout-set-$index-$setIndex"
                 scaleType = android.widget.ImageView.ScaleType.CENTER
-                fun look() {
-                    setImageDrawable(lineIcon("check", getColor(if (set.done) R.color.on_action else R.color.muted)))
-                    background = shape(getColor(if (set.done) R.color.signal else R.color.hover), 10)
-                    isSelected = set.done
-                }
-                look()
-                var lastTap = 0L
-                setOnClickListener {
-                    // A sweaty or gloved double tap must not log the set and then un-log it again.
-                    val now = android.os.SystemClock.uptimeMillis()
-                    if (now - lastTap < 700) return@setOnClickListener
-                    lastTap = now
-                    if (!set.done && setBody(draft.day, ex.id, null, listOf("${setIndex + 1}", set.reps, set.load, set.rpe)) == null) {
-                        snack(getString(R.string.workout_set_invalid)); return@setOnClickListener
-                    }
-                    set.done = !set.done
-                    save(); look(); paint(); updateHead()
-                    if (set.done && draft.restsAfter(index, setIndex)) startRest(ex)
-                }
                 pressFeedback()
             }
-            setRow.addView(tick, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(6) })
+            fun paintTick() {
+                tick.setImageDrawable(lineIcon("check", getColor(if (set.done) R.color.on_action else R.color.muted)))
+                tick.background = shape(getColor(if (set.done) R.color.signal else R.color.hover), 10)
+                tick.contentDescription = getString(if (set.done) R.string.workout_undo_set_named else R.string.workout_log_set_named,
+                    setIndex + 1, ex.name)
+                tick.isSelected = set.done
+            }
+            fun valid(): Boolean {
+                val ordinal = (setIndex + 1).toString()
+                if (setBody(draft.day, ex.id, null, listOf(ordinal, set.reps, set.load, set.rpe)) != null) return true
+                val field = when {
+                    setBody(draft.day, ex.id, null, listOf(ordinal, set.reps, "", "")) == null -> reps to R.string.workout_reps_range
+                    setBody(draft.day, ex.id, null, listOf(ordinal, "1", set.load, "")) == null -> load to R.string.workout_load_range
+                    else -> effort to R.string.workout_effort_range
+                }
+                field.first.apply {
+                    error = getString(field.second)
+                    requestFocus()
+                    requestRectangleOnScreen(android.graphics.Rect(0, 0, width, height))
+                }
+                return false
+            }
+            validateLogged += { !set.done || valid() }
+            var lastTap = -700L
+            fun toggle(allowUndo: Boolean): Boolean {
+                val now = SystemClock.uptimeMillis()
+                if (now - lastTap < 700 || (set.done && !allowUndo) || (!set.done && !valid())) return false
+                lastTap = now
+                set.done = !set.done
+                save(); paintTick(); paint(); updateNext()
+                if (set.done && draft.restsAfter(index, setIndex)) startRest(ex)
+                return true
+            }
+            rowActions[index to setIndex] = ::toggle
+            tick.setOnClickListener { toggle(true) }
+            identity.addView(tick, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(6) })
+            paintTick()
             paint()
+            if (set.clientId == reviewSetId) reps.post {
+                reps.requestFocus()
+                setRow.requestRectangleOnScreen(android.graphics.Rect(0, 0, setRow.width, setRow.height), true)
+            }
         }
         val actions = row(block)
         fun rerender() { save(); workoutActive((page.parent as ScrollView).scrollY) }
@@ -381,7 +543,6 @@ internal fun MainActivity.workoutActive(scrollTo: Int = 0) {
     val notes = field(getString(R.string.workout_notes), draft.notes)
     notes.setSingleLine(false); notes.maxLines = 4
     notes.onChange { draft.notes = notes.value().take(1000); save() }
-    button(getString(R.string.workout_finish), primary = true) { finishWorkout(draft) }.apply { minHeight = dp(56); textSize = 17f }
     button(getString(R.string.workout_discard), look = ActionTone.TEXT) {
         confirmSheet(R.string.workout_discard, R.string.workout_discard_confirm) {
             WorkoutDraft.clear(this)
@@ -405,38 +566,41 @@ private fun MainActivity.startRest(ex: LiftExercise) {
 /** The rest timer docked under the page: large countdown, −15 s, +15 s and Skip. Hidden when no rest runs. */
 private fun MainActivity.restBar() {
     val shell = (page.parent as ScrollView).parent as LinearLayout
+    val compact = resources.configuration.screenWidthDp < 360 || resources.configuration.fontScale > 1.3f
     val bar = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        orientation = if (compact) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
         background = raisedSurface(hero = true).apply { cornerRadius = 0f }
         setPadding(dp(18), dp(10), dp(18), dp(10))
         visibility = View.GONE
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
     }
     shell.addView(bar, LinearLayout.LayoutParams(-1, -2))
-    val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-    bar.addView(column, LinearLayout.LayoutParams(0, -2, 1f))
-    text(getString(R.string.rest_title).uppercase(locale), 12, getColor(R.color.on_hero), column).apply { letterSpacing = .14f; setPadding(0, 0, 0, 0) }
-    val countdown = TextView(this).apply {
-        textSize = 36f; instrumentType(numeric = true); setTextColor(getColor(R.color.signal))
-        column.addView(this)
+    val label = LinearLayout(this).apply {
+        orientation = if (compact) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_VERTICAL
     }
+    bar.addView(label, if (compact) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, -2, 1f))
+    text(getString(R.string.rest_title).uppercase(locale), 12, getColor(R.color.on_hero), label).apply {
+        letterSpacing = .14f; setPadding(0, 0, if (compact) dp(8) else 0, 0)
+    }
+    val countdown = TextView(this).apply {
+        textSize = if (compact) 20f else 32f
+        instrumentType(numeric = true); setTextColor(getColor(R.color.signal))
+        label.addView(this)
+    }
+    val controls = if (compact) row(bar, center = true) else bar
     fun key(label: String, description: Int, action: () -> Unit) = styleButton(android.widget.Button(this), false, ActionTone.SECONDARY).apply {
-        text = label; contentDescription = getString(description); textSize = 15f; minWidth = dp(56); minimumWidth = dp(56)
-        setPadding(dp(12), 0, dp(12), 0)
+        text = label; contentDescription = getString(description); textSize = 15f
+        minHeight = dp(48); minWidth = dp(48); minimumWidth = dp(48)
+        setPadding(dp(8), dp(6), dp(8), dp(6))
         background = shape(getColor(R.color.hero_top), 10, getColor(R.color.on_hero)); setTextColor(getColor(R.color.on_hero))
         setOnClickListener { action() }
-        bar.addView(this, LinearLayout.LayoutParams(-2, dp(48)).apply { marginStart = dp(6) })
+        controls.addView(this, LinearLayout.LayoutParams(if (compact) 0 else -2, -2, if (compact) 1f else 0f)
+            .apply { marginStart = dp(6) })
     }
-    fun adjust(delta: Int) {
-        timerCommand(TimerService.ADJUST, delta)
-        val draft = WorkoutDraft.load(this) ?: return
-        draft.exercises.filter { it.id == restExercise }.forEach { it.rest = (it.rest + delta).coerceIn(15, 900) }
-        restExercise?.let { id -> draft.exercises.firstOrNull { it.id == id }?.let {
-            getSharedPreferences("workout", Context.MODE_PRIVATE).edit().putInt("rest_$id", it.rest).apply() } }
-        WorkoutDraft.save(this, draft)
-    }
-    key("−15", R.string.rest_minus) { adjust(-15) }
-    key("+15", R.string.rest_plus) { adjust(15) }
+    key("−15", R.string.rest_minus) { timerCommand(TimerService.ADJUST, -15) }
+    key("+15", R.string.rest_plus) { timerCommand(TimerService.ADJUST, 15) }.tag = "workout-rest-more"
     key(getString(R.string.rest_skip), R.string.rest_skip) { timerCommand(TimerService.SKIP) }
     ticker(countdown) {
         val resting = TimerState.running && TimerState.kind == "rest"
@@ -507,6 +671,7 @@ private fun MainActivity.workoutSummary(draft: WorkoutDraft, durationMs: Long?, 
         })
         text(getString(R.string.workout_duration), 13, getColor(R.color.on_hero), hero)
     }
+    afterWorkoutReflection(draft, page)
     statGrid(listOf(Triple(getString(R.string.workout_sets_done), done.sumOf { it.second.size }.toString(), ""),
         Triple(getString(R.string.workout_volume), metricNumber(volume, "load_kg", locale), getString(R.string.unit_kg)),
         Triple(getString(R.string.workout_records), records.toString(), ""),

@@ -28,9 +28,10 @@ class TodayWidget : AppWidgetProvider() {
         internal fun reload(context: Context): Boolean {
             val account = context.todayAccount() ?: return false
             val revision = todayRevision(account)
-            val language = if (context.resources.configuration.locales[0].language == "bg") "bg" else "en"
-            val body = api(account.server, "/api/me/today?day=${todayLocal()}&language=$language", token = account.token)
-            return context.saveToday(org.json.JSONObject(body), account, revision)
+            val day = todayLocal()
+            val language = context.todayLanguage()
+            val body = api(account.server, "/api/me/today?day=$day&language=$language", token = account.token)
+            return context.saveToday(org.json.JSONObject(body), account, revision, day, language)
         }
 
         @Synchronized fun refresh(context: Context) {
@@ -47,7 +48,12 @@ class TodayWidget : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_root, open(60, "today"))
             views.setOnClickPendingIntent(R.id.widget_check_in, open(61, "checkin"))
             val signedIn = context.getSharedPreferences("account", Context.MODE_PRIVATE).getString("token", "").orEmpty().isNotEmpty()
-            val today = context.cachedToday()?.first?.takeIf { signedIn && it.optString("day") == todayLocal() }
+            val today = context.cachedToday()?.first
+            val locale = context.resources.configuration.locales[0]
+            // The launcher may keep this view until the next widget update.
+            val title = context.getString(R.string.ui_today)
+            val date = today?.let { localDate(it.getString("day"), locale) }
+            views.setTextViewText(R.id.widget_title, if (date == null) title else "$title · $date")
             if (today == null) {
                 views.setTextViewText(R.id.widget_readiness, context.getString(if (signedIn) R.string.today_no_data else R.string.widget_signed_out))
                 views.setViewVisibility(R.id.widget_checkin, View.GONE)
@@ -74,7 +80,6 @@ class TodayWidget : AppWidgetProvider() {
             views.setViewVisibility(R.id.widget_checkin, View.VISIBLE)
             views.setViewVisibility(R.id.widget_check_in, if (checked) View.GONE else View.VISIBLE)
             val food = today.optJSONObject("nutrition")
-            val locale = context.resources.configuration.locales[0]
             val eatenObj = food?.optJSONObject("eaten")
             val eatenKcal = eatenObj?.optDouble("kcal")
             if (eatenObj == null || eatenKcal == null || eatenKcal.isNaN()) {

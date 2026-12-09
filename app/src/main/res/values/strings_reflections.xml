@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reflection_history">Workout reflections</string>
+    <string name="reflection_private">Private. Saved on this phone.</string>
+    <string name="reflection_empty">After a workout, you can save how it felt here.</string>
+    <string name="reflection_before_prompt">How do you feel before training?</string>
+    <string name="reflection_before_value">Before training · %1$s</string>
+    <string name="reflection_after_prompt">How did the workout feel?</string>
+    <string name="reflection_after_value">After training · %1$s</string>
+    <string name="reflection_low_energy">Low energy</string>
+    <string name="reflection_steady">Steady</string>
+    <string name="reflection_energized">Energized</string>
+    <string name="reflection_easy">Easy</string>
+    <string name="reflection_manageable">Manageable</string>
+    <string name="reflection_too_hard">Too hard</string>
+    <string name="reflection_selected">%1$s · Selected</string>
+    <string name="reflection_previous">On %1$s, the same exercises, reps and weights felt: %2$s.</string>
+    <string name="reflection_remove">Remove response</string>
+    <string name="reflection_clear_all">Clear workout reflections</string>
+    <string name="reflection_clear_confirm">Delete all saved workout reflections for this account from this phone?</string>
+</resources>

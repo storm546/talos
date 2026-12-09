@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guest_practice_pin">Закачете практика</string>
+    <string name="guest_practice_change">Сменете закачената практика</string>
+    <string name="guest_practice_remove">Откачете практиката</string>
+    <string name="guest_practice_local">Изборът се запазва на този телефон в режим за гости.</string>
+    <string name="guest_practice_resume">Продължете · %1$s</string>
+    <string name="guest_practice_next">За следващия път · %1$s</string>
+    <string name="guest_practice_equipment">Използвайте свободна стена и стабилен стол без колелца.</string>
+</resources>

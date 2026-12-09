@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reflection_history">Записки за тренировките</string>
+    <string name="reflection_private">Лично. Пази се на този телефон.</string>
+    <string name="reflection_empty">След тренировка можеш да запишеш тук как си я усетил.</string>
+    <string name="reflection_before_prompt">Как се чувстваш преди тренировка?</string>
+    <string name="reflection_before_value">Преди тренировка · %1$s</string>
+    <string name="reflection_after_prompt">Как усети тренировката?</string>
+    <string name="reflection_after_value">След тренировка · %1$s</string>
+    <string name="reflection_low_energy">С малко енергия</string>
+    <string name="reflection_steady">Горе-долу добре</string>
+    <string name="reflection_energized">С много енергия</string>
+    <string name="reflection_easy">Лека</string>
+    <string name="reflection_manageable">По силите ми</string>
+    <string name="reflection_too_hard">Твърде тежка</string>
+    <string name="reflection_selected">%1$s · Избрано</string>
+    <string name="reflection_previous">На %1$s изпълни същите упражнения, повторения и тежести. Усещане: %2$s.</string>
+    <string name="reflection_remove">Премахни отговора</string>
+    <string name="reflection_clear_all">Изчисти записките за тренировките</string>
+    <string name="reflection_clear_confirm">Да се изтрият ли всички записки за тренировките на този акаунт от този телефон?</string>
+</resources>

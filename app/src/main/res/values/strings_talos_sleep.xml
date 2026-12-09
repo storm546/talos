@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="checkin_audience">You, coaches in your club, and server administrators can view a saved check-in.</string>
+    <string name="sleep_detail_intro">See your time in bed from the bedtime and wake time in your check-ins.</string>
+    <string name="sleep_log">Open today’s check-in</string>
+    <string name="sleep_health_connect_hint">Enter your times by hand or use Fill from Health Connect in the check-in.</string>
+    <string name="sleep_loading">Loading sleep history…</string>
+    <string name="sleep_unavailable">Sleep history is unavailable. You can still open the check-in.</string>
+    <string name="sleep_retry">Retry history</string>
+    <string name="sleep_time_in_bed">Average time in bed</string>
+    <string name="sleep_week_average">Last 7 nights</string>
+    <string name="sleep_reference_average">Previous 28 nights</string>
+    <string name="sleep_nights_logged">Nights with times: %1$d of %2$d</string>
+    <string name="sleep_none">No entries</string>
+    <string name="sleep_last_week">Last 7 check-in dates</string>
+    <string name="sleep_duration">%1$d h %2$02d min</string>
+    <string name="sleep_missing">No times recorded</string>
+    <string name="sleep_time_range">Bedtime %1$s · Wake time %2$s</string>
+    <string name="sleep_history_source">History comes from saved check-ins. The original source of the times is unavailable.</string>
+</resources>

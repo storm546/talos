@@ -29,9 +29,13 @@ import kotlin.math.roundToInt
 
 internal data class Analysis(val landing: JumpAnalyzer.Analysis, val truncated: Boolean,
     val preview: Bitmap, val previewUnclear: Boolean, val frames: List<Frame>, val timesUs: List<Long>,
-    val uri: Uri, val aspect: Float, val clipMs: Long?, val launchImage: Bitmap?) {
+    val uri: Uri, val aspect: Float, val clipMs: Long?, val launchImage: Bitmap?,
+    val recordingStart: java.time.ZonedDateTime? = null) {
     val metrics get() = landing.metrics
     val contactFound get() = landing.contactMs != null
+    val observation get() = recordingStart?.let { start ->
+        landing.takeoffMs?.let { start.plusNanos(it * 1_000_000L).toOffsetDateTime().withNano(0) }
+    }
 }
 
 /** Decode only the requested frame; retained results keep timestamps and poses, not a bitmap per frame. */

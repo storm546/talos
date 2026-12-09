@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hc_observation">%1$s · %2$s · %3$s</string>
+    <string name="hc_link_title">Use this phone\'s health data?</string>
+    <string name="hc_link_message">Health Connect belongs to this phone, not to a Talos account. Confirm only if the readings on this phone are those of the athlete signed in now. This replaces a link to any other account.</string>
+    <string name="hc_link_confirm">These readings are mine</string>
+    <string name="hc_link_sign_in">Sign in to use Health Connect. You can still type the values in.</string>
+    <string name="hc_unlink">Disconnect from this account</string>
+    <string name="hc_unlinked">Disconnected. Android permissions are unchanged.</string>
+</resources>

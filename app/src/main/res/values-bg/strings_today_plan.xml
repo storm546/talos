@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="today_start_plan">Започнете днешния план</string>
+    <string name="today_start_lighter">Започнете по-леката тренировка</string>
+    <string name="today_choose_plan">Изберете тренировка за днес</string>
+    <string name="today_view_rest">Вижте деня за почивка</string>
+    <string name="today_open_workouts">Отворете тренировките</string>
+    <string name="day_plan_saved">Използвате запазения план за днес. Възможно е да има промени от клуба.</string>
+    <string name="day_plan_unavailable">Планът за днес не е наличен.</string>
+    <string name="day_plan_progress_unavailable">Записаните серии не са налични.</string>
+    <string name="today_briefing_more">Прочетете съвета за деня</string>
+    <string name="today_briefing_less">Покажете по-малко</string>
+</resources>

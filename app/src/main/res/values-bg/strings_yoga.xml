@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="yoga_title">Йога</string>
+    <string name="yoga_standing_preview">Прочетете трите стъпки, докато седите. Оставете телефона по време на практиката и отбележете края в приложението, след като седнете отново.</string>
+    <string name="yoga_tool_note">Леки движения или тиха почивка във Вашия ритъм</string>
+    <string name="yoga_intro">Изберете практика, която Ви е удобна днес. Правете малки движения. Ако Ви заболи или се почувствате нестабилно, спрете и изберете друг вариант.</string>
+    <string name="yoga_seated">Практика в седнало положение</string>
+    <string name="yoga_seated_setup">Използвайте стабилен стол без колелца, обичайната си седалка с опора или инвалидната си количка. Останете в седнало положение.</string>
+    <string name="yoga_standing">Практика в изправено положение с опора</string>
+    <string name="yoga_standing_setup">Изберете този вариант, ако днес се чувствате стабилно в изправено положение. Използвайте неподвижен плот или парапет, за който можете да се държите с две ръце.</string>
+    <string name="yoga_quiet">Тиха практика</string>
+    <string name="yoga_quiet_setup">Останете в удобно положение. Можете да запазите покой и да дишате както обикновено.</string>
+    <string name="yoga_begin">Започнете · %1$s</string>
+    <string name="yoga_privacy">Практиката работи без интернет. Talos не запазва запис за нея.</string>
+    <string name="yoga_settle">Заемете начално положение</string>
+    <string name="yoga_seated_settle">Седнете удобно с опора за стъпалата. Оставете ръцете си в удобно положение. Дишайте както обикновено.</string>
+    <string name="yoga_shoulders">Отпуснете раменете</string>
+    <string name="yoga_seated_shoulders">Оставете ръцете отпуснати. Повдигнете леко раменете, после ги отпуснете. Можете да направите по-малко движение или да го пропуснете.</string>
+    <string name="yoga_knees">Леко сгъване на коленете</string>
+    <string name="yoga_standing_settle">Застанете с лице към неподвижен плот или парапет и се хванете с две ръце. Дръжте и двете стъпала на пода. Ако се почувствате нестабилно, спрете и изберете седналата или тихата практика.</string>
+    <string name="yoga_standing_knees">Продължете да се държите за опората. Сгънете леко и двете колена, после бавно се изправете. Дръжте и двете стъпала на пода през цялото време.</string>
+    <string name="yoga_standing_rest">Задръжте се за опората и направете пауза. Когато сте готови, седнете, ако Ви е удобно.</string>
+    <string name="yoga_quiet_settle">Останете в сегашното си положение, ако Ви е удобно. Можете да държите очите си отворени или затворени.</string>
+    <string name="yoga_notice">Обърнете внимание на нещо около Вас</string>
+    <string name="yoga_quiet_notice">Насочете вниманието си към нещо, което усещате, например повърхността под Вас или звук наблизо. Останете така, колкото желаете.</string>
+    <string name="yoga_rest">Починете си за момент</string>
+    <string name="yoga_rest_instruction">Направете пауза в удобно положение. Продължете, когато сте готови.</string>
+    <string name="yoga_next">Следваща стъпка</string>
+    <string name="yoga_previous">Предишна стъпка</string>
+    <string name="yoga_finish">Завършете практиката</string>
+    <string name="yoga_finished">Практиката приключи</string>
+    <string name="yoga_end">Спрете практиката тук</string>
+    <string name="yoga_choices">Към вариантите за йога</string>
+</resources>

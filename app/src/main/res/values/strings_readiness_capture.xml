@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rd_capture_unknown">Capture date unknown. This jump will stay in your history.</string>
+    <string name="rd_capture_observed">Recorded on %1$s.</string>
+</resources>

@@ -40,6 +40,7 @@ import androidx.camera.video.VideoCapture
 import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import java.time.ZonedDateTime
 import jumpscan.core.Frame
 import java.io.File
 import java.util.concurrent.Executors
@@ -392,11 +393,15 @@ class JumpCaptureActivity : ComponentActivity() {
         start.isEnabled = true
         pick.isEnabled = false
         status.setText(R.string.jump_capture_starting)
+        var observedStart: ZonedDateTime? = null
         runCatching {
             recording = mode.video.output.prepareRecording(this, FileOutputOptions.Builder(file).build())
                 .start(ContextCompat.getMainExecutor(this)) { event ->
                     when (event) {
-                        is VideoRecordEvent.Start -> startedAt = SystemClock.uptimeMillis()
+                        is VideoRecordEvent.Start -> {
+                            startedAt = SystemClock.uptimeMillis()
+                            observedStart = ZonedDateTime.now()
+                        }
                         is VideoRecordEvent.Finalize -> {
                             recording = null
                             finishingClip = false
@@ -416,7 +421,8 @@ class JumpCaptureActivity : ComponentActivity() {
                                     if (event.hasError() && !discardClip) cameraError()
                                 }
                             } else {
-                                setResult(Activity.RESULT_OK, Intent().putExtra("clip", file.name).putExtra("fps", mode.fps))
+                                setResult(Activity.RESULT_OK, Intent().putExtra("clip", file.name).putExtra("fps", mode.fps)
+                                    .putExtra("observed_start", observedStart?.toString()))
                                 finish()
                             }
                         }

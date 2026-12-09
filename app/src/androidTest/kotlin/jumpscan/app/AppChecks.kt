@@ -86,6 +86,10 @@ class AppChecks : Instrumentation() {
                 setupAndFigureChecks(this)
             }
             else if (only == "council-workout") workoutRecoveryChecks(this)
+            else if (only == "workout-active") workoutActiveChecks(this)
+            else if (only == "workout-form-handoff") workoutFormChecks(this)
+            else if (only == "readiness-jump") { readinessChecks(); readinessJumpRecreationChecks() }
+            else if (only == "today-plan") { todayChecks(this); weekChecks(this, capture = true); yogaChecks(this) }
             else if (only == "council-diary") diaryRestoreChecks(this)
             else if (only == "council-erasure") erasedReplayChecks(this, requireNotNull(fixtureServer))
             else if (only == "everyday") everydayChecks(this)

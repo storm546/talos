@@ -30,6 +30,7 @@ internal object Tools {
     val trainingTools = listOf(
         Tool("timer", R.string.timer_title, R.string.tool_timer_note, "timer", local = true) { intervalTimer() },
         Tool("calculators", R.string.calc_title, R.string.tool_calc_note, "plates", local = true) { calculators() },
+        Tool("yoga", R.string.yoga_title, R.string.yoga_tool_note, "hinge", local = true) { yogaHome() },
         Tool("cardio", R.string.ft_cardio, R.string.tool_cardio_note, "route", local = true) { cardioHome() })
     val you = listOf(
         Tool("checkin", R.string.checkin_title, R.string.tool_checkin_note, "checkin") { checkin() },
@@ -73,6 +74,8 @@ internal fun MainActivity.guestTraining() {
     starterWorkoutCard(page)
     if ("eating_disorder" !in selectedStarterConditions()) {
         toolList(R.string.section_training_tools, Tools.trainingTools, tagPrefix = "guest-tool")
+    } else {
+        button(getString(R.string.yoga_title), look = ActionTone.TONAL) { yogaHome() }.tag = "guest-tool-yoga"
     }
     button(getString(R.string.sign_in), look = ActionTone.TEXT) { login() }.tag = "guest-training-sign-in"
 }

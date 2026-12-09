@@ -5,6 +5,7 @@
     <string name="today_evening">Good evening</string>
     <string name="today_greeting_named">%1$s, %2$s</string>
     <string name="today_updated">Updated %1$s</string>
+    <string name="today_saved_loading">Saved at %1$s. Updating…</string>
     <string name="today_offline">Offline. Showing what was saved at %1$s.</string>
     <string name="today_offline_empty">Offline. The phone tools below work without a network.</string>
     <string name="today_loading">Loading your day…</string>

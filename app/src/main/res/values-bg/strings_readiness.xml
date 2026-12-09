@@ -59,6 +59,12 @@
     <string name="rd_delete">Изтрийте</string>
     <string name="rd_load_chart">Дневно натоварване, последните 28 дни (усилие × минути)</string>
     <string name="rd_week_load">Натоварване за 7 дни</string>
+    <string name="rd_mark_no_training">Попълни като почивен ден</string>
+    <string name="rd_logged_rest">Почивен ден</string>
+    <string name="rd_logged_days">Записи за %1$d от %2$d дни</string>
+    <string name="rd_load_values">Дневно натоварване</string>
+    <string name="rd_load_unlogged">Няма запис</string>
+    <string name="rd_load_empty">Няма записи за натоварването през този период.</string>
     <string name="rd_monotony">Монотонност</string>
     <string name="rd_strain">Напрежение</string>
     <string name="rd_ratio">Съотношение 7 / 28 дни</string>

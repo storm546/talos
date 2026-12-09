@@ -2,6 +2,7 @@ package jumpscan.app
 
 import android.app.Instrumentation
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
@@ -13,6 +14,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import org.json.JSONObject
 import java.io.File
+import java.time.LocalDate
+import java.util.Locale
 
 /** A `today` answer shaped like the server's (SPEC 10.2), for checks that must not depend on a network. */
 internal fun todayFixture(): JSONObject = JSONObject("""{"day":"${todayLocal()}","role":"athlete",
@@ -56,7 +59,30 @@ internal fun todayChecks(test: Instrumentation) {
         .putString("name", "Ana Test").putLong("user_id", 7).commit()
     today.edit().clear().commit()
     val requestAccount = checkNotNull(context.todayAccount())
-    check(context.saveToday(todayFixture(), requestAccount))
+    val localDay = todayLocal()
+    val yesterday = LocalDate.parse(localDay).minusDays(1).toString()
+    val localLanguage = context.todayLanguage()
+    val otherLanguage = if (localLanguage == "bg") "en" else "bg"
+    val otherContext = context.createConfigurationContext(Configuration(context.resources.configuration).apply {
+        setLocale(Locale.forLanguageTag(otherLanguage))
+    })
+    val reply = todayFixture().put("language", localLanguage)
+    check(context.saveToday(reply, requestAccount))
+    check(context.cachedToday()?.first?.optString("language") == localLanguage)
+    check(otherContext.cachedToday() == null) { "A cache from another language was reused" }
+    check(!context.saveToday(todayFixture().put("language", otherLanguage), requestAccount))
+    check(!context.saveToday(reply, requestAccount, day = yesterday)) { "A refresh started yesterday was accepted" }
+    val oldReply = todayFixture().put("day", yesterday).put("language", localLanguage)
+    check(!context.saveToday(oldReply, requestAccount, day = yesterday))
+    check(context.cachedToday()?.first?.optString("day") == localDay) { "A late reply replaced today's cache" }
+    today.edit().putString("scoped_body", oldReply.toString()).commit()
+    check(context.cachedToday() == null) { "Yesterday's persisted cache was reused" }
+    test.runOnMainSync {
+        val widget = TodayWidget.views(context).apply(context, FrameLayout(context))
+        check(widget.findViewById<TextView>(R.id.widget_readiness).text == context.getString(R.string.today_no_data))
+        check(widget.findViewById<View>(R.id.widget_finding).visibility == View.GONE)
+    }
+    check(context.saveToday(reply, requestAccount))
     account.edit().putString("token", "different-fixture").putLong("user_id", 8).commit()
     check(context.cachedToday() == null)
     check(!context.saveToday(todayFixture(), requestAccount))
@@ -72,7 +98,7 @@ internal fun todayChecks(test: Instrumentation) {
             test.runOnMainSync { keys = walk(host.page.findViewWithTag<LinearLayout>("today-cards")) }
             return keys
         }
-        val metricRows = listOf("plan", "checkin", "weight", "records", "messages")
+        val metricRows = listOf("plan", "checkin", "sleep", "weight", "records", "messages")
         check(test.screenOf(host, "home") == "home")
         check(cardOrder() == listOf("readiness", "figure") + metricRows) { "default order: ${cardOrder()}" }
         var shown = emptyList<String>()
@@ -80,7 +106,9 @@ internal fun todayChecks(test: Instrumentation) {
         test.runOnMainSync { check(host.page.findViewWithTag<View>("card-readiness").contentDescription.contains(host.getString(R.string.rd_good))) }
         test.runOnMainSync {
             val cards = host.page.findViewWithTag<LinearLayout>("today-cards")
-            check(cards.indexOfChild(cards.findViewWithTag<View>("today-briefing")) == 1)
+            val readiness = checkNotNull(cards.findViewWithTag<ViewGroup>("card-readiness"))
+            check(readiness.findViewWithTag<TextView>("today-primary-action").text == host.getString(R.string.today_start_plan))
+            check(cards.indexOfChild(readiness) < cards.indexOfChild(cards.findViewWithTag<View>("today-briefing")))
             val figure = checkNotNull(cards.findViewWithTag<View>("card-figure"))
             for ((label, reading) in listOf(
                 R.string.figure_kcal to "${metricNumber(1480.0, "kcal", host.locale)}/${metricNumber(2200.0, "kcal", host.locale)} ${host.getString(R.string.unit_kcal)}",
@@ -93,9 +121,20 @@ internal fun todayChecks(test: Instrumentation) {
                 check(matches.single().isClickable) { "missing figure action: $reading" }
             }
         }
+        test.runOnMainSync {
+            host.page.tag = yesterday // The app was paused while the date changed.
+            check(host.refreshTodayAfterDateChange())
+            check(host.page.tag == localDay)
+            check(!host.refreshTodayAfterDateChange())
+            val status = host.page.findViewWithTag<TextView>("today-status").text.toString()
+            check(status.startsWith(localDate(localDay, host.locale)))
+            check(host.getString(R.string.today_saved_loading, "TIME").substringAfter("TIME") in status) {
+                "The saved cache appeared freshly updated before the request finished: $status"
+            }
+        }
         for (expected in listOf("Recovered well", host.wellbeingAverage(18.0), "Back squat", host.short(64.3),
                 host.getString(R.string.today_messages_unread, 2), host.getString(R.string.today_quick_photo),
-                host.getString(R.string.today_check_in), host.getString(R.string.workout_title), host.getString(R.string.ui_technique)))
+                host.getString(R.string.today_check_in), host.getString(R.string.today_sleep), host.getString(R.string.ui_technique)))
             check(shown.any { expected in it }) { "missing $expected in $shown" }
         // The figure-off preference substitutes nutrition and training rings; the metric rows stay available.
         test.runOnMainSync { today.edit().putString("figure", "off").apply(); host.home() }
@@ -107,7 +146,7 @@ internal fun todayChecks(test: Instrumentation) {
         test.runOnMainSync { host.finish() }
         host = test.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         check(test.screenOf(host, "home") == "home")
-        check(cardOrder() == listOf("readiness", "figure", "checkin", "plan", "records", "messages")) { "stored order: ${cardOrder()}" }
+        check(cardOrder() == listOf("readiness", "figure", "checkin", "plan", "sleep", "records", "messages")) { "stored order: ${cardOrder()}" }
         test.runOnMainSync { shown = texts(host.page) }
         check(shown.any { it.equals(host.getString(R.string.today_hidden), ignoreCase = true) }) { "no hidden list in $shown" }
         context.hideCard("weight", false)
@@ -124,6 +163,7 @@ internal fun todayChecks(test: Instrumentation) {
             val widget = TodayWidget.views(context).apply(context, FrameLayout(context))
             fun label(id: Int) = widget.findViewById<TextView>(id).also { check(it.visibility == View.VISIBLE) }.text.toString()
             check(host.getString(R.string.rd_good) in label(R.id.widget_readiness))
+            check(localDate(localDay, host.locale) in label(R.id.widget_title))
             check(label(R.id.widget_checkin) == host.getString(R.string.widget_checkin_done))
             check(label(R.id.widget_finding) == "Recovered well")
             check(label(R.id.widget_kcal) == host.getString(R.string.widget_kcal,

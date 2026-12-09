@@ -15,12 +15,32 @@ object NightHeartRate {
     fun restingEstimate(samples: List<Pair<Long, Double>>): Int? {
         val sorted = samples.filter { it.second.isFinite() && it.second > 0 }.sortedBy { it.first }
         var lowest: Double? = null
+        var end = 0
+        var total = 0.0
         for (start in sorted.indices) {
-            val window = sorted.subList(start, sorted.size).takeWhile { it.first < sorted[start].first + WINDOW_MS }
-            if (window.size < MIN_SAMPLES) continue
-            val mean = window.sumOf { it.second } / window.size
-            if (lowest == null || mean < lowest) lowest = mean
+            while (end < sorted.size && sorted[end].first - sorted[start].first < WINDOW_MS) {
+                total += sorted[end].second
+                end++
+            }
+            val count = end - start
+            if (count >= MIN_SAMPLES) {
+                val mean = total / count
+                if (lowest == null || mean < lowest) lowest = mean
+            }
+            total -= sorted[start].second
         }
         return lowest?.let { Math.round(it).toInt() }
     }
+
+    /**
+     * Estimate from one publisher. Prefer the sleep publisher when it has a usable window,
+     * then the publisher with the most distinct valid timestamps. Drop conflicts at a timestamp.
+     */
+    fun fromPublisher(samples: Map<String, List<Pair<Long, Double>>>, sleepPublisher: String): Pair<Int, String>? =
+        samples.mapNotNull { (publisher, readings) ->
+            val unique = readings.filter { it.second.isFinite() && it.second > 0 }.groupBy { it.first }
+                .mapNotNull { (at, values) -> values.map { it.second }.distinct().singleOrNull()?.let { at to it } }
+            restingEstimate(unique)?.let { Triple(it, publisher, unique.size) }
+        }.minWithOrNull(compareBy<Triple<Int, String, Int>> { it.second != sleepPublisher }
+            .thenByDescending { it.third }.thenBy { it.second })?.let { it.first to it.second }
 }

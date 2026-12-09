@@ -127,6 +127,7 @@ internal fun healthChecks(test: Instrumentation) {
     account.edit().clear().putString("server", "http://127.0.0.1:9").putString("token", "fixture")
         .putString("name", "Ana Test").putLong("user_id", 7).commit()
     today.edit().clear().commit(); health.edit().clear().commit()
+    check(context.linkHealth(checkNotNull(context.todayAccount())))
     var host = test.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
     try {
         // Denied or revoked (the run script revokes before the checks): nothing is read, the Profile row offers to
@@ -266,7 +267,46 @@ internal fun healthScopeCheck(test: Instrumentation) {
             check(context.handledSessions().isEmpty())
             signIn(41)
             check(context.handledSessions() == listOf(session))
+
+            // Health records belong to one confirmed (server, athlete) at a time.
+            val owner = signIn(41)
+            check(!context.healthLinked(owner))
+            check(context.linkHealth(owner) && context.healthLinked(owner))
+            val other = signIn(42)
+            check(!context.healthLinked(other) && !context.healthLinked(owner) && !context.linkHealth(owner))
+            check(!context.healthLinked(signIn(41, "http://127.0.0.1:10")))
+            check(context.healthLinked(signIn(41)))
+            check(context.linkHealth(signIn(42)) && context.healthLinked())
+            check(!context.healthLinked(signIn(41))) { "a replaced link came back" }
+            check(!context.linkHealth(signIn(0)) && !context.healthLinked())
+            val previous = signIn(42)
+            account.edit().putString("token", "next-token").apply()
+            check(!context.healthLinked(previous) && !context.linkHealth(previous) && context.healthLinked())
+            context.unlinkHealth()
+            check(!context.healthLinked())
+            account.edit().remove("token").apply()
+            check(context.todayAccount() == null && !context.healthLinked())
         }
+        test.runOnMainSync {
+            account.edit().putString("token", "profile-fixture").putLong("user_id", 41).commit()
+            host.profile()
+            check(checkNotNull(host.page.findViewWithTag<View>("profile-current-server")).performClick())
+        }
+        fun tapDialog(label: Int) {
+            val name = host.getString(label)
+            val deadline = SystemClock.uptimeMillis() + 4000
+            while (SystemClock.uptimeMillis() < deadline) {
+                val control = test.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(name)
+                    ?.firstOrNull { it.isClickable && it.text?.toString()?.equals(name, ignoreCase = true) == true }
+                if (control?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) == true) return
+                SystemClock.sleep(80)
+            }
+            error("Missing server dialog action $name")
+        }
+        check(context.todayAccount()?.token == "profile-fixture")
+        tapDialog(R.string.profile_switch_server)
+        tapDialog(R.string.cancel)
+        check(context.todayAccount()?.token == "profile-fixture" && test.screenOf(host, "profile") == "profile")
     } finally {
         test.runOnMainSync {
             account.edit().remove("server").remove("user_id").remove("token").apply()
@@ -290,6 +330,7 @@ internal class HealthStudio(private val test: Instrumentation, private val serve
             .putString("name", user.getString("name")).putLong("user_id", user.getLong("id")).commit()
         context.getSharedPreferences("today", 0).edit().clear().commit()
         context.getSharedPreferences("health", 0).edit().clear().commit()
+        check(context.linkHealth(checkNotNull(context.todayAccount())))
         val host = test.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         val language = host.resources.configuration.locales[0].language
         fun shot(name: String) {

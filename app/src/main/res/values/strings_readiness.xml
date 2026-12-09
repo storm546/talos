@@ -55,10 +55,16 @@
     <string name="rd_minutes">Minutes</string>
     <string name="rd_rpe">How hard, 0–10</string>
     <string name="rd_save_session">Save session</string>
+    <string name="rd_mark_no_training">Fill as a rest day</string>
+    <string name="rd_logged_rest">Rest day</string>
     <string name="rd_session_invalid">Enter minutes 0–600 and effort from 0 to 10.</string>
     <string name="rd_delete">Delete</string>
     <string name="rd_load_chart">Daily load, last 28 days (effort × minutes)</string>
     <string name="rd_week_load">7-day load</string>
+    <string name="rd_logged_days">%1$d of %2$d days logged</string>
+    <string name="rd_load_values">View daily load</string>
+    <string name="rd_load_unlogged">No entry</string>
+    <string name="rd_load_empty">No load entries for this period.</string>
     <string name="rd_monotony">Monotony</string>
     <string name="rd_strain">Strain</string>
     <string name="rd_ratio">7 / 28-day ratio</string>

@@ -179,7 +179,7 @@ internal class CaptureChecks(private val test: Instrumentation) {
                     SystemClock.sleep(100)
                 }; error("Timed out waiting for analysed frames")
             }
-            test.runOnMainSync { call(main, "startAnalysis", clip(30), "full", null, null) }
+            test.runOnMainSync { call(main, "startAnalysis", clip(30), "full", null, null, false, null) }
             awaitState(90000) { (scan(main.page)?.scanFraction ?: -1f) >= 0 }
             movie("analysis-scan") { shot("analysis") }
             awaitState(150000) { (scan(main.page)?.scanFraction ?: 1f) >= .87f }

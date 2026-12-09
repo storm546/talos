@@ -236,10 +236,17 @@ internal fun MainActivity.dayRings(data: JSONObject?, notes: (String) -> List<JS
             if (proteinGoal != null) getString(R.string.today_ring_protein, metricNumber(proteinGoal, "kcal", locale)) else getString(R.string.macro_protein_short), protein)
     }
     if (load != null) {
-        val acute = load.optJSONObject("acute_load")?.optDouble("load") ?: load.optJSONArray("daily").doubles().sum()
+        val report = load.optJSONObject("acute_load")
+        val coverage = report?.optInt("logged_days", -1)?.takeIf { it >= 0 }
+        val acute = report?.optDouble("load") ?: load.optJSONArray("daily").doubles().sum()
         val usual = load.optJSONObject("chronic_load")?.optDouble("weekly_load")?.takeIf { it.isFinite() && it > 0 }
-        ring("training", "card-training", usual?.let { acute / it / 1.5 }, usual != null && acute > usual * 1.3, metricNumber(acute, "kcal", locale),
-            if (usual != null) getString(R.string.today_ring_load, metricNumber(usual, "kcal", locale)) else getString(R.string.today_load_7d), acute)
+        val label = when {
+            coverage != null && coverage < 7 -> getString(R.string.rd_logged_days, coverage, 7)
+            usual != null -> getString(R.string.today_ring_load, metricNumber(usual, "kcal", locale))
+            else -> getString(R.string.today_load_7d)
+        }
+        ring("training", "card-training", usual?.takeIf { coverage == null || coverage == 7 }?.let { acute / it / 1.5 },
+            false, if (coverage == 0) "—" else metricNumber(acute, "kcal", locale), label, acute.takeUnless { coverage == 0 })
     }
 }
 
@@ -280,12 +287,19 @@ internal fun MainActivity.metricRows(keys: List<String>, data: JSONObject?, note
     fun add(key: String, reading: String?, unit: String?, picture: View? = null, sub: String? = null) {
         if (!first) divider(group)
         first = false
-        metricRow(key, title(key), reading, unit, picture, notes(key), group, sub) { open(key) }
+        metricRow(key, title(key), reading, unit, picture, if (key == "sleep") emptyList() else notes(key), group, sub) { open(key) }
     }
     for (key in keys) when (key) {
         "checkin" -> data?.optJSONObject("checkin")?.let { c ->
             if (c.optBoolean("done")) add(key, wellbeingAverage(c.getDouble("wellbeing")), null)
             else add(key, null, null, sub = getString(R.string.today_checkin_missing))
+        }
+        "sleep" -> if (data != null) {
+            val hours = data.optJSONObject("readiness")?.optJSONArray("factors")?.objects()
+                ?.firstOrNull { it.optString("key") == "sleep" }?.optJSONObject("sleep")?.optDouble("hours")
+                ?.takeIf { it.isFinite() }
+            if (hours == null) add(key, null, null, sub = getString(R.string.sleep_missing))
+            else add(key, short(hours), getString(R.string.today_hours_unit))
         }
         "weight" -> data?.optJSONObject("weight")?.let { w ->
             val series = w.optJSONArray("series").doubles()
@@ -329,14 +343,14 @@ internal fun MainActivity.metricRows(keys: List<String>, data: JSONObject?, note
     if (first) parent.removeView(group)
 }
 
-internal fun MainActivity.actionChips(vararg entries: UiTile, parent: LinearLayout = page) {
+internal fun MainActivity.actionChips(vararg entries: UiTile, parent: LinearLayout = page, primaryFirst: Boolean = true) {
     entries.toList().chunked(2).forEachIndexed { rowIndex, pair ->
         val line = row(parent).apply {
             clipChildren = false
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(if (rowIndex == 0) 14 else 8) }
         }
         pair.forEachIndexed { index, tile ->
-            val primary = rowIndex == 0 && index == 0
+            val primary = primaryFirst && rowIndex == 0 && index == 0
             val ink = getColor(if (primary) R.color.on_action else R.color.ink)
             line.addView(TextView(this).apply {
                 text = getString(tile.label); textSize = 14f; setTextColor(ink); instrumentType(display = true)

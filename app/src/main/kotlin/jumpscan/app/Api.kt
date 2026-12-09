@@ -10,6 +10,16 @@ internal class ApiError(val status: Int, response: String = "") : IOException() 
     private val body = try { JSONObject(response) } catch (_: JSONException) { null }
     val code = body?.opt("code") as? String
     val detail = (body?.opt("detail") as? String)?.takeIf { it.isNotBlank() }
+    fun rejectsExtraFields(fields: Set<String>): Boolean {
+        if (status != 422) return false
+        val errors = body?.optJSONArray("detail") ?: return false
+        return errors.length() > 0 && (0 until errors.length()).all { index ->
+            val item = errors.optJSONObject(index)
+            val location = item?.optJSONArray("loc")
+            item?.optString("type") == "extra_forbidden" && location?.length() == 2 &&
+                location.optString(0) == "body" && location.optString(1) in fields
+        }
+    }
 }
 internal class AppError(val resource: Int) : IOException()
 

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workout_set_progress">Записани серии %1$d от %2$d</string>
+    <string name="workout_next_set">%1$s · Серия %2$d от %3$d</string>
+    <string name="workout_set_number">Серия %1$d</string>
+    <string name="workout_next_target">Повторения %1$d · %2$s</string>
+    <string name="workout_next_reps">Повторения %1$d</string>
+    <string name="workout_prev_target">Миналия път · %1$s</string>
+    <string name="workout_enter_reps">Въведи повторения, за да запишеш серията.</string>
+    <string name="workout_log_next">Запиши следващата серия</string>
+    <string name="workout_log_next_named">Запиши следващата серия · %1$s</string>
+    <string name="workout_log_set_named">Запиши серия %1$d · %2$s</string>
+    <string name="workout_undo_set_named">Отмени записаната серия %1$d · %2$s</string>
+    <string name="workout_all_sets_done">Всички серии са записани</string>
+    <string name="workout_reps_range">Въведи от 1 до 200 повторения.</string>
+    <string name="workout_load_range">Въведи тежест от 0 до 1000 кг.</string>
+    <string name="workout_effort_range">Въведи усилие от 0 до 10.</string>
+    <string name="workout_camera_count">Преброй с камерата</string>
+    <string name="workout_camera_retake">Заснеми отново</string>
+    <string name="workout_camera_review_reps">Провери броя от камерата и запиши серията, когато си готов.</string>
+    <string name="workout_camera_set_changed">Първоначалната серия е променена. Прегледай сериите, преди да запишеш.</string>
+    <plurals name="workout_camera_use_reps">
+        <item quantity="one">Използвай %d пълно повторение</item>
+        <item quantity="other">Използвай %d пълни повторения</item>
+    </plurals>
+</resources>

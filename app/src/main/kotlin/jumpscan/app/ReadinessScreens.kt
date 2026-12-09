@@ -112,7 +112,9 @@ internal fun MainActivity.sessionsScreen(day: String = todayLocal(), message: St
         list.removeView(loading)
         rows.forEach { session ->
             val line = row(list, center = true).apply { setPadding(0, dp(6), 0, dp(6)) }
-            val label = getString(sessionKinds.firstOrNull { it.first == session.getString("kind") }?.second ?: R.string.rd_kind_other)
+            val rest = session.getInt("minutes") == 0 && session.getInt("rpe") == 0
+            val label = getString(if (rest) R.string.rd_logged_rest else
+                sessionKinds.firstOrNull { it.first == session.getString("kind") }?.second ?: R.string.rd_kind_other)
             val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             line.addView(column, LinearLayout.LayoutParams(0, -2, 1f))
             text(if (session.getString("source") == "checkin") label + " · " + getString(R.string.rd_from_checkin) else label, 16, parent = column).setPadding(0, 0, 0, 0)
@@ -133,7 +135,7 @@ internal fun MainActivity.sessionsScreen(day: String = todayLocal(), message: St
         val line = row(form).apply { setPadding(0, dp(4), 0, 0) }
         chunk.forEach { (key, label) ->
             val choice = RadioButton(this).apply {
-                text = getString(label); textSize = 14f; isChecked = key == kind; segment()
+                tag = key; text = getString(label); textSize = 14f; isChecked = key == kind; segment()
                 setOnClickListener { kind = key; choices.forEach { other -> other.isChecked = other === this } }
             }
             choices += choice
@@ -143,6 +145,12 @@ internal fun MainActivity.sessionsScreen(day: String = todayLocal(), message: St
     }
     val minutesField = field(getString(R.string.rd_minutes), minutes, InputType.TYPE_CLASS_NUMBER, form)
     val rpe = field(getString(R.string.rd_rpe), "", InputType.TYPE_CLASS_NUMBER, form)
+    if (healthStart == null) button(getString(R.string.rd_mark_no_training), parent = form, look = ActionTone.TEXT) {
+        kind = "other"
+        choices.forEach { it.isChecked = it.tag == kind }
+        minutesField.setText("0")
+        rpe.setText("0")
+    }.tag = "training-mark-rest"
     button(getString(R.string.rd_save_session), primary = true, parent = form) {
         val m = minutesField.value().toIntOrNull(); val r = rpe.value().toIntOrNull()
         if (m == null || m !in 0..600 || r == null || r !in 0..10) { snack(getString(R.string.rd_session_invalid)); return@button }
@@ -165,24 +173,33 @@ private fun MainActivity.loadChart(day: String) {
         val daily = load.getJSONArray("daily").objects()
         val short = java.time.format.DateTimeFormatter.ofPattern(if (locale.language == "bg") "dd.MM" else "d MMM", locale)
         fun label(row: JSONObject) = java.time.LocalDate.parse(row.getString("day")).format(short)
-        panel.addView(SeriesPlot(this, daily.map { it.getDouble("load") }, first = label(daily.first()), last = label(daily.last())).apply {
-            contentDescription = getString(R.string.rd_load_chart)
-        }, LinearLayout.LayoutParams(-1, dp(170)))
+        val values = daily.map { row ->
+            if (row.has("logged_load")) (row.opt("logged_load") as? Number)?.toDouble()
+            else row.optDouble("load").takeIf { it.isFinite() && (it != 0.0 || row.optInt("sessions") > 0) }
+        }
+        text(getString(R.string.rd_logged_days, values.count { it != null }, values.size), 14, parent = panel)
+        if (values.any { it != null }) {
+            panel.addView(SeriesPlot(this, values, dots = values.map { it?.takeIf { it == 0.0 } },
+                first = label(daily.first()), last = label(daily.last())), LinearLayout.LayoutParams(-1, dp(170)))
+            button(getString(R.string.rd_load_values), parent = panel, look = ActionTone.TEXT) {
+                bottomSheet(getString(R.string.rd_load_values)) { _, detail ->
+                    daily.indices.reversed().forEach { index ->
+                        valueRow(label(daily[index]), values[index]?.let { metricNumber(it, "training_minutes", locale) }
+                            ?: getString(R.string.rd_load_unlogged), detail)
+                    }
+                }
+            }
+        } else text(getString(R.string.rd_load_empty), 14, parent = panel)
         val week = load.getJSONArray("weeks").objects().lastOrNull()
         val ratio = load.getJSONObject("acute_chronic")
         fun number(value: Any?, key: String) = (value as? Number)?.let { metricNumber(it.toDouble(), key, locale) } ?: "—"
         statGrid(listOf(
-            Triple(getString(R.string.rd_week_load), number(week?.opt("load"), "training_minutes"), ""),
+            Triple(getString(R.string.rd_week_load),
+                number(week?.takeUnless { it.optInt("logged_days", -1) == 0 }?.opt("load"), "training_minutes"), ""),
             Triple(getString(R.string.rd_monotony), number(week?.opt("monotony")?.takeIf { it != JSONObject.NULL }, "knee_ankle_ratio"), ""),
             Triple(getString(R.string.rd_strain), number(week?.opt("strain")?.takeIf { it != JSONObject.NULL }, "training_minutes"), ""),
             Triple(getString(R.string.rd_ratio), if (ratio.getBoolean("ready")) number(ratio.opt("ratio")?.takeIf { it != JSONObject.NULL }, "knee_ankle_ratio")
                 else getString(R.string.rd_ratio_learning, ratio.getInt("days")), "")), parent = panel)
-        if (ratio.getBoolean("ready") && !ratio.isNull("band")) text(getString(R.string.rd_ratio) + ": " + getString(when (ratio.getString("band")) {
-            "well_above" -> R.string.rd_band_well_above
-            "above" -> R.string.rd_band_above
-            "below" -> R.string.rd_band_below
-            else -> R.string.rd_band_similar
-        }), 14, getColor(R.color.ink), panel)
         text(getString(R.string.rd_load_note), 12, parent = panel)
         glossary(R.string.glossary_term_load, R.string.glossary_load, panel)
     }

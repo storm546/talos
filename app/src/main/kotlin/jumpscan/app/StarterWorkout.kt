@@ -1,5 +1,6 @@
 package jumpscan.app
 
+import android.content.SharedPreferences
 import android.os.SystemClock
 import android.widget.Chronometer
 import android.widget.LinearLayout
@@ -32,17 +33,36 @@ private fun stepCount(session: Int) = when (session) {
     else -> 0
 }
 
-private fun MainActivity.sessionLabel(session: Int) = if (session == PERSONAL_PLAN) getString(R.string.sw_plan)
+internal fun MainActivity.starterWorkoutLabel(session: Int) = if (session == PERSONAL_PLAN) getString(R.string.sw_plan)
     else getString(R.string.sw_session_name, session)
 
+private fun starterWorkoutOptions(profile: StarterProfile, selected: Set<String>) = when {
+    "eating_disorder" in selected -> emptyList()
+    profile.movementPlan -> listOf(PERSONAL_PLAN)
+    selected.offersPersonalMovement() -> listOf(5, 10, PERSONAL_PLAN)
+    else -> listOf(5, 10)
+}
+
+private fun SharedPreferences.activeSession(options: List<Int>): Int? {
+    val active = getInt(ACTIVE, 0)
+    return active.takeIf { it in options && getInt(STEP, 0) in 0 until stepCount(it) }
+}
+
+internal fun MainActivity.guestCanPinWorkout() =
+    token().isEmpty() && 5 in starterWorkoutOptions(starterProfile(), selectedStarterConditions())
+
+internal fun MainActivity.activeStarterWorkout() =
+    starterStore().activeSession(starterWorkoutOptions(starterProfile(), selectedStarterConditions()))
+
+private fun SharedPreferences.startSession(option: Int) {
+    edit().putInt(ACTIVE, option).putInt(STEP, 0).putInt(DONE, 0).putLong(STARTED, System.currentTimeMillis()).apply()
+}
+
 internal fun MainActivity.starterWorkoutCard(parent: LinearLayout) {
-    val store = starterStore()
     val ownPlan = starterProfile().movementPlan
-    val active = store.getInt(ACTIVE, 0)
     val selected = selectedStarterConditions()
     val untracked = "eating_disorder" in selected
-    val canResume = !untracked && stepCount(active) > 0 &&
-        (if (active == PERSONAL_PLAN) ownPlan || selected.offersPersonalMovement() else !ownPlan)
+    val canResume = activeStarterWorkout() != null
     val panel = card(parent)
     section(if (untracked) R.string.cg_movement_title else if (ownPlan) R.string.sw_plan else R.string.sw_title, panel)
     text(getString(when {
@@ -56,7 +76,7 @@ internal fun MainActivity.starterWorkoutCard(parent: LinearLayout) {
     }.tag = "starter-workout-open"
 }
 
-internal fun MainActivity.starterWorkout() {
+internal fun MainActivity.starterWorkout(pinnedMinutes: Int? = null) {
     refreshStarterClubAge()
     val store = starterStore()
     val profile = starterProfile()
@@ -66,19 +86,21 @@ internal fun MainActivity.starterWorkout() {
     val active = store.getInt(ACTIVE, 0)
     val index = store.getInt(STEP, 0)
     val total = stepCount(active)
-    layout(getString(if (untracked) R.string.cg_movement_title else if (ownPlan) R.string.sw_plan else R.string.sw_title), "starter_workout")
-    val options = when {
-        untracked -> emptyList()
-        ownPlan -> listOf(PERSONAL_PLAN)
-        selected.offersPersonalMovement() -> listOf(5, 10, PERSONAL_PLAN)
-        else -> listOf(5, 10)
-    }
-    if (total == 0 || index !in 0 until total || active !in options) {
+    val options = starterWorkoutOptions(profile, selected)
+    val activeSession = store.activeSession(options)
+    if (activeSession == null) {
         if (active != 0) {
             val edit = store.edit().remove(ACTIVE).remove(STEP).remove(DONE).remove(STARTED)
             if (index in 1 until total) edit.putInt(LAST, active).putInt(LAST_DONE, store.getInt(DONE, 0).coerceIn(0, index))
             edit.apply()
         }
+        if (token().isEmpty() && pinnedMinutes != null && pinnedMinutes in options) {
+            store.startSession(pinnedMinutes)
+            return starterWorkout()
+        }
+    }
+    layout(getString(if (untracked) R.string.cg_movement_title else if (ownPlan) R.string.sw_plan else R.string.sw_title), "starter_workout")
+    if (activeSession == null) {
         if (untracked) {
             text(getString(R.string.cg_movement_preview))
             button(getString(R.string.cg_return_today), primary = true) { home() }.tag = "starter-workout-rest"
@@ -89,7 +111,7 @@ internal fun MainActivity.starterWorkout() {
         if (stepCount(last) > 0) {
             val result = card().apply { tag = "starter-workout-result" }
             section(R.string.sw_last, result)
-            text(getString(R.string.sw_result, sessionLabel(last), store.getInt(LAST_DONE, 0), stepCount(last)), 16, parent = result)
+            text(getString(R.string.sw_result, starterWorkoutLabel(last), store.getInt(LAST_DONE, 0), stepCount(last)), 16, parent = result)
         }
         val completed = store.getInt(COMPLETIONS, 0)
         if (completed > 0) text(getString(R.string.sw_completed_count, completed), 14)
@@ -101,10 +123,9 @@ internal fun MainActivity.starterWorkout() {
         if (token().isEmpty()) text(getString(R.string.sw_guest), 14)
         starterConditionGuidance(selected, movement = true)
         options.forEachIndexed { order, option ->
-            val label = getString(if (option == last) R.string.sw_repeat else R.string.sw_start, sessionLabel(option))
+            val label = getString(if (option == last) R.string.sw_repeat else R.string.sw_start, starterWorkoutLabel(option))
             button(label, primary = order == 0) {
-                store.edit().putInt(ACTIVE, option).putInt(STEP, 0).putInt(DONE, 0)
-                    .putLong(STARTED, System.currentTimeMillis()).apply()
+                store.startSession(option)
                 starterWorkout()
             }.tag = if (option == PERSONAL_PLAN) "starter-workout-plan" else "starter-workout-$option"
         }

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="today_start_plan">Start today’s plan</string>
+    <string name="today_start_lighter">Start lighter plan</string>
+    <string name="today_choose_plan">Choose today’s workout</string>
+    <string name="today_view_rest">View rest day</string>
+    <string name="today_open_workouts">Open workouts</string>
+    <string name="day_plan_saved">Using today’s saved plan. Club changes may not be up to date.</string>
+    <string name="day_plan_unavailable">Today’s plan is unavailable.</string>
+    <string name="day_plan_progress_unavailable">Logged sets are unavailable.</string>
+    <string name="today_briefing_more">Read daily advice</string>
+    <string name="today_briefing_less">Show less</string>
+</resources>

@@ -5,6 +5,8 @@
     <string name="today_evening">Добър вечер</string>
     <string name="today_greeting_named">%1$s, %2$s</string>
     <string name="today_updated">Обновено в %1$s</string>
+
+    <string name="today_saved_loading">Запазено в %1$s. Обновяване…</string>
     <string name="today_offline">Няма връзка. Показано е запазеното в %1$s.</string>
     <string name="today_offline_empty">Няма връзка. Инструментите в телефона по-долу работят и без мрежа.</string>
     <string name="today_loading">Зареждане на деня…</string>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guest_practice_pin">Pin a practice</string>
+    <string name="guest_practice_change">Change pinned practice</string>
+    <string name="guest_practice_remove">Unpin practice</string>
+    <string name="guest_practice_local">This choice stays on this phone in guest mode.</string>
+    <string name="guest_practice_resume">Resume · %1$s</string>
+    <string name="guest_practice_next">Pinned for next time · %1$s</string>
+    <string name="guest_practice_equipment">Use a clear wall and a sturdy chair without wheels.</string>
+</resources>

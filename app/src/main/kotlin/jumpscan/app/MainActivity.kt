@@ -25,6 +25,11 @@ import java.time.Instant
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
+private const val JUMP_CAPTURE = 10
+private const val JUMP_PICKER = 11
+private const val READINESS_CAPTURE = 14
+private const val READINESS_PICKER = 15
+
 class MainActivity : Activity() {
     override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(base.instrumentTheme())
 
@@ -51,6 +56,8 @@ class MainActivity : Activity() {
     internal var formChoice = FormChoice("squat", null)
     internal var showExperimental = false
     internal var formFromWorkout = false
+    internal var workoutFormTarget: WorkoutFormTarget? = null
+    internal var pendingWorkoutFormTarget: WorkoutFormTarget? = null
     internal var lastForm: FormResult? = null
     internal var lastField: FieldRun? = null
     private var pendingTrial: PhoneTrial? = null
@@ -60,6 +67,7 @@ class MainActivity : Activity() {
     internal var assistantChat = AssistantChat()
     private var test = "cmj"
     private var readinessRun = false // the current result is a morning readiness check (SPEC 9)
+    private var pendingReadinessScope: String? = null
     private var nudges: NudgeStream? = null
     internal var healthResult: ((Set<String>) -> Unit)? = null
     internal var healthSteps: Long? = null
@@ -118,19 +126,26 @@ class MainActivity : Activity() {
         formChoice = FormChoice(prefs.getString("exercise", "squat") ?: "squat", prefs.getString("exercise_side", null))
         val retained = lastNonConfigurationInstance as? RetainedResult
         if (retained != null) { analysis = retained.analysis; uploadedId = retained.uploadedId; test = retained.test; queuedId = retained.queuedId; edits = retained.edits; clientId = retained.clientId; selectedSession = retained.selectedSession; resultSession = retained.resultSession }
+        readinessRun = retained?.readinessRun == true
+        pendingReadinessScope = savedInstanceState?.getString("readiness_capture_scope")?.takeIf { it == diaryScope() }
         lastForm = retained?.form
         assistantChat = retained?.chat ?: AssistantChat()
         savedInstanceState?.getString("form_exercise")?.let { formChoice = FormChoice(it, savedInstanceState.getString("form_side")) }
         pendingPhoto = PendingPhoto.restore(savedInstanceState)
         formFromWorkout = savedInstanceState?.getBoolean("form_from_workout") == true
+        workoutFormTarget = WorkoutFormTarget.restore(savedInstanceState?.getBundle("workout_form_target"))
+            ?.takeIf { it.scope == diaryScope() }
+        pendingWorkoutFormTarget = WorkoutFormTarget.restore(savedInstanceState?.getBundle("pending_workout_form_target"))
         savedInstanceState?.getInt("phone_trial")?.takeIf { it in 1..23 }?.let {
             pendingTrial = PhoneTrial(it, savedInstanceState.getInt("phone_fps").takeIf { fps -> fps > 0 })
         }
         if (savedInstanceState?.getString("screen") == "diagnostics" || pendingTrial != null) diagnostics()
         else if (savedInstanceState?.getString("screen") == "profile") profile()
         else if (lastForm != null && retained?.screen == "form_result") formResult(lastForm!!.metrics, lastForm)
-        else if (analysis != null && retained?.screen in listOf("frames", "result")) { if (edits != null) frameEditor() else result() } else if (intent.data?.scheme == "talos") home() else if (!openVideo(intent)) {
-            restoreSection(savedInstanceState?.getString("screen"), restoredDay)
+        else if (analysis != null && retained?.screen in listOf("frames", "result")) { if (edits != null) frameEditor() else result() }
+        else if (pendingReadinessScope != null) readinessCheck()
+        else if (intent.data?.scheme == "talos") home() else if (!openVideo(intent)) {
+            restoreSection(savedInstanceState, restoredDay)
         }
         sendPending(automatic = true)
         scheduleReminder(this)
@@ -174,7 +189,7 @@ class MainActivity : Activity() {
             addAction(Intent.ACTION_TIME_CHANGED)
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
         })
-        page.findViewWithTag<LinearLayout>("today-cards")?.let { healthToday(it) }
+        if (!refreshTodayAfterDateChange()) page.findViewWithTag<LinearLayout>("today-cards")?.let { healthToday(it) }
         if (token().isNotEmpty() && nudges == null) nudges = NudgeStream(applicationContext, base(), token()) { type ->
             runOnUiThread { if (!isDestroyed && screen == "home" && type in TODAY_EVENTS) refreshToday() }
         }
@@ -201,18 +216,30 @@ class MainActivity : Activity() {
         return true
     }
 
-    internal fun startReadinessJump() { test = "readiness"; selectedSession = null; recordJump(whenReady = true) }
+    internal fun startReadinessJump() {
+        selectedSession = null
+        recordJump(whenReady = true, readiness = true)
+    }
 
-    private data class RetainedResult(val analysis: Analysis?, val uploadedId: Long?, val test: String, val queuedId: String?, val edits: FrameEdits?, val clientId: String?, val selectedSession: ClubSession?, val resultSession: ClubSession?, val form: FormResult?, val chat: AssistantChat, val screen: String)
+    private data class RetainedResult(val analysis: Analysis?, val uploadedId: Long?, val test: String, val queuedId: String?, val edits: FrameEdits?, val clientId: String?, val selectedSession: ClubSession?, val resultSession: ClubSession?, val form: FormResult?, val chat: AssistantChat, val screen: String, val readinessRun: Boolean)
 
     @Deprecated("Uses the platform non-configuration state API")
-    override fun onRetainNonConfigurationInstance(): Any = RetainedResult(analysis, uploadedId, test, queuedId, edits, clientId, selectedSession, resultSession, lastForm, assistantChat, screen)
+    override fun onRetainNonConfigurationInstance(): Any = RetainedResult(analysis, uploadedId, test, queuedId, edits, clientId,
+        selectedSession, resultSession, lastForm, assistantChat, screen, readinessRun)
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString("form_exercise", formChoice.exercise)
         outState.putString("form_side", formChoice.side)
         outState.putBoolean("form_from_workout", formFromWorkout)
+        outState.putBundle("workout_form_target", workoutFormTarget?.bundle())
+        outState.putBundle("pending_workout_form_target", pendingWorkoutFormTarget?.bundle())
+        pendingReadinessScope?.let { outState.putString("readiness_capture_scope", it) }
+        saveYogaPractice(outState)
+        if (screen == "workout") WorkoutDraft.load(this)?.let { draft ->
+            outState.putString("workout_draft_id", draft.clientId)
+            outState.putInt("workout_scroll", (page.parent as ScrollView).scrollY)
+        }
         val diary = if (screen == "starter_shopping") shoppingOrigin else page.tag as? DiaryLocation
         outState.putString("screen", if (screen == "busy" && diary != null) "nutrition" else screen)
         outState.putString("previous_tab", TABS.getOrNull(previousTab))
@@ -229,6 +256,7 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        pendingReadinessScope = null
         setIntent(intent)
         if (!openSharedText(intent) && !openDeepLink(intent)) openVideo(intent)
         openNotification(intent)
@@ -466,6 +494,7 @@ class MainActivity : Activity() {
                     assistantChat = AssistantChat()
                     if (prior != 0L) {
                         analysis = null; edits = null; uploadedId = null; queuedId = null; clientId = null
+                        readinessRun = false
                     }
                 }
                 prefs.edit().putString("server", address).putString("token", newToken)
@@ -552,12 +581,15 @@ class MainActivity : Activity() {
             line(prefs.getString("name", "").orEmpty(), 18)
             prefs.getString("email", null)?.let { line(it, 13).setPadding(0, 0, 0, 0) }
         }
-        // Personal and club sections first; app settings and sign out last.
+        healthProfile()
         if (token().isNotEmpty()) {
             toolList(R.string.section_you, Tools.you)
+            if (todayAccount()?.id?.let { it > 0 } == true) {
+                settingRow("training", getString(R.string.reflection_history), getString(R.string.reflection_private),
+                    settingsGroup()) { workoutReflectionHistory() }
+            }
             toolList(R.string.tools_club, Tools.club)
         }
-        healthProfile()
         val settings = getSharedPreferences("instrument", android.content.Context.MODE_PRIVATE)
         val options = listOf("dark" to R.string.dark_mode, "light" to R.string.light_mode, "system" to R.string.system_mode)
         eyebrow(getString(R.string.profile_advanced)).setPadding(0, dp(22), 0, 0)
@@ -570,7 +602,8 @@ class MainActivity : Activity() {
         }
         if (token().isNotEmpty()) {
             divider(group)
-            settingRow("server", getString(R.string.server_url), base(), group) { leaveProfile(showServer = true) }
+            settingRow("server", getString(R.string.server_url), base(), group) { profileServer() }
+                .tag = "profile-current-server"
         }
         divider(group)
         settingRow("diagnostics", getString(R.string.diagnostics), diagnosticsProgress(), group) { diagnostics() }
@@ -579,6 +612,20 @@ class MainActivity : Activity() {
             settingRow("signout", getString(R.string.sign_out), null, out, subtle = true) { leaveProfile(showServer = false) }
         }
         if (token().isNotEmpty()) pendingControls()
+    }
+
+    private fun profileServer() {
+        val owner = todayAccount() ?: return
+        bottomSheet(getString(R.string.server_url), footer = { dialog, actions ->
+            button(getString(R.string.profile_switch_server), parent = actions, look = ActionTone.TONAL) {
+                dialog.dismiss()
+                if (owner == todayAccount()) confirmSheet(R.string.profile_switch_server, R.string.profile_switch_confirm) {
+                    if (owner == todayAccount()) leaveProfile(showServer = true)
+                }
+            }
+        }) { _, panel ->
+            text(owner.server, 16, parent = panel).setTextIsSelectable(true)
+        }
     }
 
     private fun diagnosticsProgress(): String? {
@@ -618,6 +665,7 @@ class MainActivity : Activity() {
         selectedSession = null
         resultSession = null
         analysis = null
+        readinessRun = false
         edits = null
         uploadedId = null
         queuedId = null
@@ -710,7 +758,7 @@ class MainActivity : Activity() {
     }
 
     /** [addMinutes] adds a finished timer to today's training minutes (SPEC 9); the athlete still saves. */
-    internal fun checkin(addMinutes: Int = 0) {
+    internal fun checkin(addMinutes: Int = 0, fromSleep: Boolean = false) {
         val day = todayLocal()
         val savedToken = token(); val savedBase = base(); val owner = prefs.getLong("user_id", 0)
         work(getString(R.string.checkin_title), {
@@ -719,11 +767,13 @@ class MainActivity : Activity() {
                 if (rows.length() == 0) null else rows.getJSONObject(0)
             } catch (e: IOException) { if (e is ApiError) throw e else null }
         }, { saved -> checkinForm(day, if (addMinutes <= 0) saved else JSONObject(saved?.toString() ?: "{}").put("training_minutes",
-            (saved?.optInt("training_minutes", 0) ?: 0) + addMinutes)) }, { home(it) })
+            (saved?.optInt("training_minutes", 0) ?: 0) + addMinutes), fromSleep = fromSleep) }, {
+            if (fromSleep) sleepDetail(it) else home(it)
+        })
     }
 
-    private fun checkinForm(day: String, saved: JSONObject?, message: String? = null) {
-        layout(getString(R.string.checkin_title), "checkin")
+    private fun checkinForm(day: String, saved: JSONObject?, message: String? = null, fromSleep: Boolean = false) {
+        layout(getString(R.string.checkin_title), if (fromSleep) "sleep_checkin" else "checkin")
         text(getString(R.string.checkin_day, localDate(day, resources.configuration.locales[0])), 14)
         text(getString(R.string.checkin_scale), 14)
         if (message != null) notice(message, caution = true)
@@ -758,6 +808,7 @@ class MainActivity : Activity() {
             validation.text = message
             validation.visibility = View.VISIBLE
         }
+        text(getString(R.string.checkin_audience), 14)
         button(getString(R.string.checkin_save), primary = true) {
             if (groups.any { it.value() == null }) {
                 showValidation(getString(R.string.checkin_choose_scores))
@@ -781,9 +832,9 @@ class MainActivity : Activity() {
                     }
                 }
             }, {
-                home()
+                if (fromSleep) sleepDetail() else home()
                 snack(getString(R.string.checkin_saved))
-            }, { checkinForm(day, body, getString(R.string.checkin_queued) + "\n" + it) })
+            }, { checkinForm(day, body, getString(R.string.checkin_queued) + "\n" + it, fromSleep = fromSleep) })
         }
         reminderControl()
     }
@@ -833,14 +884,18 @@ class MainActivity : Activity() {
         if (offset > 0) button(getString(R.string.feedback_newest)) { feedback() }
     }
 
-    private fun recordJump(whenReady: Boolean = false) {
-        launchVideo(Intent(this, JumpCaptureActivity::class.java).putExtra("test", test).putExtra("when_ready", whenReady), 10)
+    private fun recordJump(whenReady: Boolean = false, readiness: Boolean = false) {
+        pendingReadinessScope = if (readiness) diaryScope() ?: return login() else null
+        val intent = Intent(this, JumpCaptureActivity::class.java)
+            .putExtra("test", if (readiness) "readiness" else test).putExtra("when_ready", whenReady)
+        launchVideo(intent, if (readiness) READINESS_CAPTURE else JUMP_CAPTURE)
     }
 
-    private fun pickJumpVideo() {
+    private fun pickJumpVideo(readiness: Boolean = false) {
+        if (!readiness) pendingReadinessScope = null
         val pick = if (Build.VERSION.SDK_INT >= 33) Intent(MediaStore.ACTION_PICK_IMAGES)
             else Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-        launchVideo(pick.setType("video/*"), 11)
+        launchVideo(pick.setType("video/*"), if (readiness) READINESS_PICKER else JUMP_PICKER)
     }
 
     internal fun filmingGuide(back: () -> Unit = { gettingStarted() }, continueAction: () -> Unit) {
@@ -864,6 +919,7 @@ class MainActivity : Activity() {
     internal fun launchVideo(intent: Intent, request: Int) {
         try { startActivityForResult(intent, request) }
         catch (_: Exception) {
+            if (request == READINESS_CAPTURE || request == READINESS_PICKER) pendingReadinessScope = null
             val error = getString(R.string.no_video_app)
             if (request == 30) { pendingTrial = null; diagnostics(error) }
             else if (request in 12..13) formHome(error) else if (request == 40) snack(getString(R.string.scan_camera_failed)) else if (request in FOOD_REQUESTS) { pendingPhoto = null; snack(getString(R.string.food_no_app)) } else jumpHome(error)
@@ -884,18 +940,28 @@ class MainActivity : Activity() {
         if (requestCode in FOOD_REQUESTS) return foodPhotoResult(requestCode, resultCode, data?.data)
         if (requestCode == HEALTH_REQUEST) return healthPermissionResult(resultCode, data)
         if (requestCode == FIELD_TOOL_REQUEST) return if (resultCode == RESULT_OK) cameraToolResult(data) else Unit
-        if (requestCode == 10 && resultCode == RESULT_FIRST_USER) pickJumpVideo()
-        if (requestCode == 10 && resultCode == RESULT_OK) {
+        val readiness = requestCode == READINESS_CAPTURE || requestCode == READINESS_PICKER
+        if (readiness && (pendingReadinessScope == null || pendingReadinessScope != diaryScope())) {
+            pendingReadinessScope = null
+            return
+        }
+        val capture = requestCode == JUMP_CAPTURE || requestCode == READINESS_CAPTURE
+        if (capture && resultCode == RESULT_FIRST_USER) return pickJumpVideo(readiness)
+        if (readiness) pendingReadinessScope = null
+        if (capture && resultCode == RESULT_OK) {
             val name = data?.getStringExtra("clip")?.takeIf { it.matches(Regex("jump-[0-9]+\\.mp4")) }
             val fps = data?.getIntExtra("fps", 0)
             val file = name?.let { java.io.File(cacheDir, "jump-capture/$it") }
             if (file?.isFile == true && fps in listOf(60, 120, 240)) {
-                startAnalysis(Uri.fromFile(file), captureFps = fps)
+                val observedStart = data.getStringExtra("observed_start")?.let {
+                    runCatching { java.time.ZonedDateTime.parse(it) }.getOrNull()
+                }
+                startAnalysis(Uri.fromFile(file), captureFps = fps, readiness = readiness, recordingStart = observedStart)
             } else jumpHome(getString(R.string.no_video_returned))
         }
-        if (requestCode == 11 && resultCode == RESULT_OK) {
+        if ((requestCode == JUMP_PICKER || requestCode == READINESS_PICKER) && resultCode == RESULT_OK) {
             val uri = data?.data
-            if (uri != null) startAnalysis(uri) else jumpHome(getString(R.string.no_video_returned))
+            if (uri != null) startAnalysis(uri, readiness = readiness) else jumpHome(getString(R.string.no_video_returned))
         }
         if (requestCode == 30) {
             val trial = pendingTrial
@@ -907,13 +973,16 @@ class MainActivity : Activity() {
             else startRecordedForm(uri, FormChoice("squat", null), trial)
         } else if (requestCode in 12..13) {
             val uri = data?.data
+            val origin = pendingWorkoutFormTarget
+            pendingWorkoutFormTarget = null
+            if (origin != null && origin.scope != diaryScope()) return
             if (resultCode != RESULT_OK) leaveFormExercise()
-            else if (uri == null) formHome(getString(R.string.no_video_returned))
-            else startRecordedForm(uri, formChoice)
+            else if (uri == null) leaveFormExercise(getString(R.string.no_video_returned))
+            else startRecordedForm(uri, formChoice, origin = origin)
         }
     }
 
-    private fun startRecordedForm(uri: Uri, choice: FormChoice, trial: PhoneTrial? = null) {
+    private fun startRecordedForm(uri: Uri, choice: FormChoice, trial: PhoneTrial? = null, origin: WorkoutFormTarget? = null) {
         val expectedGeneration = generation + 1
         val scan = LiveFormPreview(this)
         work(getString(R.string.analysing), { analyzeFormVideo(this, uri, choice, trial, scanFeed(scan, expectedGeneration)) { value ->
@@ -924,10 +993,11 @@ class MainActivity : Activity() {
                 }
             }
         } }, { metrics ->
-            val result = FormResult(JSONObject(metrics.toJson()))
+            val result = if (origin == null) FormResult(JSONObject(metrics.toJson())) else
+                workoutFormResult(JSONObject(metrics.copy(mode = "reps", source = "video").toJson()), origin) ?: return@work
             lastForm = result
             if (trial != null) diagnostics() else formResult(result.metrics, result)
-        }, { if (trial != null) diagnostics(it) else formHome(it) }, phoneTest = trial != null, scan = scan)
+        }, { if (trial != null) diagnostics(it) else leaveFormExercise(it) }, phoneTest = trial != null, scan = scan)
     }
 
     private fun scanFeed(view: LiveFormPreview, ticket: Int): (android.graphics.Bitmap, jumpscan.core.Frame, Float) -> Unit = { image, frame, fraction ->
@@ -936,7 +1006,8 @@ class MainActivity : Activity() {
         } else image.recycle() }
     }
 
-    private fun startAnalysis(uri: Uri, mode: String = "full", trial: PhoneTrial? = null, captureFps: Int? = null) {
+    private fun startAnalysis(uri: Uri, mode: String = "full", trial: PhoneTrial? = null, captureFps: Int? = null,
+                              readiness: Boolean = false, recordingStart: java.time.ZonedDateTime? = null) {
         analysis = null
         edits = null
         uploadedId = null
@@ -944,8 +1015,7 @@ class MainActivity : Activity() {
         clientId = null
         resultSession = if (trial == null) selectedSession else null
         val expectedGeneration = generation + 1
-        readinessRun = trial == null && test == "readiness"
-        if (readinessRun) test = prefs.getString("jump_test", "cmj") ?: "cmj" // analysed as a countermovement jump
+        readinessRun = trial == null && readiness
         val jumpTest = if (trial == null && !readinessRun) test else "cmj"
         val scan = LiveFormPreview(this)
         work(getString(R.string.analysing), { analyzeVideo(this, uri, jumpTest, mode, trial, captureFps, scanFeed(scan, expectedGeneration)) { value ->
@@ -955,7 +1025,7 @@ class MainActivity : Activity() {
                     progressText?.text = getString(R.string.progress, value)
                 }
             }
-        } }, { analysis = it; if (trial == null) {
+        } }, { analysis = it.copy(recordingStart = recordingStart); if (trial == null) {
             rememberFlight(it)
             if (it.launchImage != null && it.contactFound && android.animation.ValueAnimator.areAnimatorsEnabled()) {
                 val at = page.indexOfChild(scan); page.removeView(scan)
@@ -973,6 +1043,8 @@ class MainActivity : Activity() {
     }
 
     private fun clearAccountScreenState() {
+        clearWorkoutForm()
+        pendingReadinessScope = null
         healthSteps = null
         healthResult = null
         pendingPhoto = null
@@ -1034,12 +1106,17 @@ class MainActivity : Activity() {
                 button(getString(R.string.check_frames), primary = true) { editFrames(current) }
             }
             button(getString(R.string.film_again)) {
-                test = if (readinessRun) "readiness" else current.metrics.test
+                if (!readinessRun) test = current.metrics.test
                 selectedSession = resultSession
-                recordJump(whenReady = true)
+                recordJump(whenReady = true, readiness = readinessRun)
             }
         }
         if (stage == null) text(kind, 14)
+        if (hasFlight && readinessRun) {
+            val observation = current.observation
+            text(if (observation == null) getString(R.string.rd_capture_unknown) else getString(R.string.rd_capture_observed,
+                localDate(observation.toLocalDate().toString(), locale)), 14)
+        }
         if (current.contactFound) edgePair(current, page, 150)
         if (hasFlight) {
             jumpHighlights(metrics, uploadedId, clientId, localHeights(current.metrics.test).dropLast(1), stage)
@@ -1082,11 +1159,13 @@ class MainActivity : Activity() {
                 val savedBase = base()
                 val queue = pending()
                 val sessionId = resultSession?.id
+                val readiness = readinessRun
                 val uuid = clientId ?: UUID.randomUUID().toString().also { clientId = it }
                 work(getString(R.string.uploading), {
                     synchronized(uploadLock) {
                         if (Thread.currentThread().isInterrupted) throw InterruptedException()
-                        val name = try { queue.enqueue(current.metrics, uuid, sessionId, readinessRun) }
+                        val name = try { queue.enqueue(current.metrics, uuid, sessionId, readiness,
+                            if (readiness) JumpObservation(current.observation) else null) }
                             catch (_: Exception) { throw AppError(R.string.pending_save_failed) }
                         queuedId = name // Shown as "saved" even if the send below fails.
                         queue.sendJump(name) { body ->
@@ -1599,9 +1678,10 @@ class MainActivity : Activity() {
                     } else {
                         notice(getString(R.string.no_flight_detected), caution = true)
                         button(getString(R.string.film_again)) {
-                            test = metrics.getString("test")
+                            val replayTest = metrics.getString("test")
+                            if (replayTest != "readiness") test = replayTest
                             selectedSession = null
-                            recordJump(whenReady = true)
+                            recordJump(whenReady = true, readiness = replayTest == "readiness")
                         }
                     }
                 }
@@ -1686,18 +1766,24 @@ class MainActivity : Activity() {
     /** After the activity is rebuilt from scratch (process death, a theme or language change), return to the
      *  bottom-nav tab the athlete was on instead of always dropping to Today. The result, frames, form-result,
      *  diagnostics and profile screens are restored earlier. Each restored screen reloads its own data. */
-    private fun restoreSection(screen: String?, diaryDate: String?) = when (screen) {
+    private fun restoreSection(savedState: Bundle?, diaryDate: String?) = when (savedState?.getString("screen")) {
         "starter_workout" -> starterWorkout()
         "starter_food" -> starterFood()
         "starter_shopping" -> starterShopping()
         "interval_timer" -> intervalTimer()
         "calculators" -> calculators()
         "cardio" -> cardioHome()
+        "yoga" -> yogaHome()
+        "yoga_practice" -> restoreYogaPractice(savedState)
+        "sleep", "sleep_checkin" -> sleepDetail()
         "setup" -> gettingStarted()
         "login" -> login()
         "form" -> formHome()
         "nutrition" -> if (diaryDate != null && token().isNotEmpty()) nutritionHome(diaryDate) else openTool("nutrition")
         "gym" -> openTool("workout")
+        "workout" -> if (token().isNotEmpty() &&
+            WorkoutDraft.load(this)?.clientId?.let { it == savedState.getString("workout_draft_id") } == true)
+            workoutActive(savedState.getInt("workout_scroll")) else home()
         else -> home()
     }
 
@@ -1722,11 +1808,14 @@ class MainActivity : Activity() {
                 if (token().isEmpty()) guestFood() else nutritionHome(day)
             } ?: starterFood()
             "checkin", "feedback", "body", "assistant" -> profile()
+            "sleep_checkin" -> sleepDetail()
             "history_detail" -> history()
             "technique_history" -> formHome()
             "technique_detail" -> techniqueHistory()
             "form_video", "form_detail", "form_result" -> leaveFormExercise()
             "nutrition", "gym" -> home()
+            "yoga_practice" -> yogaHome()
+            "yoga" -> if (TABS.getOrNull(previousTab) == "gym") openTool("workout") else home()
             "jump", "history", "field_rom", "field_balance", "field_speed" -> formHome()
             "field_result" -> if (token().isEmpty() && lastField?.body?.optString("kind") == "cardio") cardioHome() else formHome()
             "workout_pick" -> workoutActive()

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hc_observation">%1$s · %2$s · %3$s</string>
+    <string name="hc_link_title">Да се използват ли здравните данни от телефона?</string>
+    <string name="hc_link_message">Health Connect принадлежи на телефона, а не на профил в Talos. Потвърдете само ако показанията в този телефон са на спортиста, влязъл в момента. Връзката с друг профил се заменя.</string>
+    <string name="hc_link_confirm">Това са моите показания</string>
+    <string name="hc_link_sign_in">Влезте в профила си, за да използвате Health Connect. Можете да въведете стойностите ръчно.</string>
+    <string name="hc_unlink">Прекъсване на връзката с този профил</string>
+    <string name="hc_unlinked">Връзката е прекъсната. Разрешенията в Android не са променени.</string>
+</resources>

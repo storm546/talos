@@ -8,6 +8,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import org.json.JSONObject
 import java.io.IOException
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -54,13 +55,21 @@ internal fun Context.todayAccount(): TodayAccount? {
     return TodayAccount(account["user_id"] as? Long ?: 0, server, token)
 }
 
-/** The last good answer for the signed-in account and server. Older, unverified cache entries are ignored. */
+internal fun Context.todayLanguage() = if (resources.configuration.locales[0].language == "bg") "bg" else "en"
+
+/** Reuse the last answer only for the same account, local day and language. */
 internal fun Context.cachedToday(): Pair<JSONObject, Long>? = synchronized(todayCacheLock) {
-    val account = todayAccount() ?: return@synchronized null
+    val account = todayAccount()?.takeIf { it.id > 0 } ?: return@synchronized null
     val prefs = todayPrefs()
     if (prefs.getLong("user", -1) != account.id || prefs.getString("server", null) != account.server) return@synchronized null
     val body = prefs.getString("scoped_body", null) ?: return@synchronized null
-    runCatching { JSONObject(body) to prefs.getLong("at", 0) }.getOrNull()
+    runCatching {
+        val data = JSONObject(body)
+        val language = prefs.getString("language", null) ?: data.optString("language")
+        val savedAt = prefs.getLong("at", 0)
+        if (savedAt > 0 && data.optString("day") == todayLocal() && language == todayLanguage() &&
+            data.optString("language", language) == language) data to savedAt else null
+    }.getOrNull()
 }
 
 private val todayCacheLock = Any()
@@ -82,27 +91,33 @@ internal fun Context.invalidateErasedToday(server: String, ownerId: Long) {
         val today = todayPrefs()
         val edit = today.edit()
         if (today.getString("server", null) == server && today.getLong("user", -1) == ownerId) {
-            edit.remove("body").remove("scoped_body").remove("at").remove("user").remove("server")
+            edit.remove("body").remove("scoped_body").remove("at").remove("user").remove("server").remove("language")
         }
         val briefing = getSharedPreferences("briefing", Context.MODE_PRIVATE)
         val briefingEdit = briefing.removeBriefings(server, ownerId)
         // Run both commits even on retry: a failed disk write can already be visible in memory.
         val todaySaved = edit.commit()
         val briefingSaved = briefingEdit.commit()
-        if (!todaySaved || !briefingSaved) throw IOException("Could not erase the cached Today data")
+        val planSaved = eraseDayPlan(server, ownerId)
+        if (!todaySaved || !briefingSaved || !planSaved) throw IOException("Could not erase the cached Today data")
     }
     TodayWidget.refresh(this)
 }
 
 internal fun Context.clearTodayCache() = synchronized(todayCacheLock) {
-    todayPrefs().edit().remove("body").remove("scoped_body").remove("at").remove("user").remove("server").apply()
+    todayPrefs().edit().remove("body").remove("scoped_body").remove("at").remove("user").remove("server").remove("language").apply()
 }
 
-internal fun Context.saveToday(body: JSONObject, account: TodayAccount? = todayAccount(), revision: Long = todayRevision(account)): Boolean {
+internal fun Context.saveToday(body: JSONObject, account: TodayAccount? = todayAccount(), revision: Long = todayRevision(account),
+                               day: String = todayLocal(), language: String = todayLanguage()): Boolean {
     synchronized(todayCacheLock) {
-        if (account == null || account != todayAccount() || revision != todayRevision(account)) return false
+        if (account == null || account.id <= 0 || account != todayAccount() || revision != todayRevision(account)) return false
+        if (day != todayLocal() || language != todayLanguage() || body.optString("day") != day ||
+            body.optString("language", language) != language) return false
+        reconcileDayPlan(account, LocalDate.parse(day), body, cachedToday()?.first)
         todayPrefs().edit().remove("body").putString("scoped_body", body.toString())
-            .putLong("at", System.currentTimeMillis()).putLong("user", account.id).putString("server", account.server).apply()
+            .putLong("at", System.currentTimeMillis()).putLong("user", account.id).putString("server", account.server)
+            .putString("language", language).apply()
     }
     TodayWidget.refresh(this)
     return true
@@ -123,19 +138,28 @@ internal fun MainActivity.home(message: String? = null) {
             menu.add(R.string.today_arrange_all).setOnMenuItemClickListener { arrangeAll(); true }
         }.show()
     })
+    val day = todayLocal()
+    page.tag = day
     val hour = LocalTime.now().hour
     val greeting = getString(when { hour < 12 -> R.string.today_morning; hour < 18 -> R.string.today_afternoon; else -> R.string.today_evening })
     val name = getSharedPreferences("account", Context.MODE_PRIVATE).getString("name", "").orEmpty().substringBefore(' ')
-    text(if (signedIn && name.isNotEmpty()) getString(R.string.today_greeting_named, greeting, name) else greeting, 22).apply {
-        instrumentType(display = true); setPadding(0, dp(10), 0, 0)
+    val compact = signedIn && !simple
+    text(if (signedIn && name.isNotEmpty()) getString(R.string.today_greeting_named, greeting, name) else greeting,
+        if (compact) 14 else 22).apply {
+        instrumentType(display = !compact); setPadding(0, dp(10), 0, 0)
         if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
     }
-    val status = text(localDate(todayLocal(), locale), 12).apply { tag = "today-status"; instrumentType(numeric = true); setPadding(0, dp(2), 0, 0) }
+    text(localDate(day, locale), 12).apply { tag = "today-status"; instrumentType(numeric = true); setPadding(0, dp(2), 0, 0) }
     if (message != null) notice(message, caution = true)
-    if (simple || !signedIn) starterWorkoutCard(page)
-    if (!setupDone()) setupCard(page)
+    val pin = if (signedIn) null else pinnedGuestPractice()
+    val availablePin = pin?.takeIf { it.available(this) }
+    if (availablePin != null) guestPracticeCard(availablePin, page)
+    else if (simple || !signedIn) starterWorkoutCard(page)
+    if (!signedIn && availablePin == null) guestPracticeControl(pin)
+    if (!compact && !setupDone()) setupCard(page)
     if (simple) {
         starterFoodCard()
+        if (availablePin?.yoga == null) button(getString(R.string.yoga_title), look = ActionTone.TONAL) { yogaHome() }.tag = "today-yoga"
         button(getString(R.string.starter_choices), look = ActionTone.TEXT) { gettingStarted() }
         if (!signedIn) button(getString(R.string.sign_in), look = ActionTone.TEXT) { login() }
         return
@@ -144,21 +168,18 @@ internal fun MainActivity.home(message: String? = null) {
         card().apply {
             section(R.string.today_signed_out_title, this)
             text(getString(R.string.today_signed_out_text), 14, parent = this)
-            button(getString(R.string.sign_in), primary = true, parent = this) { login() }
+            button(getString(R.string.sign_in), primary = availablePin == null, parent = this) { login() }
         }
         todayCard("jump", null, page)
-        phoneTools()
+        phoneTools(showYoga = availablePin?.yoga == null)
         return
     }
-    // The four things done most often, one tap each (SPEC 10.9).
-    actionChips(UiTile(R.string.today_quick_photo, "camera") { openTool("photo") }, UiTile(R.string.today_check_in, "checkin") { checkin() },
-        UiTile(R.string.workout_title, "training") { openTool("workout") }, UiTile(R.string.ui_technique, "form") { formHome() })
     val cards = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = "today-cards" }
     page.addView(cards)
     briefingCard(cards)
     val cached = cachedToday()
     drawToday(cards, cached?.first)
-    if (cached != null) status.text = stamp(getString(R.string.today_updated, clockOf(cached.second)))
+    if (!setupDone()) setupCard(page)
     val hidden = todayOrder().filter { it in hiddenCards() }
     if (hidden.isNotEmpty()) {
         eyebrow(getString(R.string.today_hidden))
@@ -188,8 +209,15 @@ internal fun MainActivity.home(message: String? = null) {
     }
 }
 
+/** A paused Today screen can miss the date-change broadcast. */
+internal fun MainActivity.refreshTodayAfterDateChange(): Boolean {
+    val shownDay = page.tag as? String ?: return false
+    if (shownDay == todayLocal() || page.findViewWithTag<View>("today-status") == null) return false
+    home()
+    return true
+}
+
 private fun MainActivity.pullRefresh() {
-    page.findViewWithTag<android.widget.TextView>("today-status")?.text = stamp(getString(R.string.today_loading))
     page.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
     page.findViewWithTag<LinearLayout>("today-cards")?.let { healthToday(it) }
     refreshToday()
@@ -198,25 +226,33 @@ private fun MainActivity.pullRefresh() {
 /** Reload the aggregate; redraw only the cards whose section changed. Offline keeps the cached cards and says so. */
 internal fun MainActivity.refreshToday() {
     val cards = page.findViewWithTag<LinearLayout>("today-cards") ?: return
+    if (refreshTodayAfterDateChange()) return
     val status = page.findViewWithTag<android.widget.TextView>("today-status")
     val account = todayAccount() ?: return
     val api = FeatureApi(account.server, account.token)
     val revision = todayRevision(account)
-    later(cards, { api.obj("/api/me/today?day=${todayLocal()}&language=${language()}") }) { fresh ->
+    val day = todayLocal()
+    val language = todayLanguage()
+    val cached = cachedToday()
+    status?.text = stamp(if (cached == null) getString(R.string.today_loading) else getString(R.string.today_saved_loading, clockOf(cached.second)))
+    later(cards, { api.obj("/api/me/today?day=$day&language=$language") }) { fresh ->
         if (account != todayAccount() || revision != todayRevision(account)) return@later
-        if (fresh == null) {
-            val cached = cachedToday()
-            status?.text = stamp(if (cached == null) getString(R.string.today_offline_empty) else getString(R.string.today_offline, clockOf(cached.second)))
-            if (cached == null && page.findViewWithTag<View>("phone-tools") == null) phoneTools()
+        if (day != todayLocal() || language != todayLanguage()) {
+            home()
             return@later
         }
-        if (!saveToday(fresh, account, revision)) return@later
+        if (fresh == null || !saveToday(fresh, account, revision, day, language)) {
+            val saved = cachedToday()
+            status?.text = stamp(if (saved == null) getString(R.string.today_offline_empty) else getString(R.string.today_offline, clockOf(saved.second)))
+            drawToday(cards, saved?.first)
+            if (saved == null && page.findViewWithTag<View>("phone-tools") == null) phoneTools()
+            return@later
+        }
         status?.text = stamp(getString(R.string.today_updated, clockOf(System.currentTimeMillis())))
         drawToday(cards, fresh)
+        prefetchDayPlan(cards, account, LocalDate.parse(day), fresh)
     }
 }
-
-private fun MainActivity.language() = if (locale.language == "bg") "bg" else "en"
 
 /** The findings for one card, in the server's order. */
 private fun findingsFor(key: String, data: JSONObject?) = data?.optJSONArray("findings")?.objects().orEmpty().filter { it.optString("card") == key }
@@ -246,14 +282,27 @@ private fun MainActivity.drawToday(cards: LinearLayout, data: JSONObject?) {
 }
 
 private fun MainActivity.drawTodayCards(cards: LinearLayout, data: JSONObject?) {
+    val hasDraft = WorkoutDraft.load(this) != null
+    val hasReflections = workoutReflections().isNotEmpty()
     val section = TODAY_CARDS.joinToString { sectionOf(it, data).toString() } + healthSteps + data?.opt("figure") + figureStyle() +
-        getSharedPreferences("today", Context.MODE_PRIVATE).getString("figure_sex", "")
+        getSharedPreferences("today", Context.MODE_PRIVATE).getString("figure_sex", "") + hasDraft + hasReflections + todayLocal()
     if (cards.getTag(R.id.today_sections) == section) return
     cards.setTag(R.id.today_sections, section)
     val briefing = cards.findViewWithTag<View>("today-briefing")
     cards.removeAllViews()
     val keys = todayOrder().filter { it !in hiddenCards() }
-    if ("readiness" in keys) vitalsPanel(data, findingsFor("readiness", data), cards, { panel -> adjustment(panel, data) }) { openCard("readiness") }
+    val current = data?.takeIf { it.optString("day") == todayLocal() }
+    val readiness = if ("readiness" in keys) vitalsPanel(data, findingsFor("readiness", data), cards, { panel ->
+        todayPrimaryAction(panel, current, hasDraft)
+        adjustment(panel, current)
+    }) { openCard("readiness") } else null
+    if (readiness == null) todayPrimaryAction(cards, current, hasDraft)
+    actionChips(UiTile(R.string.today_quick_photo, "camera") { openTool("photo") }, UiTile(R.string.ui_technique, "form") { formHome() },
+        UiTile(R.string.today_check_in, "checkin") { checkin() }, UiTile(R.string.today_sleep, "checkin") { sleepDetail() },
+        parent = cards, primaryFirst = false)
+    if (hasReflections) button(getString(R.string.reflection_history), parent = cards, look = ActionTone.TEXT) {
+        workoutReflectionHistory()
+    }.tag = "today-workout-reflections"
     briefing?.let { cards.addView(it) }
     if (figureStyle() == "off" && data != null) figureHead(cards)
     if (figureStyle() == "off" || data == null) dayRings(data, { findingsFor(it, data) }, cards) { openCard(it) }
@@ -261,6 +310,31 @@ private fun MainActivity.drawTodayCards(cards: LinearLayout, data: JSONObject?) 
     metricRows(keys.filter { it !in setOf("readiness", "nutrition", "training") }, data, { findingsFor(it, data) },
         { getString(cardTitle(it)) }, cards) { openCard(it) }
     cards.arrive()
+}
+
+private fun MainActivity.todayPrimaryAction(panel: LinearLayout, data: JSONObject?, hasDraft: Boolean) {
+    val plan = data?.optJSONObject("plan")
+    val mode = data?.optJSONObject("adjustment")?.optString("mode") ?: plan?.optString("adjusted")
+    val items = plan?.optJSONArray("items")?.objects().orEmpty()
+    val hasPlan = items.isNotEmpty() && plan?.optBoolean("logged") != true
+    val choosePlan = items.map { it.optLong("plan_id") }.distinct().size > 1 || (plan?.optInt("more") ?: 0) > 0
+    val label = when {
+        hasDraft -> R.string.workout_resume
+        mode == "rest" -> R.string.today_view_rest
+        hasPlan && choosePlan -> R.string.today_choose_plan
+        hasPlan && mode == "lighter" -> R.string.today_start_lighter
+        hasPlan -> R.string.today_start_plan
+        data?.optJSONObject("checkin")?.optBoolean("done") != true -> R.string.today_check_in
+        else -> R.string.today_open_workouts
+    }
+    button(getString(label), primary = true, parent = panel) {
+        when (label) {
+            R.string.today_view_rest -> trainingHome()
+            R.string.today_check_in -> checkin()
+            R.string.today_start_lighter, R.string.today_start_plan, R.string.today_choose_plan -> workoutStart(startTodayPlan = true)
+            else -> workoutStart()
+        }
+    }.tag = "today-primary-action"
 }
 
 /** "Not feeling 100%?" and the flag when set: a quiet line at the foot of the readiness panel. */
@@ -316,7 +390,7 @@ private fun MainActivity.openCard(key: String) = when (key) {
     "next_session" -> clubHome()
     "messages" -> feedback()
     "week" -> weekScreen()
-    "sleep" -> readinessCheck()
+    "sleep" -> sleepDetail()
     "steps" -> profile()
     "body" -> body()
     "form" -> techniqueHistory()
@@ -346,7 +420,7 @@ internal fun MainActivity.recordLabel(record: JSONObject): String = when (record
 private fun MainActivity.briefingCard(cards: LinearLayout) {
     val panel = card(cards).apply { tag = "today-briefing" }
     section(R.string.today_briefing, panel)
-    val body = text("", parent = panel)
+    val body = text("", parent = panel).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
     val byline = text(getString(R.string.today_briefing_by), 12, parent = panel)
     val status = text(getString(R.string.today_briefing_loading), 14, parent = panel).apply {
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -354,21 +428,32 @@ private fun MainActivity.briefingCard(cards: LinearLayout) {
     val ask = button(getString(R.string.today_ask), parent = panel, look = ActionTone.TEXT) {
         assistantScreen(draft = getString(R.string.today_ask_draft))
     }.apply { textSize = 13f; layoutParams = LinearLayout.LayoutParams(-2, dp(48)) }
+    var expanded = false
+    lateinit var more: android.widget.Button
     fun showAdvice(advice: String?) {
         body.text = advice.orEmpty()
+        body.maxLines = if (expanded) Int.MAX_VALUE else 2
         body.visibility = if (advice == null) View.GONE else View.VISIBLE
-        byline.visibility = body.visibility
-        ask.visibility = body.visibility
+        byline.visibility = if (advice != null && expanded) View.VISIBLE else View.GONE
+        ask.visibility = byline.visibility
+        more.visibility = body.visibility
+        more.setText(if (expanded) R.string.today_briefing_less else R.string.today_briefing_more)
     }
+    more = button(getString(R.string.today_briefing_more), parent = panel, look = ActionTone.TEXT) {
+        expanded = !expanded
+        showAdvice(body.text.toString())
+    }.apply { textSize = 13f; layoutParams = LinearLayout.LayoutParams(-2, dp(48)) }
     val cache = getSharedPreferences("briefing", Context.MODE_PRIVATE)
     val owner = todayAccount() ?: return
     val revision = todayRevision(owner)
-    val key = "${owner.server}-${owner.id}-${todayLocal()}-${language()}"
+    val day = todayLocal()
+    val language = todayLanguage()
+    val key = "${owner.server}-${owner.id}-$day-$language"
     val cached = cache.getString(key, null)
     showAdvice(cached)
     val api = FeatureApi(owner.server, owner.token)
     val host = page
-    val path = "/api/me/briefing?day=${todayLocal()}&language=${language()}"
+    val path = "/api/me/briefing?day=$day&language=$language"
     briefingWork.submit {
         val result = runCatching { api.obj(path, readTimeoutMs = 75_000) }
         val answer = result.getOrNull()
@@ -376,6 +461,7 @@ private fun MainActivity.briefingCard(cards: LinearLayout) {
         val said = answer?.optString("text")?.takeIf { !answer.isNull("text") && it.isNotBlank() }
         runOnUiThread {
             if (isDestroyed || page !== host || !panel.isAttachedToWindow) return@runOnUiThread
+            if (day != todayLocal() || language != todayLanguage()) return@runOnUiThread
             synchronized(todayCacheLock) {
                 if (owner != todayAccount() || revision != todayRevision(owner)) return@runOnUiThread
                 if (said != null) cache.removeBriefings(owner.server, owner.id).putString(key, said).apply()
@@ -391,10 +477,11 @@ private fun MainActivity.briefingCard(cards: LinearLayout) {
 private val briefingWork = java.util.concurrent.Executors.newSingleThreadExecutor()
 
 /** Phone-only tools for signed-out or offline use: each works without an account. */
-private fun MainActivity.phoneTools() {
+private fun MainActivity.phoneTools(showYoga: Boolean = true) {
     eyebrow(getString(R.string.today_phone_tools)).tag = "phone-tools"
     toolRow(*listOf("timer", "calculators", "cardio", "form").mapNotNull { Tools[it] }
         .map { tool -> UiTile(tool.label, tool.icon) { openTool(tool) } }.toTypedArray())
+    if (showYoga) button(getString(R.string.yoga_title), look = ActionTone.TONAL) { yogaHome() }.tag = "today-yoga"
 }
 
 /** The header menu's "Arrange cards": pick a visible card, then move or hide it in its own sheet. */

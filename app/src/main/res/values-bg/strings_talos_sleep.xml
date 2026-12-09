@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="checkin_audience">Записаното самочувствие е достъпно за Вас, треньорите във Вашия клуб и администраторите на сървъра.</string>
+    <string name="sleep_detail_intro">Вижте колко време сте били в леглото според часовете на лягане и събуждане, въведени при отчитане на самочувствието.</string>
+    <string name="sleep_log">Отворете днешното самочувствие</string>
+    <string name="sleep_health_connect_hint">Въведете часовете ръчно или използвайте „Попълнете от Health Connect“.</string>
+    <string name="sleep_loading">Зареждане на историята на съня…</string>
+    <string name="sleep_unavailable">Историята на съня е недостъпна. Можете да отворите днешното самочувствие.</string>
+    <string name="sleep_retry">Заредете отново</string>
+    <string name="sleep_time_in_bed">Средно време в леглото</string>
+    <string name="sleep_week_average">Последните 7 нощи</string>
+    <string name="sleep_reference_average">Предходните 28 нощи</string>
+    <string name="sleep_nights_logged">Нощи с въведени часове: %1$d от %2$d</string>
+    <string name="sleep_none">Няма записи</string>
+    <string name="sleep_last_week">Последните 7 дати</string>
+    <string name="sleep_duration">%1$d ч %2$02d мин</string>
+    <string name="sleep_missing">Няма въведени часове</string>
+    <string name="sleep_time_range">Лягане %1$s · Събуждане %2$s</string>
+    <string name="sleep_history_source">Историята показва запазените записи за самочувствие. Първоначалният източник на часовете е неизвестен.</string>
+</resources>

@@ -7,9 +7,15 @@ import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 internal val uploadLock = Any()
+
+internal data class JumpObservation(val at: OffsetDateTime?)
+
+private val observationFields = setOf("observation_source", "observed_at")
 
 internal enum class FeatureWrite(val method: String, val keys: Set<String>, val optional: Set<String> = emptySet()) {
     FORM("POST", setOf("exercise", "side", "view", "fps", "quality", "repetitions", "summary", "warnings"),
@@ -81,11 +87,17 @@ internal class PendingUploads(root: File, private val server: String, private va
     }
 
     fun enqueue(metrics: JumpMetrics, clientId: String = UUID.randomUUID().toString(), sessionId: Long? = null,
-                readiness: Boolean = false): String {
+                readiness: Boolean = false, observation: JumpObservation? = null): String {
         UUID.fromString(clientId)
         val file = File(directory, "$clientId.json")
         val body = JSONObject(metrics.toJson()).put("client_id", clientId)
-        if (readiness) body.put("test", "readiness") // a morning countermovement jump check (SPEC 9)
+        if (readiness) {
+            body.put("test", "readiness")
+            observation?.let {
+                body.put("observation_source", if (it.at == null) "unknown" else "camera")
+                it.at?.let { time -> body.put("observed_at", DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(time.withNano(0))) }
+            }
+        }
         if (sessionId != null) body.put("session_id", sessionId)
         write(file, body)
         return file.name
@@ -138,7 +150,16 @@ internal class PendingUploads(root: File, private val server: String, private va
                 validateCheckin(body)
             } else {
                 val keys = body.keys().asSequence().toSet()
-                require(keys.containsAll(METRIC_KEYS) && (keys - METRIC_KEYS - setOf("session_id", "client_id")).isEmpty())
+                require(keys.containsAll(METRIC_KEYS) &&
+                    (keys - METRIC_KEYS - setOf("session_id", "client_id") - observationFields).isEmpty())
+                if (keys.any { it in observationFields }) {
+                    require(body.getString("test") == "readiness")
+                    when (body.getString("observation_source")) {
+                        "camera" -> OffsetDateTime.parse(body.getString("observed_at"))
+                        "unknown" -> require(!body.has("observed_at"))
+                        else -> error("Unrecognized observation source")
+                    }
+                }
                 if (!body.has("client_id")) {
                     body.put("client_id", UUID.randomUUID().toString())
                     write(file, body) // Persist migration before any network attempt.
@@ -175,6 +196,12 @@ internal class PendingUploads(root: File, private val server: String, private va
             }
             else if (e.status == 422 && e.code == "jump_session_unavailable" && body.has("session_id")) {
                 body.remove("session_id")
+                post(body)
+            } else if (body.has("observation_source") && e.rejectsExtraFields(observationFields)) {
+                // Older servers only have an upload date. Preserve the result as an ordinary jump.
+                body.remove("observation_source")
+                body.remove("observed_at")
+                body.put("test", "cmj")
                 post(body)
             } else throw e
         }

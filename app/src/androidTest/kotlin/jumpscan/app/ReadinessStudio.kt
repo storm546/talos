@@ -1,11 +1,15 @@
 package jumpscan.app
 
+import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.widget.ScrollView
+import jumpscan.core.JumpAnalyzer
 import jumpscan.core.JumpMetrics
 import org.json.JSONObject
 import java.io.File
@@ -42,8 +46,112 @@ internal fun Instrumentation.readinessChecks() {
         val metrics = JumpMetrics("cmj", 60.0, 400.0, 19.6, 20.0, 21.0, 60.0, 61.0, null, null, null, null, .9, emptyList())
         val jump = queue.enqueue(metrics, readiness = true)
         queue.sendJump(jump) { check(it.getString("test") == "readiness"); 9L }
+        val observed = java.time.OffsetDateTime.parse("2026-11-24T00:00:00+02:00")
+        val observedJump = queue.enqueue(metrics, readiness = true, observation = JumpObservation(observed))
+        var original: String? = null
+        val offline = runCatching { queue.sendJump(observedJump) {
+            original = it.toString()
+            throw java.io.IOException("offline")
+        } }
+        check(offline.exceptionOrNull() is java.io.IOException)
+        queue.sendJump(observedJump) {
+            check(it.toString() == original && it.getString("observation_source") == "camera")
+            check(it.getString("observed_at") == "2026-11-24T00:00:00+02:00")
+            10L
+        }
+        val unknownJump = queue.enqueue(metrics, readiness = true, observation = JumpObservation(null))
+        var sends = 0
+        queue.sendJump(unknownJump) {
+            check(it.getString("client_id") == unknownJump.removeSuffix(".json"))
+            if (sends++ == 0) {
+                check(it.getString("test") == "readiness" && it.getString("observation_source") == "unknown")
+                throw ApiError(422, """{"detail":[{"type":"extra_forbidden","loc":["body","observation_source"]}]}""")
+            }
+            check(it.getString("test") == "cmj" && !it.has("observation_source") && !it.has("observed_at"))
+            11L
+        }
+        check(sends == 2 && queue.count() == 0)
     } finally { root.deleteRecursively() }
     check(testLabel("readiness") == R.string.rd_test && testLabel("cmj") == R.string.cmj)
+}
+
+/** Replace camera media with a fixture to exercise the activity result and recreation paths without requiring a camera. */
+internal fun Instrumentation.readinessJumpRecreationChecks() {
+    val context = targetContext
+    val account = context.getSharedPreferences("account", 0)
+    withTestPreferences(account, context.getSharedPreferences("today", 0)) {
+        account.edit().clear().putString("server", "http://127.0.0.1:9").putString("token", "readiness-fixture")
+            .putLong("user_id", 127L).putString("jump_test", "drop_jump").commit()
+        var host = startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val camera = addMonitor(JumpCaptureActivity::class.java.name, null, true)
+        val readiness = MainActivity::class.java.getDeclaredField("readinessRun").apply { isAccessible = true }
+        val test = MainActivity::class.java.getDeclaredField("test").apply { isAccessible = true }
+        val analysis = MainActivity::class.java.getDeclaredField("analysis").apply { isAccessible = true }
+        val uploaded = MainActivity::class.java.getDeclaredField("uploadedId").apply { isAccessible = true }
+        val resultScreen = MainActivity::class.java.getDeclaredMethod("result", String::class.java).apply { isAccessible = true }
+        val returnVideo = MainActivity::class.java.getDeclaredMethod("onActivityResult",
+            Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Intent::class.java).apply { isAccessible = true }
+        val directory = File(context.cacheDir, "jump-capture").apply { mkdirs() }
+        val clip = File(directory, "jump-${SystemClock.elapsedRealtimeNanos()}.mp4").apply { check(createNewFile()) }
+        val data = Intent().putExtra("clip", clip.name).putExtra("fps", 60)
+        val bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+        val metrics = JumpMetrics("cmj", 60.0, null, null, null, null, null, null, null, null, null, null, .9, emptyList())
+        val fixture = Analysis(JumpAnalyzer.Analysis(metrics, null, 0), false, bitmap, false,
+            emptyList(), emptyList(), Uri.fromFile(clip), 1f, null, null)
+        fun pendingScope(): String? = Bundle().also { callActivityOnSaveInstanceState(host, it) }.getString("readiness_capture_scope")
+        fun recreate() {
+            val monitor = addMonitor(MainActivity::class.java.name, null, false)
+            try {
+                runOnMainSync { host.recreate() }
+                val next = waitForMonitorWithTimeout(monitor, 6000) as? MainActivity
+                check(next != null && next !== host) { "Readiness activity did not recreate" }
+                host = next
+            } finally { removeMonitor(monitor) }
+        }
+        try {
+            runOnMainSync {
+                host.readinessCheck()
+                host.startReadinessJump()
+                check(camera.hits == 1 && pendingScope() == host.diaryScope())
+                check(test.get(host) == "drop_jump") { "Readiness changed the normal jump selection" }
+            }
+            recreate()
+            check(screenOf(host, "readiness") == "readiness")
+            runOnMainSync {
+                check(pendingScope() == host.diaryScope())
+                returnVideo.invoke(host, 14, Activity.RESULT_CANCELED, null)
+                check(pendingScope() == null)
+                host.startReadinessJump()
+                account.edit().putLong("user_id", 128L).apply()
+                returnVideo.invoke(host, 14, Activity.RESULT_OK, data)
+                check(pendingScope() == null && !readiness.getBoolean(host)) { "Another account received the readiness capture" }
+                account.edit().putLong("user_id", 127L).apply()
+                host.startReadinessJump()
+                returnVideo.invoke(host, 14, Activity.RESULT_OK, data)
+                check(pendingScope() == null && readiness.getBoolean(host))
+            }
+            // The empty capture exercises result dispatch. Use a known result for the UI recreation assertion.
+            check(screenOf(host, "jump") == "jump")
+            runOnMainSync {
+                analysis.set(host, fixture)
+                uploaded.set(host, 9L)
+                resultScreen.invoke(host, null)
+            }
+            recreate()
+            check(screenOf(host, "result") == "result")
+            runOnMainSync {
+                val visible = texts(host.page)
+                check(host.getString(R.string.rd_test) in visible && host.getString(R.string.rd_back_check) in visible)
+                check(test.get(host) == "drop_jump")
+                returnVideo.invoke(host, 10, Activity.RESULT_OK, data)
+                check(!readiness.getBoolean(host)) { "The next normal capture was treated as a readiness jump" }
+            }
+        } finally {
+            removeMonitor(camera)
+            runOnMainSync { host.finish() }
+            clip.delete()
+        }
+    }
 }
 
 /** Readiness, morning check, check-in and sessions screens against a seeded server, saved as files/readiness-<language>-<name>.png. */
@@ -90,6 +198,33 @@ internal class ReadinessStudio(private val test: Instrumentation) {
             scrollDown(); shot("checkin-end", "checkin")
             test.runOnMainSync { host.sessionsScreen() }; shot("sessions", "sessions")
             scrollDown(); shot("sessions-load", "sessions")
+            val owner = checkNotNull(host.todayAccount())
+            val rows = FeatureApi(owner.server, owner.token).obj("/api/athletes/${owner.id}/load?days=28&day=${todayLocal()}")
+                .getJSONArray("daily").objects()
+            val covered = rows.count { !it.isNull("logged_load") }
+            test.runOnMainSync {
+                check(host.getString(R.string.rd_logged_days, covered, rows.size) in texts(host.page))
+            }
+            val rest = rows.last { it.isNull("logged_load") }.getString("day")
+            val api = FeatureApi(owner.server, owner.token)
+            val restPath = "/api/training-sessions?from=$rest&to=$rest"
+            check(api.array(restPath).isEmpty())
+            var restId: Long? = null
+            try {
+                test.runOnMainSync {
+                    host.sessionsScreen(rest)
+                    check(checkNotNull(host.page.findViewWithTag<View>("training-mark-rest")).performClick())
+                    val actions = ArrayList<View>()
+                    host.page.findViewsWithText(actions, host.getString(R.string.rd_save_session), View.FIND_VIEWS_WITH_TEXT)
+                    check(actions.first { it is android.widget.Button && it.isClickable }.performClick())
+                }
+                check(test.screenOf(host, "sessions") == "sessions")
+                val logged = api.array(restPath).single()
+                restId = logged.getLong("id")
+                check(logged.getInt("minutes") == 0 && logged.getInt("load") == 0 && logged.getString("source") == "manual")
+            } finally {
+                restId?.let { api.send("DELETE", "/api/training-sessions/$it") }
+            }
             test.runOnMainSync { host.finish() }
             signIn("athlete2")
             host = test.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
