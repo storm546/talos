@@ -32,6 +32,8 @@ public struct NutritionDiary: Sendable {
         private let nameBg: String?
         private let nameEn: String?
 
+        public var submissionID: String? { clientId }
+
         public func name(in language: String) -> String? {
             let names = language == "bg" ? [nameBg, nameEn] : [nameEn, nameBg]
             return names.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -205,5 +207,44 @@ public extension ClubAPI {
             throw ClubError.invalidResponse
         }
         return NutritionDiary(summary: totals, entries: entries)
+    }
+}
+
+public extension ClubAPI {
+    func deleteNutritionEntry(_ entry: NutritionDiary.Entry, day: String, session: ClubSession) async throws {
+        guard session.server == server, session.user.role == "athlete", session.user.id > 0,
+              entry.id > 0, entry.athleteId == session.user.id, entry.day == day else {
+            throw ClubError.invalidResponse
+        }
+        try await requestWithoutResponse("/api/food-logs/\(entry.id)", method: "DELETE", token: session.token)
+    }
+
+    func completeNutritionDay(_ day: String, session: ClubSession) async throws {
+        struct Receipt: Decodable {
+            let athleteId: Int
+            let day: String
+            let status: String
+        }
+        let path = try nutritionDayCompletionPath(day, session: session)
+        let receipt: Receipt = try await request(path, method: "PUT", token: session.token)
+        guard receipt.athleteId == session.user.id, receipt.day == day, receipt.status == "complete" else {
+            throw ClubError.invalidResponse
+        }
+    }
+
+    func reopenNutritionDay(_ day: String, session: ClubSession) async throws {
+        let path = try nutritionDayCompletionPath(day, session: session)
+        try await requestWithoutResponse(path, method: "DELETE", token: session.token)
+    }
+
+    internal func nutritionDayCompletionPath(_ day: String, session: ClubSession) throws -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate]
+        formatter.timeZone = .gmt
+        guard session.server == server, session.user.role == "athlete", session.user.id > 0,
+              day.utf8.count == 10, let date = formatter.date(from: day), formatter.string(from: date) == day else {
+            throw ClubError.invalidResponse
+        }
+        return "/api/me/nutrition/days/\(day)/complete"
     }
 }

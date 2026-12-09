@@ -97,6 +97,48 @@ final class NutritionDiaryTests: XCTestCase {
         XCTAssertNoThrow(try ClubAPI.validate(status: 201, body: Data()))
     }
 
+    func testDiaryCompletionDateUsesTheExistingScopedRoute() throws {
+        let session = try athlete(id: 7)
+        let api = ClubAPI(server: session.server)
+        XCTAssertEqual(try api.nutritionDayCompletionPath("2028-02-29", session: session),
+                       "/api/me/nutrition/days/2028-02-29/complete")
+        for day in ["2027-02-29", "2026-04-31", "2026-1-01", "2026/01/01", "2026-01-01/complete"] {
+            XCTAssertThrowsError(try api.nutritionDayCompletionPath(day, session: session), day) {
+                XCTAssertEqual($0 as? ClubError, .invalidResponse)
+            }
+        }
+        let otherClub = try athlete(id: 7, server: "https://other.example")
+        XCTAssertThrowsError(try api.nutritionDayCompletionPath("2026-12-09", session: otherClub))
+    }
+
+    @MainActor
+    func testEntryDeletionRejectsAnotherAthleteOrDayBeforeNetworking() async throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let entry = try decoder.decode(NutritionDiary.Entry.self, from: Data("""
+            {"id": 31, "athlete_id": 7, "day": "2026-12-09", "meal": "snack",
+             "name_bg": "Тахан", "name_en": "", "grams": null, "kcal": 60.0, "client_id": "original-log"}
+            """.utf8))
+        XCTAssertEqual(entry.submissionID, "original-log")
+
+        let owner = try athlete(id: 7)
+        let api = ClubAPI(server: owner.server)
+        for (session, day) in [(try athlete(id: 8), "2026-12-09"), (owner, "2026-12-08"),
+                               (try athlete(id: 7, server: "https://other.example"), "2026-12-09")] {
+            do {
+                try await api.deleteNutritionEntry(entry, day: day, session: session)
+                XCTFail("Accepted an out-of-scope diary deletion")
+            } catch {
+                XCTAssertEqual(error as? ClubError, .invalidResponse)
+            }
+        }
+    }
+
+    private func athlete(id: Int, server: String = "https://club.example") throws -> ClubSession {
+        let response = Data(#"{"server":"\#(server)","token":"session-token","user":{"id":\#(id),"name":"Athlete","role":"athlete","clubId":1}}"#.utf8)
+        return try JSONDecoder().decode(ClubSession.self, from: response)
+    }
+
     private func fields(_ submission: NutritionDiary.FoodLogWrite) throws -> [String: Any] {
         try XCTUnwrap(try JSONSerialization.jsonObject(with: submission.payload()) as? [String: Any])
     }
