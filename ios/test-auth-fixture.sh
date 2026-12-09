@@ -59,16 +59,39 @@ openssl x509 -in "$fixture/ca.pem" -outform DER -out "$fixture/ca.cer"
     cd "$repo"
     export JUMPSCAN_DB="$fixture/talos.db"
     export JUMPSCAN_DEMO_LOCK=1
+    export JUMPSCAN_LLM_URL="http://127.0.0.1:1/v1"
+    export JUMPSCAN_LLM_MODEL="simulator-fixture"
     exec python3 - "$fixture" <<'PYTHON'
+import json
+import re
 import socket
 import sys
 from pathlib import Path
 
 import uvicorn
 
+from server import assistant_api
 from server.main import app
 from server.seed import seed
 
+def fixture_model(client, url, model, headers, messages, tools, *, allow_tools, think=True):
+    if messages[-1]["role"] == "tool":
+        return {"content": "Review the proposed weigh-in below."}
+    message = messages[-1]["content"]
+    weight = re.fullmatch(r"Save (\d{2}\.\d) kg today\.", message)
+    if allow_tools and weight:
+        return {"tool_calls": [{
+            "id": "simulator-weigh-in",
+            "type": "function",
+            "function": {
+                "name": "log_weight",
+                "arguments": json.dumps({"day": assistant_api.local_today().isoformat(),
+                                         "kg": float(weight[1])}),
+            },
+        }]}
+    return {"content": "This fixture can propose a weigh-in."}
+
+assistant_api.call_model = fixture_model
 fixture = Path(sys.argv[1])
 seed()
 with socket.socket() as listener:

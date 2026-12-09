@@ -264,6 +264,7 @@ struct NutritionTodayView: View {
                 Label { nutritionPlanText("nutritionPlan.title") } icon: { Image(systemName: "target") }
             }
             .accessibilityIdentifier("nutrition-plan-link")
+            AssistantLink(prompt: "assistant.foodDraft \(date.formatted(.dateTime.day().month(.wide).year().locale(locale)))")
         }
     }
 

@@ -127,6 +127,7 @@ private struct TalosTabs: View {
             case .checkin: CheckInView(day: route.day) {}
             case .workout: StrengthWorkoutView()
             case .plans: WeekOverviewView()
+            case .assistant: ClubAssistantView()
             case .records: AthleteRecordsView()
             case .load: TrainingLoadView()
             case .scanFood: FoodBarcodeView(day: route.day)
@@ -331,6 +332,7 @@ private struct TrainingView: View {
                     Label { trainingLoadText("load.title") } icon: { Image(systemName: "chart.bar.xaxis") }
                 }
                 .accessibilityIdentifier("training-load-link")
+                AssistantLink(prompt: "assistant.trainingDraft")
             }
         }
         .navigationTitle("tab.training")
@@ -404,6 +406,8 @@ private struct ProfileView: View {
                         Label { clubTestText("clubTest.title") } icon: { Image(systemName: "calendar") }
                     }
                     .accessibilityIdentifier("profile-club-test-sessions")
+                    AssistantLink()
+                        .accessibilityIdentifier("profile-assistant")
                 }
             }
 

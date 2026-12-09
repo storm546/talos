@@ -46,6 +46,10 @@ final class TalosToolTests: XCTestCase {
         XCTAssertEqual(TalosTool.sessions.tab, .profile)
         XCTAssertEqual(TalosTool.sessions.access(role: nil), .signIn)
         XCTAssertEqual(TalosTool.sessions.access(role: "athlete"), .open)
+        XCTAssertEqual(TalosTool.assistant.tab, .profile)
+        XCTAssertEqual(TalosTool.assistant.access(role: nil), .signIn)
+        XCTAssertEqual(TalosTool.assistant.access(role: "athlete"), .open)
+        XCTAssertEqual(TalosTool.assistant.access(role: "coach"), .open)
 
         for tool in [TalosTool.checkin, .workout, .scanFood, .timer] {
             XCTAssertEqual(TalosTool.shortcut("cloud.stormlabs.talos.tool.\(tool.rawValue)"), tool)
