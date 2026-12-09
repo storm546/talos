@@ -319,7 +319,11 @@ struct FoodLogView: View {
             ForEach(queueEntries) { entry in
                 Section {
                     let name = language == "bg" ? entry.nameBg : entry.nameEn
-                    (name.map { Text(verbatim: $0) } ?? label("nutrition.unnamedFood")).font(.headline)
+                    if let day = entry.copyFromDay {
+                        label("nutrition.copyFrom \(day)").font(.headline)
+                    } else {
+                        (name.map { Text(verbatim: $0) } ?? label("nutrition.unnamedFood")).font(.headline)
+                    }
                     label(nutritionMealName(entry.meal))
                     if let grams = entry.grams { label("nutrition.grams \(number(grams))") }
                     if let kcal = entry.kcal { label("nutrition.kcal \(number(kcal))") }

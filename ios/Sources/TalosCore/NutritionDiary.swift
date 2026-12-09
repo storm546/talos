@@ -42,6 +42,25 @@ public struct NutritionDiary: Sendable {
         }
     }
 
+    public struct RecentMeal: Identifiable, Sendable {
+        public let day: String
+        public let meal: Meal
+        public let entries: [Entry]
+
+        public var id: Meal { meal }
+
+        static func latest(in rows: [Entry], pageSize: Int) -> [RecentMeal] {
+            // A full page may end midway through a day. Exclude that day from the previews.
+            let complete = rows.count == pageSize ? rows.filter { $0.day != rows.last?.day } : rows
+            var seen = Set<Meal>()
+            return complete.compactMap { row in
+                guard seen.insert(row.meal).inserted else { return nil }
+                let entries = complete.filter { $0.day == row.day && $0.meal == row.meal }
+                return RecentMeal(day: row.day, meal: row.meal, entries: Array(entries.reversed()))
+            }
+        }
+    }
+
     public struct Food: Decodable, Identifiable, Sendable {
         public enum Reference: Hashable, Sendable {
             case stored(Int)
@@ -149,6 +168,24 @@ public struct NutritionDiary: Sendable {
 }
 
 public extension ClubAPI {
+    func recentNutritionMeals(before day: String, session: ClubSession) async throws -> [NutritionDiary.RecentMeal] {
+        guard session.server == server, session.user.role == "athlete", let target = AthleteWeightHistory.date(day) else {
+            throw ClubError.invalidResponse
+        }
+        let first = talosDay(target.addingTimeInterval(-14 * 86_400), timeZone: .gmt)
+        let last = talosDay(target.addingTimeInterval(-86_400), timeZone: .gmt)
+        let pageSize = 100
+        let rows: [NutritionDiary.Entry] = try await request("/api/food-logs", token: session.token, query: [
+            URLQueryItem(name: "from", value: first), URLQueryItem(name: "to", value: last),
+            URLQueryItem(name: "limit", value: String(pageSize))
+        ])
+        guard rows.count <= pageSize, Set(rows.map(\.id)).count == rows.count,
+              rows.allSatisfy({ $0.athleteId == session.user.id && (first...last).contains($0.day) && $0.id > 0 }) else {
+            throw ClubError.invalidResponse
+        }
+        return NutritionDiary.RecentMeal.latest(in: rows, pageSize: pageSize)
+    }
+
     func foods(query: String, meal: NutritionDiary.Meal, offset: Int,
                session: ClubSession) async throws -> [NutritionDiary.Food] {
         guard session.server == server, session.user.role == "athlete" else {
