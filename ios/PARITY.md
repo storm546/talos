@@ -62,6 +62,10 @@ References include `GettingStarted.kt`, `StarterConditions.kt`, `Body.kt`, `Assi
 
 ## Evidence to collect before claiming parity
 
+### Exercise guide library inventory
+
+- The bundled `exercise-guides.json` has 81 entries. A scripted check found English and Bulgarian setup and steps in every entry. The library title and the Training and Technique links share the `guide.title` key from the `ExerciseGuide` table, which exists in both languages. `ios/check.sh --static` checks the string tables. The new guest UI test searches for Back squat in English offline and opens its steps. It has not yet run on a simulator.
+
 ### Evidence from the 9 December continuation
 
 - Track strength workout can open a private or club template and reuse its set counts, loads, previous values, rest intervals, and supersets. Completed workouts can be saved as private templates. Athletes can preview club programs in English or Bulgarian and add their workout days to private templates. Both disposable HTTPS club revisions retained the workout’s template ID, kept saved templates private, and added no extra templates when adopting a program twice. The public fixture also reused the original template ID after a simulated lost save acknowledgement. The focused simulator workflow runs both entry points.
