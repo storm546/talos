@@ -3,12 +3,12 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 mode=${1:-test}
-if [[ "${TALOS_AUTH_FIXTURE:-0}" == 1 && -z "${SIMULATOR_UDID:-}" ]]; then
+if [[ "$mode" == test && "${TALOS_AUTH_FIXTURE:-0}" == 1 && -z "${SIMULATOR_UDID:-}" ]]; then
     echo "Set SIMULATOR_UDID to a dedicated disposable iPhone simulator for the authentication fixture." >&2
     exit 2
 fi
-if [[ $# -gt 1 || ( "$mode" != test && "$mode" != --prepare ) ]]; then
-    echo "Usage: $0 [--prepare]" >&2
+if [[ $# -gt 1 || ( "$mode" != test && "$mode" != --prepare && "$mode" != --device ) ]]; then
+    echo "Usage: $0 [--prepare | --device]" >&2
     exit 2
 fi
 if [[ "$(uname -s)" != Darwin ]]; then
@@ -24,7 +24,7 @@ fi
 gradle_tasks=(assembleTalosMovementReleaseXCFramework)
 if [[ "$mode" == test ]]; then
     if [[ "$(uname -m)" != arm64 ]]; then
-        echo "Talos simulator tests need a native Apple Silicon shell for MediaPipe. Use --prepare for an iOS device build or run the Apple Silicon workflow." >&2
+        echo "Talos simulator tests need a native Apple Silicon shell for MediaPipe. Use --device for an unsigned iPhone build or run the Apple Silicon workflow." >&2
         exit 1
     fi
     xcodebuild -version
@@ -37,7 +37,13 @@ fi
 )
 
 xcodegen generate --spec project.yml
-if [[ "$mode" == --prepare ]]; then exit 0; fi
+case "$mode" in
+    --prepare) exit 0 ;;
+    --device)
+        exec xcodebuild -project Talos.xcodeproj -scheme Talos -configuration Release \
+            -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+        ;;
+esac
 
 swift test --jobs 1
 
