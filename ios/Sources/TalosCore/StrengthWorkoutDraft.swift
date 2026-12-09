@@ -103,6 +103,68 @@ public struct StrengthWorkoutDraft: Codable, Equatable, Identifiable, Sendable {
         }
     }
 
+    public func isLinkedToNext(exerciseID: UUID) -> Bool {
+        guard let index = exercises.firstIndex(where: { $0.id == exerciseID }), index + 1 < exercises.count,
+              let group = exercises[index].superset else { return false }
+        return exercises[index + 1].superset == group
+    }
+
+    /// Moves an exercise by `offset` positions. Returns false when it cannot move.
+    @discardableResult
+    public mutating func moveExercise(_ id: UUID, by offset: Int) -> Bool {
+        guard let index = exercises.firstIndex(where: { $0.id == id }),
+              exercises.indices.contains(index + offset), offset != 0 else { return false }
+        exercises.insert(exercises.remove(at: index), at: index + offset)
+        normalizeSupersets()
+        return true
+    }
+
+    /// Links the exercise with the next one, or splits the group between them when already linked.
+    @discardableResult
+    public mutating func toggleSupersetWithNext(_ id: UUID) -> Bool {
+        guard let index = exercises.firstIndex(where: { $0.id == id }), index + 1 < exercises.count else { return false }
+        let linked = isLinkedToNext(exerciseID: id)
+        let next = exercises[index + 1].superset
+        let fresh = (exercises.compactMap(\.superset).max() ?? 0) + 1
+        let group = linked ? fresh : (exercises[index].superset ?? fresh)
+        var end = index + 1
+        if linked || next != nil {
+            while end < exercises.count, exercises[end].superset == next { end += 1 }
+        } else {
+            end = index + 2
+        }
+        if !linked { exercises[index].superset = group }
+        for position in (index + 1)..<end { exercises[position].superset = group }
+        normalizeSupersets()
+        return true
+    }
+
+    /// Removes an exercise and repairs any group it leaves behind.
+    public mutating func removeExercise(_ id: UUID) {
+        exercises.removeAll { $0.id == id }
+        normalizeSupersets()
+    }
+
+    /// Each contiguous run of a group id is its own group; single-member runs are not supersets.
+    mutating func normalizeSupersets() {
+        var seen = Set<Int>()
+        var next = (exercises.compactMap(\.superset).max() ?? 0) + 1
+        var index = 0
+        while index < exercises.count {
+            guard let group = exercises[index].superset else { index += 1; continue }
+            var end = index + 1
+            while end < exercises.count, exercises[end].superset == group { end += 1 }
+            if end - index == 1 {
+                exercises[index].superset = nil
+            } else if !seen.insert(group).inserted {
+                for position in index..<end { exercises[position].superset = next }
+                seen.insert(next)
+                next += 1
+            }
+            index = end
+        }
+    }
+
     fileprivate func templatePrescription(title: String) -> WorkoutTemplate.Prescription? {
         let items: [WorkoutTemplate.Item] = exercises.compactMap { exercise in
             let values = exercise.sets.filter(\.completed).compactMap(\.workValues)

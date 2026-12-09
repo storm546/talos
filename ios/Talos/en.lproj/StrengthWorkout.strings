@@ -58,3 +58,7 @@
 "strength.summary" = "Saved workout";
 "strength.duration" = "Duration";
 "strength.draftChanged" = "This draft changed in another workout view. Review the current draft and try again.";
+"strength.moveUp" = "Move exercise up";
+"strength.moveDown" = "Move exercise down";
+"strength.linkNext" = "Link with next exercise";
+"strength.unlinkNext" = "Unlink from next exercise";

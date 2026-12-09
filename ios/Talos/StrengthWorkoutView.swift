@@ -224,6 +224,20 @@ struct StrengthWorkoutView: View {
                 .keyboardType(.numberPad)
                 .focused($focused, equals: .rest(exercise.id))
                 .accessibilityIdentifier("strength-rest-seconds")
+                if let position = draft.exercises.firstIndex(where: { $0.id == exercise.id }) {
+                    if position > 0 {
+                        Button { edit { $0.moveExercise(exercise.id, by: -1) } } label: { strengthText("strength.moveUp") }
+                            .accessibilityIdentifier("strength-move-up")
+                    }
+                    if position < draft.exercises.count - 1 {
+                        Button { edit { $0.moveExercise(exercise.id, by: 1) } } label: { strengthText("strength.moveDown") }
+                            .accessibilityIdentifier("strength-move-down")
+                        Button { edit { $0.toggleSupersetWithNext(exercise.id) } } label: {
+                            strengthText(draft.isLinkedToNext(exerciseID: exercise.id) ? "strength.unlinkNext" : "strength.linkNext")
+                        }
+                        .accessibilityIdentifier("strength-superset-toggle")
+                    }
+                }
                 Button(role: .destructive) {
                     ask(.discardExercise(exercise.id))
                 } label: { strengthText("strength.removeExercise") }
@@ -660,7 +674,7 @@ struct StrengthWorkoutView: View {
     private func discardExercise(_ id: UUID) {
         if let exercise = draft?.exercises.first(where: { $0.id == id }),
            exercise.sets.contains(where: { $0.id == restSet }) { stopRest() }
-        edit { $0.exercises.removeAll { $0.id == id } }
+        edit { $0.removeExercise(id) }
     }
 
     private func discardUpload(_ id: UUID) {
