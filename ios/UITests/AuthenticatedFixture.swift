@@ -64,9 +64,17 @@ struct AuthenticatedFixture {
         if !submit.isHittable { app.swipeUp() }
         try tap(submit)
 
-        _ = try XCTUnwrap(password.waitForNonExistence(timeout: 15) ? true : nil,
-                          "The sign-in sheet must close after the club accepts the credentials.")
-        dismissPasswordPrompt()
+        let signInScreen = app.navigationBars["Sign in"]
+        let deadline = ProcessInfo.processInfo.systemUptime + 20
+        repeat {
+            try Self.dismissPasswordPrompt(in: app)
+            if signInScreen.waitForNonExistence(timeout: 1) {
+                try Self.dismissPasswordPrompt(in: app)
+                return
+            }
+        } while ProcessInfo.processInfo.systemUptime < deadline
+        _ = try XCTUnwrap(signInScreen.exists ? nil : true,
+                          "The sign-in screen must close after the club accepts the credentials.")
     }
 
     func ensureGuest() throws {
@@ -80,6 +88,7 @@ struct AuthenticatedFixture {
     }
 
     private static func restoreGuest(_ app: XCUIApplication) throws {
+        try dismissPasswordPrompt(in: app, timeout: 1)
         let profile = app.tabBars.buttons["Profile"]
         let cancelSignIn = app.navigationBars["Sign in"].buttons["Cancel"]
         if cancelSignIn.isHittable { cancelSignIn.tap() }
@@ -100,11 +109,12 @@ struct AuthenticatedFixture {
         _ = try XCTUnwrap(signIn.waitForExistence(timeout: 5) ? signIn : nil, "The fixture must return to guest mode.")
     }
 
-    private func dismissPasswordPrompt() {
+    private static func dismissPasswordPrompt(in app: XCUIApplication, timeout: TimeInterval = 2) throws {
         let notNow = app.sheets["Save Password?"].buttons["Not Now"].firstMatch
-        if notNow.waitForExistence(timeout: 3) {
+        if notNow.waitForExistence(timeout: timeout) {
             notNow.tap()
-            XCTAssertTrue(notNow.waitForNonExistence(timeout: 5), "The iOS password sheet must dismiss.")
+            _ = try XCTUnwrap(notNow.waitForNonExistence(timeout: 5) ? true : nil,
+                              "The iOS password prompt must close before interacting with Talos.")
         }
     }
 }
