@@ -69,12 +69,13 @@ import json
 import re
 import socket
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import uvicorn
 
 from server import assistant_api
-from server.main import app
+from server.main import app, database, database_path
 from server.seed import seed
 
 def fixture_model(client, url, model, headers, messages, tools, *, allow_tools, think=True):
@@ -97,6 +98,24 @@ def fixture_model(client, url, model, headers, messages, tools, *, allow_tools, 
 assistant_api.call_model = fixture_model
 fixture = Path(sys.argv[1])
 seed()
+# Give an otherwise unassigned athlete a plan every day, including around midnight.
+with database(database_path()) as db:
+    athlete_id, club_id = db.execute(
+        "SELECT id, club_id FROM users WHERE email = ?", ("athlete3@demo.test",)
+    ).fetchone()
+    exercise_id = db.execute(
+        "INSERT INTO exercises(club_id, name, kind) VALUES (?, ?, 'strength')",
+        (club_id, "Fixture squat"),
+    ).lastrowid
+    plan_id = db.execute(
+        "INSERT INTO plans(club_id, athlete_id, title, starts_on, weeks) VALUES (?, ?, ?, ?, 52)",
+        (club_id, athlete_id, "Fixture strength plan", (datetime.now(timezone.utc).date() - timedelta(days=1)).isoformat()),
+    ).lastrowid
+    db.executemany(
+        "INSERT INTO plan_items(plan_id, exercise_id, weekday, sets, reps, reps_max, load_kg, position) "
+        "VALUES (?, ?, ?, 3, 5, 5, 50, 0)",
+        ((plan_id, exercise_id, weekday) for weekday in range(7)),
+    )
 with socket.socket() as listener:
     listener.bind(("127.0.0.1", 0))
     listener.listen()

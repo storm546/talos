@@ -33,6 +33,7 @@ struct SignInView: View {
             if let error { Text(error).foregroundStyle(.red) }
             Button("profile.signIn", action: submit)
                 .disabled(submission != nil || email.isEmpty || password.isEmpty)
+                .accessibilityIdentifier("sign-in-submit")
             if submission != nil { ProgressView() }
         }
         .navigationTitle("profile.signIn")

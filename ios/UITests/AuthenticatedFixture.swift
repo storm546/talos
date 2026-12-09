@@ -31,8 +31,7 @@ struct AuthenticatedFixture {
 
     func signIn(athlete: Int = 1, name: String = "Александра Иванова") throws {
         let profile = app.tabBars.buttons["Profile"]
-        _ = try XCTUnwrap(profile.wait(for: \.isHittable, toEqual: true, timeout: 10) ? profile : nil)
-        profile.tap()
+        try ensureGuest()
         let signIn = app.buttons["Sign in"].firstMatch
         _ = try XCTUnwrap(signIn.waitForExistence(timeout: 8) ? signIn : nil)
         signIn.tap()
@@ -57,17 +56,37 @@ struct AuthenticatedFixture {
         email.typeText("athlete\(athlete)@demo.test")
         let password = app.secureTextFields["Password"]
         password.tap()
-        password.typeText("demo1234\n")
+        password.typeText("demo1234")
+
+        let submit = app.buttons["sign-in-submit"]
+        _ = try XCTUnwrap(submit.wait(for: \.isEnabled, toEqual: true, timeout: 8) ? submit : nil,
+                          "The sign-in form must accept the fixture credentials.")
+        if !submit.isHittable { app.swipeUp() }
+        try tap(submit)
 
         _ = try XCTUnwrap(password.waitForNonExistence(timeout: 15) ? true : nil,
                           "The sign-in sheet must close after the club accepts the credentials.")
         dismissPasswordPrompt()
     }
 
+    func ensureGuest() throws {
+        try Self.restoreGuest(app)
+    }
+
+    func tap(_ element: XCUIElement) throws {
+        _ = try XCTUnwrap(element.wait(for: \.isHittable, toEqual: true, timeout: 8) ? element : nil,
+                          "Expected a tappable control matching \(element).")
+        element.tap()
+    }
+
     private static func restoreGuest(_ app: XCUIApplication) throws {
-        // Relaunch to dismiss any sheets or alerts left open by an interrupted journey.
-        app.launch()
         let profile = app.tabBars.buttons["Profile"]
+        let cancelSignIn = app.navigationBars["Sign in"].buttons["Cancel"]
+        if cancelSignIn.isHittable { cancelSignIn.tap() }
+        // Keep the current process when possible. A failed journey can leave a modal over the tabs.
+        if app.state != .runningForeground || !profile.wait(for: \.isHittable, toEqual: true, timeout: 3) {
+            app.launch()
+        }
         _ = try XCTUnwrap(profile.wait(for: \.isHittable, toEqual: true, timeout: 10) ? profile : nil,
                          "Profile must open to restore the fixture's guest state.")
         profile.tap()
@@ -77,7 +96,8 @@ struct AuthenticatedFixture {
             _ = try XCTUnwrap(profile.wait(for: \.isHittable, toEqual: true, timeout: 10) ? profile : nil)
             profile.tap()
         }
-        XCTAssertTrue(app.buttons["Sign in"].waitForExistence(timeout: 5))
+        let signIn = app.buttons["Sign in"].firstMatch
+        _ = try XCTUnwrap(signIn.waitForExistence(timeout: 5) ? signIn : nil, "The fixture must return to guest mode.")
     }
 
     private func dismissPasswordPrompt() {

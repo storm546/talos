@@ -82,6 +82,7 @@ struct EffectiveDayPlanSection: View {
                         planText("dayPlan.lighter").tag(EffectiveDayPlan.Mode.lighter)
                         planText("dayPlan.rest").tag(EffectiveDayPlan.Mode.rest)
                     } label: { planText("dayPlan.choice") }
+                    .accessibilityIdentifier("day-plan-mode")
                     Picker(selection: $reason) {
                         planText("dayPlan.ill").tag(EffectiveDayPlan.Reason.ill)
                         planText("dayPlan.aches").tag(EffectiveDayPlan.Reason.aches)
