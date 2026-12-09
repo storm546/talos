@@ -441,7 +441,7 @@ private struct ProfileView: View {
 
             Section("profile.preferences") {
                 NavigationLink {
-                    StarterPreferencesView()
+                    StarterPreferencesView(owner: account.session?.owner)
                         .id(account.session?.owner)
                 } label: {
                     Label { Text("prefs.title", tableName: "StarterPreferences") } icon: { Image(systemName: "figure.walk") }
