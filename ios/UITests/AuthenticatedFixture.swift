@@ -24,6 +24,9 @@ struct AuthenticatedFixture {
             notNow.tap()
             return true
         }
+        test.addTeardownBlock {
+            try await self.restoreGuest()
+        }
     }
 
     func signIn(athlete: Int = 1, name: String = "Александра Иванова") throws {
@@ -58,38 +61,30 @@ struct AuthenticatedFixture {
 
         _ = try XCTUnwrap(password.waitForNonExistence(timeout: 15) ? true : nil,
                           "The sign-in sheet must close after the club accepts the credentials.")
-        dismissPasswordPrompt(timeout: 3)
+        dismissPasswordPrompt()
     }
 
-    func restoreGuest() {
+    private func restoreGuest() throws {
         defer { app.terminate() }
-        dismissPasswordPrompt(timeout: 0)
-        let cancelSignIn = app.navigationBars["Sign in"].buttons["Cancel"]
-        if cancelSignIn.isHittable { cancelSignIn.tap() }
+        // Relaunch to dismiss any sheets or alerts left open by an interrupted journey.
+        app.terminate()
+        app.launch()
         let profile = app.tabBars.buttons["Profile"]
-        guard profile.wait(for: \.isHittable, toEqual: true, timeout: 5) else {
-            XCTFail("Profile must open to restore the fixture's guest state.")
-            return
-        }
+        _ = try XCTUnwrap(profile.wait(for: \.isHittable, toEqual: true, timeout: 10) ? profile : nil,
+                         "Profile must open to restore the fixture's guest state.")
         profile.tap()
-        let profileBar = app.navigationBars["Profile"]
-        for _ in 0..<4 where !profileBar.exists {
-            let back = app.navigationBars.firstMatch.buttons.firstMatch
-            guard back.isHittable else { break }
-            back.tap()
-        }
         let signOut = app.buttons["Sign out"]
         if signOut.exists {
             signOut.tap()
-            XCTAssertTrue(profile.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            _ = try XCTUnwrap(profile.wait(for: \.isHittable, toEqual: true, timeout: 10) ? profile : nil)
             profile.tap()
         }
         XCTAssertTrue(app.buttons["Sign in"].waitForExistence(timeout: 5))
     }
 
-    private func dismissPasswordPrompt(timeout: TimeInterval) {
+    private func dismissPasswordPrompt() {
         let notNow = app.sheets["Save Password?"].buttons["Not Now"].firstMatch
-        if notNow.waitForExistence(timeout: timeout) {
+        if notNow.waitForExistence(timeout: 3) {
             notNow.tap()
             XCTAssertTrue(notNow.waitForNonExistence(timeout: 5), "The iOS password sheet must dismiss.")
         }

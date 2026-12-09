@@ -7,7 +7,6 @@ final class StrengthWorkoutUITests: XCTestCase {
         let fixture = try AuthenticatedFixture(self)
         let app = fixture.app
         app.launch()
-        defer { fixture.restoreGuest() }
         try fixture.signIn()
 
         let launch = app.tabBars.buttons["Training"]

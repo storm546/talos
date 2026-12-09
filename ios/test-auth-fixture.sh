@@ -20,6 +20,9 @@ cleanup() {
         kill "$server_pid" 2>/dev/null || true
         wait "$server_pid" 2>/dev/null || true
     fi
+    if [[ -n "${RUNNER_TEMP:-}" && -f "$fixture/server.log" ]]; then
+        cp "$fixture/server.log" "$RUNNER_TEMP/TalosFixture.log"
+    fi
     rm -rf -- "$fixture"
 }
 trap cleanup EXIT
@@ -99,7 +102,7 @@ with socket.socket() as listener:
     listener.listen()
     (fixture / "url").write_text(f"https://127.0.0.1:{listener.getsockname()[1]}")
     config = uvicorn.Config(app, host="127.0.0.1", ssl_certfile=str(fixture / "server.pem"),
-                            ssl_keyfile=str(fixture / "server.key"), access_log=False)
+                            ssl_keyfile=str(fixture / "server.key"))
     uvicorn.Server(config).run(sockets=[listener])
 PYTHON
 ) >"$fixture/server.log" 2>&1 &

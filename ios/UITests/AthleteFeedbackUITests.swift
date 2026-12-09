@@ -7,7 +7,6 @@ final class AthleteFeedbackUITests: XCTestCase {
         let fixture = try AuthenticatedFixture(self)
         let app = fixture.app
         app.launch()
-        defer { fixture.restoreGuest() }
         try fixture.signIn()
         let link = try XCTUnwrap(URL(string: "talos://tool/feedback"))
         app.open(link)
