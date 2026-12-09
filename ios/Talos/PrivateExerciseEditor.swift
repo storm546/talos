@@ -100,7 +100,7 @@ struct PrivateExerciseEditor: View {
         var draft = exercise
         draft.cuesBg = lines(cuesBg)
         draft.cuesEn = lines(cuesEn)
-        do { _ = try draft.body() } catch {
+        do { try draft.validate() } catch {
             switch error as? PrivateExercise.ValidationError {
             case .name: issue = "privateExercise.errName"
             case .nameEn: issue = "privateExercise.errNameEn"

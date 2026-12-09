@@ -74,6 +74,8 @@ public struct PrivateExercise: Equatable, Sendable {
         return Clean(name: name, nameEn: english.isEmpty ? nil : english, cuesBg: try cues(cuesBg), cuesEn: try cues(cuesEn))
     }
 
+    public func validate() throws { _ = try validated() }
+
     /// club_id is left out: the server assigns the athlete's club and rejects the field for athletes.
     func body() throws -> Data {
         struct Body: Encodable {
