@@ -4,7 +4,7 @@ import XCTest
 final class AthleteFeedbackUITests: XCTestCase {
     @MainActor
     func testAthleteReplyAppearsInTheirThreadAfterRelaunch() throws {
-        let fixture = try AuthenticatedFixture()
+        let fixture = try AuthenticatedFixture(self)
         let app = fixture.app
         app.launch()
         defer { fixture.restoreGuest() }

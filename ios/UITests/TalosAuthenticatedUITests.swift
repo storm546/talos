@@ -5,7 +5,7 @@ import XCTest
 final class TalosAuthenticatedUITests: XCTestCase {
     @MainActor
     func testAthleteSignInCheckInHealthAndSignOut() throws {
-        let fixture = try AuthenticatedFixture()
+        let fixture = try AuthenticatedFixture(self)
         let app = fixture.app
         app.launch()
         defer { fixture.restoreGuest() }
@@ -53,7 +53,7 @@ final class TalosAuthenticatedUITests: XCTestCase {
 
     @MainActor
     func testAthleteQuickFoodPersistsAfterRelaunchAndCanBeDeleted() throws {
-        let fixture = try AuthenticatedFixture()
+        let fixture = try AuthenticatedFixture(self)
         let app = fixture.app
         app.launch()
         defer { fixture.restoreGuest() }

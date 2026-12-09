@@ -4,7 +4,7 @@ import XCTest
 final class WorkoutReflectionUITests: XCTestCase {
     @MainActor
     func testAthleteReflectionSavesEditsAndDeletesInWeekHistory() throws {
-        let fixture = try AuthenticatedFixture()
+        let fixture = try AuthenticatedFixture(self)
         let app = fixture.app
         app.launch()
         defer { fixture.restoreGuest() }

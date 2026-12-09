@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import XCTest
 
@@ -6,7 +7,7 @@ struct AuthenticatedFixture {
     let app: XCUIApplication
     private let server: String
 
-    init() throws {
+    init(_ test: XCTestCase) throws {
         guard let server = ProcessInfo.processInfo.environment["TALOS_TEST_SERVER_URL"] else {
             throw XCTSkip("Requires the disposable loopback TLS fixture used by the iOS simulator workflow.")
         }
@@ -18,6 +19,12 @@ struct AuthenticatedFixture {
         // Prefill the same editable server preference as the normal UI.
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-app.language", "en",
                                "-club.server", server]
+        test.addUIInterruptionMonitor(withDescription: "iOS password save prompt") { interruption in
+            let notNow = interruption.buttons["Not Now"]
+            guard notNow.exists else { return false }
+            notNow.tap()
+            return true
+        }
     }
 
     func signIn(athlete: Int = 1, name: String = "Александра Иванова") throws {
@@ -25,11 +32,21 @@ struct AuthenticatedFixture {
         _ = try XCTUnwrap(profile.wait(for: \.isHittable, toEqual: true, timeout: 10) ? profile : nil)
         profile.tap()
         let signIn = app.buttons["Sign in"].firstMatch
-        XCTAssertTrue(signIn.waitForExistence(timeout: 8))
+        _ = try XCTUnwrap(signIn.waitForExistence(timeout: 8) ? signIn : nil)
         signIn.tap()
+        try submitSignIn(athlete: athlete)
 
+        _ = try XCTUnwrap(profile.wait(for: \.isHittable, toEqual: true, timeout: 10) ? profile : nil,
+                          "Profile must remain hittable after sign-in in the same app session.")
+        profile.tap()
+        let athleteName = app.staticTexts[name]
+        _ = try XCTUnwrap(athleteName.waitForExistence(timeout: 8) ? athleteName : nil,
+                          "The fixture athlete must be signed in before continuing.")
+    }
+
+    func submitSignIn(athlete: Int) throws {
         let serverField = app.textFields["Club server URL"]
-        XCTAssertTrue(serverField.waitForExistence(timeout: 8))
+        _ = try XCTUnwrap(serverField.waitForExistence(timeout: 10) ? serverField : nil)
         let configuredServer = serverField.value as? String
         _ = try XCTUnwrap(configuredServer == server ? configuredServer : nil,
                           "Credentials must go to the disposable fixture.")
@@ -40,13 +57,11 @@ struct AuthenticatedFixture {
         password.tap()
         password.typeText("demo1234\n")
 
-        XCTAssertTrue(password.waitForNonExistence(timeout: 15))
-        _ = try XCTUnwrap(profile.wait(for: \.isHittable, toEqual: true, timeout: 10) ? profile : nil,
-                          "Profile must remain hittable after sign-in in the same app session.")
-        profile.tap()
-        let athleteName = app.staticTexts[name]
-        _ = try XCTUnwrap(athleteName.waitForExistence(timeout: 8) ? athleteName : nil,
-                          "The fixture athlete must be signed in before continuing.")
+        _ = try XCTUnwrap(password.waitForNonExistence(timeout: 15) ? true : nil,
+                          "The sign-in sheet must close after the club accepts the credentials.")
+        // XCTest invokes interruption monitors only when an interaction is blocked.
+        // Tap the status-bar area so an unobstructed tap has no effect on the flow.
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 30, dy: 28)).tap()
     }
 
     func restoreGuest() {

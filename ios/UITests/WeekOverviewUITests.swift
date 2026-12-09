@@ -3,7 +3,7 @@ import XCTest
 final class WeekOverviewUITests: XCTestCase {
     @MainActor
     func testAthleteWeekRestoresSelectedWeekAfterRelaunch() throws {
-        let fixture = try AuthenticatedFixture()
+        let fixture = try AuthenticatedFixture(self)
         let app = fixture.app
         app.launch()
         defer { fixture.restoreGuest() }
