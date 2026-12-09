@@ -26,6 +26,14 @@ targets:
         buildPhase: resources
       - path: ../app/src/main/assets/exercise-guides.json
         buildPhase: resources
+      - path: ../app/src/main/assets/body/male-front.json
+        buildPhase: resources
+      - path: ../app/src/main/assets/body/male-back.json
+        buildPhase: resources
+      - path: ../app/src/main/assets/body/female-front.json
+        buildPhase: resources
+      - path: ../app/src/main/assets/body/female-back.json
+        buildPhase: resources
     dependencies:
       - package: TalosCore
         product: TalosCore
