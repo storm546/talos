@@ -73,6 +73,25 @@ final class ReadinessJumpTests: XCTestCase {
         XCTAssertThrowsError(try JumpSubmission(techniqueMetricsJSON: metrics(warnings: ["no_flight_detected"])))
     }
 
+    func testClubJumpFallbackOnlyRemovesSessionFromIdempotentPayload() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let sample = """
+        {"id":7,"title":"Club test","starts_at":"2026-12-10T18:00:00+02:00","place":"Gym",
+         "test":"cmj","trials":3,"jump_count":1,"cancelled":0}
+        """
+        let session = try decoder.decode(ClubTestSession.self, from: Data(sample.utf8))
+        let entry = try JumpSubmission(techniqueMetricsJSON: metrics(warnings: []), clubSession: session)
+        let linked = try XCTUnwrap(JSONSerialization.jsonObject(with: entry.body) as? [String: Any])
+        let unlinked = try JumpSubmission(techniqueMetricsJSON: metrics(warnings: []), id: entry.id)
+        XCTAssertEqual(linked["session_id"] as? Int, 7)
+        XCTAssertEqual(try entry.bodyWithoutClubSession(), unlinked.body)
+        XCTAssertThrowsError(try JumpSubmission(techniqueMetricsJSON: metrics(warnings: [], test: "drop_jump"), clubSession: session))
+        XCTAssertThrowsError(try ClubAPI.validate(status: 422, body: Data(#"{"code":"jump_session_unavailable"}"#.utf8))) {
+            XCTAssertEqual($0 as? ClubError, .jumpSessionUnavailable)
+        }
+    }
+
     private func metrics(warnings: [String], test: String = "cmj") throws -> Data {
         try JSONSerialization.data(withJSONObject: [
             "test": test, "fps": 60, "flight_time_ms": 400, "jump_height_cm": 19.61,

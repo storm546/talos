@@ -3,6 +3,27 @@ import XCTest
 
 final class TalosToolUITests: XCTestCase {
     @MainActor
+    func testAthleteOpensActiveClubTestAndSeesCancelledSession() throws {
+        let fixture = try AuthenticatedFixture(self)
+        let app = fixture.app
+        app.launch()
+        defer { fixture.restoreGuest() }
+        try fixture.signIn(athlete: 5, name: "Даниел Стоянов")
+
+        app.open(try XCTUnwrap(URL(string: "talos://tool/sessions")))
+        let session = app.buttons["club-test-session"].firstMatch
+        _ = try XCTUnwrap(session.wait(for: \.isHittable, toEqual: true, timeout: 12) ? session : nil)
+        XCTAssertEqual(app.buttons.matching(identifier: "club-test-session").count, 1)
+        let cancelled = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "Cancelled")).firstMatch
+        XCTAssertTrue(cancelled.exists)
+        session.tap()
+        XCTAssertTrue(app.navigationBars["Analyze jump video"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Контролен тест на скоковете"].exists)
+        XCTAssertFalse(app.buttons["Jump test"].exists)
+    }
+
+    @MainActor
     func testOpenURLSwitchesTabsAndUnknownToolReturnsToToday() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-app.language", "en"]

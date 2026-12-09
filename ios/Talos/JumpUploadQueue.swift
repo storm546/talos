@@ -4,7 +4,7 @@ import TalosCore
 
 @MainActor
 final class JumpUploadQueue {
-    enum Outcome { case saved, erased }
+    enum Outcome { case saved, savedWithoutSession, erased }
 
     static let readiness = JumpUploadQueue(folder: "ReadinessJumps")
     static let technique = JumpUploadQueue(folder: "TechniqueJumps")
@@ -36,8 +36,8 @@ final class JumpUploadQueue {
         defer { sending.remove(item.id) }
         let outcome: Outcome
         do {
-            try await ClubAPI(server: session.server).saveJump(item, session: session)
-            outcome = .saved
+            let detached = try await ClubAPI(server: session.server).saveJump(item, session: session)
+            outcome = detached ? .savedWithoutSession : .saved
         } catch ClubError.erasedClientID {
             outcome = .erased
         }

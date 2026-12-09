@@ -220,7 +220,7 @@ struct ReadinessJumpView: View {
                 guard account.sessionID == sessionID else { return }
                 pending.removeAll { $0.id == entry.id }
                 switch outcome {
-                case .saved: notice = "readinessJump.saved"
+                case .saved, .savedWithoutSession: notice = "readinessJump.saved"
                 case .erased: notice = "readinessJump.erased"
                 }
                 refresh()
