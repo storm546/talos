@@ -44,6 +44,17 @@ struct TodayView: View {
                         }
                         .buttonStyle(SignalButtonStyle())
 
+                        NavigationLink {
+                            ReadinessJumpView { revision += 1 }
+                        } label: {
+                            Label {
+                                readinessJumpText("readinessJump.title")
+                            } icon: {
+                                Image(systemName: "figure.jumprope")
+                            }
+                        }
+                        .accessibilityIdentifier("today-readiness-jump")
+
                         if session.showsHealthSteps == true, scenePhase == .active {
                             TodaySteps(refresh: stepsRefresh).id(day)
                         }
@@ -66,6 +77,10 @@ struct TodayView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .refreshable { date = Date(); stepsRefresh += 1; await load(request) }
+                .onChange(of: PendingFoodLogs.queue.serverRevision(for: session)) { _, _ in
+                    summary = nil
+                    revision += 1
+                }
                 .task(id: request) { await load(request) }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { date = Date(); revision += 1 }
@@ -110,17 +125,27 @@ struct TodayView: View {
             Text(readinessTitle(readiness.status))
                 .font(.system(.title, design: .monospaced, weight: .bold))
                 .accessibilityAddTraits(.isHeader)
-            ForEach(readiness.factors.filter { $0.displayedValue != nil }) { factor in
-                if let value = factor.displayedValue {
+            ForEach(readiness.factors) { factor in
+                VStack(alignment: .leading, spacing: 3) {
                     LabeledContent {
-                        let amount = value.formatted(.number.precision(.fractionLength(0...1)).locale(locale))
-                        Text(amount + " " + unit(factor.unit))
-                            .font(.body.monospacedDigit())
-                            .foregroundStyle(Color(red: 1, green: 0.83, blue: 0))
-                    } label: {
-                        Text(factorTitle(factor.key))
+                        if let value = factor.displayedValue {
+                            let amount = value.formatted(.number.precision(.fractionLength(0...1)).locale(locale))
+                            Text([amount, unit(factor.unit)].filter { !$0.isEmpty }.joined(separator: " "))
+                                .font(.body.monospacedDigit())
+                                .foregroundStyle(Color(red: 1, green: 0.83, blue: 0))
+                        }
+                    } label: { Text(factorTitle(factor.key)) }
+                    if let adjustment = factor.adjustment, !adjustment.isEmpty {
+                        Text(verbatim: adjustment)
+                    } else if let status = factorStatus(factor) {
+                        status.font(.footnote)
+                    }
+                    if let hours = factor.sleep?.hours {
+                        Text("today.sleepHours \(hours.formatted(.number.precision(.fractionLength(0...1)).locale(locale)))")
+                            .font(.footnote)
                     }
                 }
+                .accessibilityElement(children: .combine)
             }
         }
         .foregroundStyle(Color(red: 0.925, green: 0.918, blue: 0.894))
@@ -160,8 +185,24 @@ struct TodayView: View {
         }
     }
 
+    private func factorStatus(_ factor: TodaySummary.Readiness.Factor) -> Text? {
+        switch factor.state {
+        case "better": return Text("today.factor.better")
+        case "worse": return Text("today.factor.worse")
+        case "usual": return Text("today.factor.usual")
+        case "missing": return Text("today.factor.missing")
+        case "learning":
+            if let count = factor.baseline?.n, let needed = factor.baseline?.needed {
+                return Text("today.factor.learning \(count) \(needed)")
+            }
+            return Text("readiness.learning")
+        default: return nil
+        }
+    }
+
     private func factorTitle(_ key: String) -> LocalizedStringKey {
         switch key {
+        case "adjustment": "today.adjustment"
         case "wellbeing": "today.wellbeing"
         case "resting_hr": "today.restingHeartRate"
         case "hrv": "today.hrv"
@@ -175,6 +216,7 @@ struct TodayView: View {
         switch value {
         case "bpm": language == "bg" ? "уд./мин" : "bpm"
         case "ms", "ln_ms": language == "bg" ? "мс" : "ms"
+        case "points", "score": language == "bg" ? "т." : "pts"
         case "cm": language == "bg" ? "см" : "cm"
         default: ""
         }

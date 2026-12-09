@@ -1,4 +1,3 @@
-import CryptoKit
 import SwiftUI
 import TalosCore
 
@@ -9,12 +8,6 @@ struct FoodLogView: View {
         let meal: NutritionDiary.Meal
         let offset: Int
         let revision: Int
-    }
-
-    private struct Pending: Codable {
-        let write: NutritionDiary.FoodLogWrite
-        let nameBg: String?
-        let nameEn: String?
     }
 
     let day: String
@@ -36,12 +29,24 @@ struct FoodLogView: View {
     @State private var food: NutritionDiary.Food?
     @State private var servingLabel: String?
     @State private var amount = ""
-    @State private var ready = false
-    @State private var pending: Pending?
+    @State private var loadedOwner: UUID?
+    @State private var queueEntries: [FoodLogQueue.Entry] = []
+    @State private var showingQueue = false
+    @State private var showingQuickAdd = false
+    @State private var quickName = ""
+    @State private var quickKcal = ""
+    @State private var quickProtein = ""
+    @State private var quickCarbs = ""
+    @State private var quickFat = ""
     @State private var saveTask: Task<Void, Never>?
     @State private var issue: LocalizedStringKey?
+    @State private var discardEntry: FoodLogQueue.Entry?
     @State private var confirmingDiscard = false
+    @State private var refreshedServerRevision = 0
 
+    private var queue: FoodLogQueue { PendingFoodLogs.queue }
+    private var ready: Bool { loadedOwner == account.sessionID }
+    private var showingEditor: Bool { food != nil || showingQuickAdd }
     private var language: String { locale.language.languageCode?.identifier ?? "en" }
     private var search: Search { Search(term: term, meal: meal, offset: offset, revision: revision) }
     private var matchingSearch: Bool {
@@ -60,28 +65,31 @@ struct FoodLogView: View {
                             ProgressView()
                         }
                     }
-                } else if let pending {
-                    pendingReview(pending)
+                } else if showingQueue {
+                    queueReview
+                } else if showingQuickAdd {
+                    quickAddForm
                 } else if let food {
                     foodReview(food)
                 } else {
                     searchPage
                 }
             }
-            .navigationTitle(label(food == nil && pending == nil ? "nutrition.logFood" : "nutrition.reviewFood"))
+            .navigationTitle(label(title))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button {
-                        if food != nil, pending == nil {
+                        if showingEditor || showingQueue {
                             food = nil
+                            showingQuickAdd = false
+                            showingQueue = false
                             issue = nil
-                            offset = 0
                         } else {
                             dismiss()
                         }
                     } label: {
-                        label(food != nil && pending == nil ? "nutrition.backToSearch" : "nutrition.close")
+                        label(showingEditor || showingQueue ? "nutrition.backToSearch" : "nutrition.close")
                     }
                     .disabled(saveTask != nil)
                 }
@@ -90,9 +98,23 @@ struct FoodLogView: View {
                 }
             }
         }
-        .task(id: account.sessionID) { restore() }
+        .task(id: account.sessionID) {
+            queueEntries = []
+            refreshedServerRevision = queue.serverRevision(for: account.session)
+            restore()
+        }
+        .onChange(of: queue.revision(for: account.session)) { _, _ in
+            if ready { restore(clearIssue: false) }
+        }
+        .onChange(of: queue.serverRevision(for: account.session)) { _, _ in refreshDiaryIfNeeded() }
         .interactiveDismissDisabled(saveTask != nil)
         .onDisappear { saveTask?.cancel() }
+    }
+
+    private var title: LocalizedStringKey {
+        if showingQueue { return "nutrition.queueTitle" }
+        if showingQuickAdd { return "nutrition.quickAdd" }
+        return food == nil ? "nutrition.logFood" : "nutrition.reviewFood"
     }
 
     private var searchPage: some View {
@@ -104,6 +126,26 @@ struct FoodLogView: View {
                 }
                 Section {
                     mealPicker
+                    if saveTask != nil {
+                        ProgressView { label("nutrition.savingFood") }
+                    }
+                    Button {
+                        issue = nil
+                        showingQuickAdd = true
+                    } label: {
+                        Label { label("nutrition.quickAdd") } icon: { Image(systemName: "square.and.pencil") }
+                    }
+                    .disabled(saveTask != nil)
+                    if !queueEntries.isEmpty {
+                        Button {
+                            issue = nil
+                            showingQueue = true
+                        } label: {
+                            Label {
+                                label("nutrition.queueCount \(queueEntries.count)")
+                            } icon: { Image(systemName: "arrow.clockwise") }
+                        }
+                    }
                 } footer: {
                     Text(verbatim: day).monospacedDigit()
                 }
@@ -120,6 +162,7 @@ struct FoodLogView: View {
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                 .contentShape(Rectangle())
                             }
+                            .disabled(saveTask != nil)
                         }
                     }
                     if failed == search {
@@ -221,39 +264,73 @@ struct FoodLogView: View {
         }
     }
 
-    private func pendingReview(_ entry: Pending) -> some View {
+    private var quickAddForm: some View {
         Form {
             Section {
-                let name = language == "bg" ? entry.nameBg : entry.nameEn
-                (name.map { Text(verbatim: $0) } ?? label("nutrition.unnamedFood"))
-                    .font(.headline)
-                label(nutritionMealName(entry.write.meal))
-                label("nutrition.grams \(number(entry.write.grams))")
-                Text(verbatim: entry.write.day).monospacedDigit()
+                TextField(text: $quickName) { label("nutrition.quickName") }
+                quickNumber("nutrition.energy", text: $quickKcal)
+                quickNumber("nutrition.protein", text: $quickProtein)
+                quickNumber("nutrition.carbs", text: $quickCarbs)
+                quickNumber("nutrition.fat", text: $quickFat)
+                mealPicker
+            } footer: {
+                Text(verbatim: day).monospacedDigit()
             }
             Section {
-                if saveTask != nil {
+                Button(action: saveQuick) { label("nutrition.saveFood") }
+                if let issue { label(issue).foregroundStyle(.secondary) }
+            }
+        }
+    }
+
+    private func quickNumber(_ key: LocalizedStringKey, text: Binding<String>) -> some View {
+        TextField(text: text) { label(key) }
+            .keyboardType(.decimalPad)
+    }
+
+    private var queueReview: some View {
+        Form {
+            Section {
+                if queue.isSending(for: account.session) {
                     ProgressView { label("nutrition.savingFood") }
-                } else {
-                    Button { send(entry) } label: { label("nutrition.retrySave") }
+                } else if queueEntries.contains(where: { $0.rejection == nil }) {
+                    Button { send() } label: { label("nutrition.retrySave") }
+                }
+                if let issue { label(issue).foregroundStyle(.secondary) }
+                if queueEntries.isEmpty { label("nutrition.queueEmpty").foregroundStyle(.secondary) }
+            }
+            ForEach(queueEntries) { entry in
+                Section {
+                    let name = language == "bg" ? entry.nameBg : entry.nameEn
+                    (name.map { Text(verbatim: $0) } ?? label("nutrition.unnamedFood")).font(.headline)
+                    label(nutritionMealName(entry.meal))
+                    if let grams = entry.grams { label("nutrition.grams \(number(grams))") }
+                    if let kcal = entry.kcal { label("nutrition.kcal \(number(kcal))") }
+                    Text(verbatim: entry.day).monospacedDigit()
+                    if entry.rejection == 403 {
+                        Button { retryAfterConsent(entry) } label: { label("nutrition.queueRetryConsent") }
+                            .disabled(queue.isSending(for: account.session))
+                    }
                     Button(role: .destructive) {
+                        discardEntry = entry
                         confirmingDiscard = true
-                    } label: {
-                        label("nutrition.discardPending")
+                    } label: { label("nutrition.discardPending") }
+                        .disabled(queue.isSending(for: account.session))
+                } footer: {
+                    if let rejection = entry.rejection {
+                        label(rejection == 403 ? "nutrition.saveForbidden" : "nutrition.saveInvalid")
+                    } else {
+                        label("nutrition.pendingFood")
                     }
                 }
-            } footer: {
-                label(issue ?? "nutrition.pendingFood")
             }
         }
         .confirmationDialog(label("nutrition.discardConfirm"), isPresented: $confirmingDiscard,
-                            titleVisibility: .visible) {
+                            titleVisibility: .visible, presenting: discardEntry) { entry in
             Button(role: .destructive) {
-                guard let session = account.session else { return }
+                guard ready, let session = account.session else { return }
                 do {
-                    try removePending(entry, for: session)
-                    pending = nil
-                    food = nil
+                    try queue.discard(entry, for: session)
                     issue = nil
                     onUpdate()
                 } catch {
@@ -261,7 +338,7 @@ struct FoodLogView: View {
                 }
             } label: { label("nutrition.discardPending") }
             Button(role: .cancel) {} label: { label("nutrition.close") }
-        } message: {
+        } message: { _ in
             label("nutrition.discardDetail")
         }
     }
@@ -321,10 +398,13 @@ struct FoodLogView: View {
         number.formatted(.number.grouping(.never).precision(.fractionLength(0...precision)).locale(locale))
     }
 
-    private var parsedAmount: Double? {
-        let cleaned = amount.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+    private var parsedAmount: Double? { decimal(amount).flatMap { $0 > 0 ? $0 : nil } }
+
+    private func decimal(_ text: String, emptyValue: Double? = nil) -> Double? {
+        let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        if cleaned.isEmpty { return emptyValue }
         guard cleaned.allSatisfy({ "0123456789.".contains($0) }),
-              let value = Double(cleaned), value.isFinite, value > 0 else { return nil }
+              let value = Double(cleaned), value.isFinite else { return nil }
         return value
     }
 
@@ -371,114 +451,120 @@ struct FoodLogView: View {
     }
 
     private func prepare(food: NutritionDiary.Food, amount: Double, serving: NutritionDiary.Food.Serving?) {
-        guard pending == nil, saveTask == nil, let session = account.session else { return }
+        guard ready, saveTask == nil, let session = account.session else { return }
         guard let write = NutritionDiary.FoodLogWrite(day: day, meal: meal, food: food, amount: amount,
                                                       serving: serving) else {
             issue = "nutrition.invalidPortion"
             return
         }
-        let entry = Pending(write: write, nameBg: food.name(in: "bg"), nameEn: food.name(in: "en"))
         do {
-            let file = try pendingFile(for: session)
-            if let existing = try readPending(file) {
-                pending = existing
-                issue = nil
-                return
-            }
-            try JSONEncoder().encode(entry).write(to: file, options: [.atomic, .completeFileProtection])
+            let entry = try queue.enqueue(write, nameBg: food.name(in: "bg"), nameEn: food.name(in: "en"), for: session)
             editingAmount = false
-            pending = entry
-            send(entry)
+            self.food = nil
+            send(newEntry: entry.id)
         } catch {
-            issue = "nutrition.pendingStorageError"
+            issue = queueMessage(error)
         }
     }
 
-    private func send(_ entry: Pending) {
-        guard saveTask == nil, let session = account.session else { return }
-        do {
-            let current = try readPending(pendingFile(for: session))
-            guard current?.write.submissionID == entry.write.submissionID else {
-                pending = current
-                return
-            }
-        } catch {
-            issue = "nutrition.pendingStorageError"
+    private func saveQuick() {
+        guard ready, saveTask == nil, let session = account.session else { return }
+        guard let kcal = decimal(quickKcal), let protein = decimal(quickProtein, emptyValue: 0),
+              let carbs = decimal(quickCarbs, emptyValue: 0), let fat = decimal(quickFat, emptyValue: 0) else {
+            issue = "nutrition.invalidQuick"
             return
         }
+        do {
+            let trimmed = quickName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let name = trimmed.isEmpty ? quickEntryName() : trimmed
+            let entry = try queue.enqueueQuick(day: day, meal: meal, label: name, kcal: kcal,
+                                               protein: protein, carbs: carbs, fat: fat, for: session)
+            quickName = ""
+            quickKcal = ""
+            quickProtein = ""
+            quickCarbs = ""
+            quickFat = ""
+            showingQuickAdd = false
+            send(newEntry: entry.id)
+        } catch {
+            issue = queueMessage(error)
+        }
+    }
+
+    private func quickEntryName() -> String {
+        if let path = Bundle.main.path(forResource: language, ofType: "lproj"), let bundle = Bundle(path: path) {
+            return bundle.localizedString(forKey: "nutrition.quickEntry", value: "Quick entry", table: "Nutrition")
+        }
+        return Bundle.main.localizedString(forKey: "nutrition.quickEntry", value: "Quick entry", table: "Nutrition")
+    }
+
+    private func retryAfterConsent(_ entry: FoodLogQueue.Entry) {
+        guard ready, saveTask == nil, let session = account.session else { return }
+        do {
+            try queue.retryAfterConsent(entry, for: session)
+            send()
+        } catch {
+            issue = queueMessage(error)
+        }
+    }
+
+    private func send(newEntry: String? = nil) {
+        guard ready, saveTask == nil, let session = account.session else { return }
         let sessionID = account.sessionID
         issue = nil
         saveTask = Task {
             defer { saveTask = nil }
-            do {
-                try await ClubAPI(server: session.server).logFood(entry.write, session: session)
-                guard !Task.isCancelled, sessionID == account.sessionID else { return }
-                try removePending(entry, for: session)
-                pending = nil
-                onUpdate()
-                dismiss()
-            } catch {
-                guard !Task.isCancelled, sessionID == account.sessionID else { return }
-                switch error as? ClubError {
-                case .erasedClientID:
-                    do {
-                        try removePending(entry, for: session)
-                        pending = nil
-                        food = nil
-                        issue = "nutrition.erasedFood"
-                        onUpdate()
-                    } catch {
-                        issue = "nutrition.pendingStorageError"
-                    }
-                case .http(401):
-                    try? account.expire(sessionID)
-                case .http(403):
-                    issue = "nutrition.saveForbidden"
-                case .http(422):
-                    issue = "nutrition.saveInvalid"
-                default:
-                    issue = "nutrition.saveUnconfirmed"
+            let report = await queue.flush(for: session)
+            guard !Task.isCancelled, sessionID == account.sessionID else { return }
+            refreshDiaryIfNeeded()
+            if report.failure as? ClubError == .http(401) {
+                try? account.expire(sessionID)
+                return
+            }
+            if let newEntry {
+                switch report.outcomes[newEntry] {
+                case .saved:
+                    if report.failure == nil { dismiss() }
+                    else { issue = "nutrition.saveUnconfirmed" }
+                case .erased: issue = "nutrition.erasedFood"
+                case .rejected(403): issue = "nutrition.saveForbidden"
+                case .rejected: issue = "nutrition.saveInvalid"
+                case nil: issue = "nutrition.pendingFood"
                 }
+            } else if report.outcomes.values.contains(.erased) {
+                issue = "nutrition.erasedFood"
+            } else if report.failure != nil {
+                issue = "nutrition.saveUnconfirmed"
             }
         }
     }
 
-    private func restore() {
+    private func refreshDiaryIfNeeded() {
+        guard ready else { return }
+        let serverRevision = queue.serverRevision(for: account.session)
+        if serverRevision != refreshedServerRevision {
+            refreshedServerRevision = serverRevision
+            onUpdate()
+        }
+    }
+
+    private func restore(clearIssue: Bool = true) {
         guard let session = account.session else { return }
         do {
-            let file = try pendingFile(for: session)
-            pending = try readPending(file)
-            issue = nil
-            ready = true
+            queueEntries = try queue.entries(for: session)
+            if clearIssue { issue = nil }
+            loadedOwner = account.sessionID
         } catch {
-            ready = false
+            loadedOwner = nil
             issue = "nutrition.pendingStorageError"
         }
     }
 
-    private func pendingFile(for session: ClubSession) throws -> URL {
-        var directory = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                                     appropriateFor: nil, create: true)
-            .appendingPathComponent("PendingFoodLogs", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try directory.setResourceValues(values)
-        let digest = SHA256.hash(data: Data(session.owner.utf8)).map { String(format: "%02x", $0) }.joined()
-        return directory.appendingPathComponent(digest).appendingPathExtension("json")
-    }
-
-    private func readPending(_ file: URL) throws -> Pending? {
-        do {
-            return try JSONDecoder().decode(Pending.self, from: Data(contentsOf: file))
-        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
-            return nil
+    private func queueMessage(_ error: Error) -> LocalizedStringKey {
+        switch error as? FoodLogQueue.QueueError {
+        case .full: "nutrition.queueFull"
+        case .invalidQuickEntry: "nutrition.invalidQuick"
+        default: "nutrition.pendingStorageError"
         }
-    }
-
-    private func removePending(_ completed: Pending, for session: ClubSession) throws {
-        let file = try pendingFile(for: session)
-        guard try readPending(file)?.write.submissionID == completed.write.submissionID else { return }
-        try FileManager.default.removeItem(at: file)
     }
 }

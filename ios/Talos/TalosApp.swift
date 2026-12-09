@@ -14,6 +14,7 @@ struct TalosApp: App {
                 .task { await RunningIntervals.shared.removeOrphanedAlerts() }
                 .id(account.sessionID)
                 .modifier(CheckInReminderLifecycle())
+                .syncPendingFoodLogs(account: account)
                 .environment(account)
                 .environment(\.locale, language == "system" ? .autoupdatingCurrent : Locale(identifier: language))
                 .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
@@ -118,6 +119,14 @@ private struct TrainingView: View {
             } label: {
                 Label("training.timers", systemImage: "timer")
             }
+            NavigationLink {
+                YogaPracticeView()
+            } label: {
+                Label {
+                    Text("yoga.title", tableName: "Yoga")
+                } icon: { Image(systemName: "figure.mind.and.body") }
+            }
+            .accessibilityIdentifier("yoga-training-link")
             if account.session?.user.role == "athlete" {
                 NavigationLink {
                     TrainingWorkoutsView()

@@ -48,6 +48,10 @@ struct NutritionTodayView: View {
                 }
             }
         }
+        .onChange(of: PendingFoodLogs.queue.serverRevision(for: account.session)) { _, _ in
+            loaded = nil
+            revision += 1
+        }
         .task(id: current) { await load(current) }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { updateToday() }

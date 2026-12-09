@@ -4,6 +4,7 @@ import CoreTransferable
 import Foundation
 import PhotosUI
 import SwiftUI
+import TalosCore
 import UniformTypeIdentifiers
 
 final class ImportedJumpMovie: Transferable, Sendable {
@@ -43,6 +44,8 @@ final class ImportedJumpMovie: Transferable, Sendable {
 
 @MainActor
 struct RecordedJumpView: View {
+    var saveReadiness: ((RecordedJumpAnalysis, ReadinessJumpObservation?) throws -> Void)? = nil
+
     private enum Test: String, CaseIterable, Identifiable {
         case cmj
         case dropJump = "drop_jump"
@@ -65,6 +68,7 @@ struct RecordedJumpView: View {
     @State private var issue: LocalizedStringKey?
     @State private var reviewing = false
     @State private var showingCamera = false
+    @State private var recordingStartedAt: ReadinessJumpObservation?
 
     var body: some View {
         Form {
@@ -84,6 +88,16 @@ struct RecordedJumpView: View {
             }
         }
         .navigationTitle(jumpText("jumpCapture.title"))
+        .toolbar {
+            if saveReadiness != nil {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(role: .cancel) {
+                        reset()
+                        dismiss()
+                    } label: { readinessJumpText("readinessJump.cancel") }
+                }
+            }
+        }
         .onChange(of: selected) { _, item in
             if let item { analyze(item) }
         }
@@ -97,8 +111,8 @@ struct RecordedJumpView: View {
             }
         }
         .fullScreenCover(isPresented: $showingCamera) {
-            LiveJumpCameraView(instructions: jumpText(test.instructions)) { movie, rate in
-                analyze(expectedRate: rate) { movie }
+            LiveJumpCameraView(instructions: jumpText(test.instructions)) { movie, rate, startedAt in
+                analyze(expectedRate: rate, startedAt: startedAt) { movie }
             }
         }
         .onDisappear {
@@ -110,11 +124,13 @@ struct RecordedJumpView: View {
     private var setup: some View {
         if RecordedJumpAnalyzer.isAvailable {
             Section {
-                Picker(selection: $test) {
-                    ForEach(Test.allCases) { choice in
-                        jumpTechniqueText(choice.title).tag(choice)
-                    }
-                } label: { jumpText("jumpCapture.test") }
+                if saveReadiness == nil {
+                    Picker(selection: $test) {
+                        ForEach(Test.allCases) { choice in
+                            jumpTechniqueText(choice.title).tag(choice)
+                        }
+                    } label: { jumpText("jumpCapture.test") }
+                }
                 Picker(selection: $angle) {
                     jumpText("jumpCapture.autoAngle").tag(RecordedJumpViewAngle.auto)
                     jumpTechniqueText("technique.front").tag(RecordedJumpViewAngle.front)
@@ -208,6 +224,29 @@ struct RecordedJumpView: View {
             } header: { jumpText("jumpCapture.tracking") }
         }
 
+        if let saveReadiness, measures.hasFlight {
+            let time = observation(for: analysis)
+            Section {
+                Button {
+                    do {
+                        try saveReadiness(analysis, time)
+                        reset()
+                        dismiss()
+                    } catch {
+                        issue = "readinessJump.localSaveFailed"
+                    }
+                } label: { readinessJumpText("readinessJump.save") }
+                .accessibilityIdentifier("readiness-jump-save")
+                if let issue { readinessJumpText(issue).foregroundStyle(.secondary) }
+            } footer: {
+                if time == nil {
+                    readinessJumpText("readinessJump.unknownNote")
+                } else if !measures.warnings.isEmpty {
+                    readinessJumpText("readinessJump.warningNote")
+                }
+            }
+        }
+
         Section {
             if clip != nil, analysis.timestampsMs.count >= 2 {
                 Button {
@@ -251,7 +290,7 @@ struct RecordedJumpView: View {
         analyze { try await item.loadTransferable(type: ImportedJumpMovie.self) }
     }
 
-    private func analyze(expectedRate: Int? = nil,
+    private func analyze(expectedRate: Int? = nil, startedAt: ReadinessJumpObservation? = nil,
                          load: @escaping @MainActor () async throws -> ImportedJumpMovie?) {
         guard RecordedJumpAnalyzer.isAvailable, task == nil else { return }
         let id = UUID()
@@ -295,6 +334,7 @@ struct RecordedJumpView: View {
                     return
                 }
                 clip = imported
+                recordingStartedAt = startedAt
                 result = analysis
             } catch {
                 guard !Task.isCancelled, request == id else { return }
@@ -311,8 +351,15 @@ struct RecordedJumpView: View {
         selected = nil
         clip = nil
         result = nil
+        recordingStartedAt = nil
         progress = nil
         issue = nil
+    }
+
+    private func observation(for analysis: RecordedJumpAnalysis) -> ReadinessJumpObservation? {
+        guard let recordingStartedAt, let takeoff = analysis.takeoffMs else { return nil }
+        return ReadinessJumpObservation(date: recordingStartedAt.date.addingTimeInterval(Double(takeoff) / 1_000),
+                                        timeZone: recordingStartedAt.timeZone)
     }
 
     private func problem(_ error: Error, imported: Bool) -> LocalizedStringKey {

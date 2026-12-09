@@ -108,3 +108,10 @@
 "checkIn.effort.10" = "10 · До краен предел";
 "training.workouts" = "История на тренировките";
 "technique.importJump" = "Анализ на скок от видео";
+"today.adjustment" = "Промяна в плана";
+"today.factor.better" = "По-добре от обичайното";
+"today.factor.worse" = "По-неблагоприятно от обичайното";
+"today.factor.usual" = "Както обикновено";
+"today.factor.learning %lld %lld" = "Събиране на данни, %1$lld от %2$lld дни";
+"today.factor.missing" = "Няма въведени данни днес";
+"today.sleepHours %@" = "%@ часа сън";

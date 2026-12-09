@@ -59,3 +59,11 @@
 "nutrition.discardPending" = "Discard pending entry";
 "nutrition.discardConfirm" = "Discard pending entry?";
 "nutrition.discardDetail" = "This removes the copy on this device. If the club already saved the entry, it will still appear in the diary.";
+"nutrition.quickAdd" = "Quick add";
+"nutrition.quickName" = "Food label (optional)";
+"nutrition.invalidQuick" = "Use up to 100 characters, more than 0 and up to 10,000 kcal, and up to 1,000 g per macro.";
+"nutrition.queueTitle" = "Unsent food entries";
+"nutrition.queueCount %lld" = "Unsent food entries (%lld)";
+"nutrition.queueEmpty" = "No unsent food entries.";
+"nutrition.queueFull" = "Send or discard unsent food entries before adding more.";
+"nutrition.queueRetryConsent" = "Retry after fixing consent";
