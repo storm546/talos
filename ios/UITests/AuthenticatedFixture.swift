@@ -24,8 +24,8 @@ struct AuthenticatedFixture {
             notNow.tap()
             return true
         }
-        test.addTeardownBlock {
-            try await self.restoreGuest()
+        test.addTeardownBlock { [app] in
+            try await Self.restoreGuest(app)
         }
     }
 
@@ -64,10 +64,8 @@ struct AuthenticatedFixture {
         dismissPasswordPrompt()
     }
 
-    private func restoreGuest() throws {
-        defer { app.terminate() }
+    private static func restoreGuest(_ app: XCUIApplication) throws {
         // Relaunch to dismiss any sheets or alerts left open by an interrupted journey.
-        app.terminate()
         app.launch()
         let profile = app.tabBars.buttons["Profile"]
         _ = try XCTUnwrap(profile.wait(for: \.isHittable, toEqual: true, timeout: 10) ? profile : nil,
