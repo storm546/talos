@@ -1,3 +1,4 @@
+import codecs
 import tempfile
 import unittest
 from pathlib import Path
@@ -18,6 +19,31 @@ class PreflightTests(unittest.TestCase):
             file.write_text('/* Example */\n"key" = "One";\n"key" = "Two";\n')
             with self.assertRaisesRegex(ValueError, "Example.strings:3: duplicate"):
                 check.localization(file)
+
+    def test_repairs_missing_string_terminators_without_rewriting_translations(self):
+        with tempfile.TemporaryDirectory() as root:
+            file = Path(root) / "Example.strings"
+            original = codecs.BOM_UTF8 + '"first" = "Едно" // First\r\n"second" = "Две"'.encode()
+            file.write_bytes(original)
+            with self.assertRaisesRegex(ValueError, "Example.strings:1: missing"):
+                check.localization(file)
+            self.assertEqual(file.read_bytes(), original)
+            with patch("builtins.print") as report:
+                check.localization(file, fix=True)
+                report.assert_called_once()
+            expected = codecs.BOM_UTF8 + '"first" = "Едно"; // First\r\n"second" = "Две";'.encode()
+            self.assertEqual(file.read_bytes(), expected)
+            check.localization(file, fix=True)
+            self.assertEqual(file.read_bytes(), expected)
+
+    def test_repair_leaves_ambiguous_string_table_intact(self):
+        with tempfile.TemporaryDirectory() as root:
+            file = Path(root) / "Example.strings"
+            original = b'"key" = "One"\n"key" = "Two";\n'
+            file.write_bytes(original)
+            with self.assertRaisesRegex(ValueError, "Example.strings:2: duplicate"):
+                check.localization(file, fix=True)
+            self.assertEqual(file.read_bytes(), original)
 
     def test_missing_literal_in_named_table_and_helper(self):
         with tempfile.TemporaryDirectory() as root:
@@ -61,10 +87,21 @@ class PreflightTests(unittest.TestCase):
             app.mkdir()
             (core / "FieldMeasurement.swift").write_text("public struct FieldMeasurement {}\n")
             source = app / "Capture.swift"
-            source.write_text('// FieldMeasurement\n#if TALOS_CAMERA\nlet value: FieldMeasurement? = nil\n#endif\n')
-            self.assertIn("Capture.swift:3: add 'import TalosCore' for FieldMeasurement", check.check_core_imports()[0])
-            source.write_text("import TalosCore\n" + source.read_text())
+            original = codecs.BOM_UTF8 + (
+                '/* Example\r\nimport TalosCore */\r\n'
+                '#if TALOS_CAMERA\r\nlet value: FieldMeasurement? = nil\r\n#endif\r\n'
+            ).encode()
+            source.write_bytes(original)
+            self.assertIn("Capture.swift:4: add 'import TalosCore' for FieldMeasurement", check.check_core_imports()[0])
+            self.assertEqual(source.read_bytes(), original)
+            with patch("builtins.print") as report:
+                self.assertEqual(check.check_core_imports(fix=True), [])
+                report.assert_called_once()
+            expected = original.replace(b"#if TALOS_CAMERA", b"import TalosCore\r\n#if TALOS_CAMERA")
+            self.assertEqual(source.read_bytes(), expected)
             self.assertEqual(check.check_core_imports(), [])
+            self.assertEqual(check.check_core_imports(fix=True), [])
+            self.assertEqual(source.read_bytes(), expected)
 
     def test_targeted_retry_requires_the_selected_method(self):
         selection = "TalosUITests/ExampleUITests/testFailedJourney"

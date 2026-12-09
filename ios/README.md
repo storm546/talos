@@ -8,12 +8,15 @@ Run these commands from `ios/`.
 
 ```sh
 ./check.sh --static              # Localizations, fixture discovery and shell syntax
+./check.sh --static --fix        # Repair missing TalosCore imports and string terminators
 ./check.sh                       # Add Swift syntax, route type checking and package tests
 ./test-simulator.sh --compile    # On a Mac, compile the app and both XCTest targets
 ./test-simulator.sh --test-built # Run the existing simulator build
 ```
 
 GitHub Actions runs the fast checks on Linux before allocating a Mac. The Mac compiles all app and test code before starting the club fixture or running UI tests. It reuses the Kotlin framework when its inputs and Xcode version match. Failed builds and simulator runs attach their Xcode result bundles to the workflow.
+
+Run `./check.sh --fix` for the same repairs followed by Swift validation. Review the resulting diff before committing. Duplicate or missing translations and format argument mismatches still produce file-level diagnostics for review. CI checks sources without editing them.
 
 A manual workflow run can stop after `preflight` or `compile`. Pushes and pull requests run the full workflow. For an Apple SDK compile check from Linux, use `gh workflow run ios.yml --ref ios/port -f stage=compile`.
 

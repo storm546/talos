@@ -2,6 +2,7 @@
 """Validate Talos iOS sources and XCTest results."""
 
 import argparse
+import codecs
 import json
 import os
 from pathlib import Path
@@ -12,7 +13,7 @@ import sys
 IOS = Path(__file__).resolve().parent
 STRING = r'"(?:[^"\\]|\\.)*"'
 TRIVIA = re.compile(r"\s+|//[^\n]*|/\*[\s\S]*?\*/")
-ASSIGNMENT = re.compile(rf"({STRING})\s*=\s*({STRING})\s*;")
+ASSIGNMENT = re.compile(rf"({STRING})\s*=\s*({STRING})(\s*;)?")
 FORMAT = re.compile(r"%%|%(?:([1-9][0-9]*)\$)?[-+# 0]*\d*(?:\.\d+)?(ll|l|hh|h|z|t|j)?([@diuoxXfFeEgGaAcsp])")
 TEST = re.compile(r"^    func (test\w+)\b(?P<body>.*?)(?=^    (?:@\w+|(?:(?:private|fileprivate|static) )*func )|\Z)", re.M | re.S)
 XCTEST_TARGETS = {"TalosAppTests": "AppTests", "TalosUITests": "UITests"}
@@ -21,7 +22,7 @@ TEXT_HELPER = re.compile(r'\bfunc (\w+Text)\(_ key: LocalizedStringKey\) -> Text
 TEXT_CALL = re.compile(r'\b(\w+Text)\("([\w.-]+)"\)')
 TABLE_CALL = re.compile(r'\bText\("([\w.-]+)",\s*tableName: "(\w+)"\)')
 PUBLIC_TYPE = re.compile(r"^public (?:(?:final|indirect) )?(?:struct|enum|class|actor|protocol|typealias) ([A-Z]\w+)", re.M)
-CORE_IMPORT = re.compile(r"^\s*(?:@testable )?import TalosCore\b", re.M)
+SWIFT_IMPORT = re.compile(r"^[^\S\n]*(?:(?:@\w+|public|package|internal|fileprivate|private) +)*import +", re.M)
 SWIFT_TRIVIA = re.compile(r'//[^\n]*|/\*[\s\S]*?\*/|"""[\s\S]*?"""|' + STRING)
 
 
@@ -43,10 +44,12 @@ def arguments(value):
     return result
 
 
-def localization(path):
-    source = path.read_text(encoding="utf-8-sig")
+def localization(path, *, fix=False):
+    original = path.read_bytes()
+    source = original.decode("utf-8-sig")
     offset = 0
     values = {}
+    missing = []
     while offset < len(source):
         if match := TRIVIA.match(source, offset):
             offset = match.end()
@@ -55,15 +58,25 @@ def localization(path):
         match = ASSIGNMENT.match(source, offset)
         if not match:
             raise ValueError(f"{path}:{line}: expected a quoted key and value followed by ';'")
-        key, value = (part[1:-1] for part in match.groups())
+        key, value = (part[1:-1] for part in match.group(1, 2))
         if key in values:
             raise ValueError(f"{path}:{line}: duplicate localization key {key!r}")
+        if match[3] is None:
+            if not fix:
+                raise ValueError(f"{path}:{line}: missing ';' after {key!r} (repair with ios/check.sh --static --fix)")
+            missing.append(match.end())
         values[key] = (line, value)
         offset = match.end()
+    if missing:
+        for position in reversed(missing):
+            source = source[:position] + ";" + source[position:]
+        encoding = "utf-8-sig" if original.startswith(codecs.BOM_UTF8) else "utf-8"
+        path.write_bytes(source.encode(encoding))
+        print(f"{path}: inserted {len(missing)} missing string terminator(s)")
     return values
 
 
-def check_localizations():
+def check_localizations(*, fix=False):
     app = IOS / "Talos"
     tables = [{p.name: p for p in (app / f"{language}.lproj").glob("*.strings")}
               for language in ("en", "bg")]
@@ -76,7 +89,7 @@ def check_localizations():
     for name in sorted(english.keys() & bulgarian.keys()):
         en_path, bg_path = english[name], bulgarian[name]
         try:
-            en, bg = localization(en_path), localization(bg_path)
+            en, bg = localization(en_path, fix=fix), localization(bg_path, fix=fix)
         except ValueError as error:
             errors.append(str(error))
             continue
@@ -123,7 +136,7 @@ def check_literal_localizations(app, keys):
     return errors
 
 
-def check_core_imports():
+def check_core_imports(*, fix=False):
     types = {name for path in (IOS / "Sources" / "TalosCore").rglob("*.swift")
              for name in PUBLIC_TYPE.findall(path.read_text())}
     if not types:
@@ -131,14 +144,27 @@ def check_core_imports():
     symbols = re.compile(r"(?<![\w.])(?:" + "|".join(sorted(types)) + r")\b")
     errors = []
     for folder in ("Talos", "AppTests", "UITests"):
-        for path in (IOS / folder).rglob("*.swift"):
-            source = path.read_text()
-            if CORE_IMPORT.search(source):
+        for path in sorted((IOS / folder).rglob("*.swift")):
+            original = path.read_bytes()
+            source = original.decode("utf-8-sig")
+            code = SWIFT_TRIVIA.sub(lambda match: re.sub(r"[^\r\n]", " ", match[0]), source)
+            if any(re.match(r"TalosCore\b", code[entry.end():]) for entry in SWIFT_IMPORT.finditer(code)):
                 continue
-            code = SWIFT_TRIVIA.sub(lambda match: "\n" * match[0].count("\n"), source)
             if use := symbols.search(code):
                 line = code.count("\n", 0, use.start()) + 1
-                errors.append(f"{path}:{line}: add 'import TalosCore' for {use[0]}")
+                if fix:
+                    # Insert before the first line of code, outside any conditional import block.
+                    first_token = len(code) - len(code.lstrip())
+                    start = code.rfind("\n", 0, first_token) + 1
+                    if source[start:first_token].strip():
+                        start = first_token
+                    newline = "\r\n" if "\r\n" in source else "\n"
+                    updated = source[:start] + "import TalosCore" + newline + source[start:]
+                    encoding = "utf-8-sig" if original.startswith(codecs.BOM_UTF8) else "utf-8"
+                    path.write_bytes(updated.encode(encoding))
+                    print(f"{path}: added 'import TalosCore' for {use[0]}")
+                else:
+                    errors.append(f"{path}:{line}: add 'import TalosCore' for {use[0]} (repair with ios/check.sh --static --fix)")
     return errors
 
 
@@ -203,7 +229,10 @@ def main():
     parser.add_argument("--authenticated-results", action="store_true", help="read xcresulttool test JSON from stdin")
     parser.add_argument("--only-testing", default="", help="require the selected XCTest method to have passed")
     parser.add_argument("--selection-only", action="store_true", help="validate only the selected XCTest path")
+    parser.add_argument("--fix", action="store_true", help="repair missing Swift imports and string terminators")
     options = parser.parse_args()
+    if options.fix and (options.selection_only or options.authenticated_results):
+        parser.error("--fix is only available during source checks")
     try:
         if options.only_testing:
             validate_selection(options.only_testing)
@@ -223,7 +252,7 @@ def main():
                 parser.exit(1, "\n".join(report) + "\n")
             print("Authenticated iOS tests passed.")
             return
-        errors = check_localizations() + check_core_imports()
+        errors = check_localizations(fix=options.fix) + check_core_imports(fix=options.fix)
         journeys = authenticated_tests()
         if errors:
             parser.exit(1, "\n".join(errors) + "\n")
