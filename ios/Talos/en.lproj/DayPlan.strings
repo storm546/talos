@@ -17,5 +17,6 @@
 "dayPlan.cancel" = "Cancel";
 "dayPlan.save" = "Save adjustment";
 "dayPlan.retry" = "Try again";
+"dayPlan.offline" = "Offline. Showing the plan saved on this device.";
 "dayPlan.loadFailed" = "Couldn’t load today’s plan.";
 "dayPlan.saveFailed" = "Couldn’t confirm the adjustment. Try again.";

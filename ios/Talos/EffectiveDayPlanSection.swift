@@ -5,11 +5,17 @@ struct EffectiveDayPlanSection: View {
     let session: ClubSession
     let start: (EffectiveDayPlan, Int) -> Void
 
+    private struct LoadedPlan {
+        let plan: EffectiveDayPlan
+        let request: String
+        let offline: Bool
+    }
+
     @Environment(ClubAccount.self) private var account
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
     @State private var date = Date()
-    @State private var snapshot: EffectiveDayPlan?
+    @State private var snapshot: LoadedPlan?
     @State private var loadFailed = false
     @State private var changeFailed = false
     @State private var saving = false
@@ -20,11 +26,17 @@ struct EffectiveDayPlanSection: View {
 
     private var day: String { talosDay(date) }
     private var language: String { locale.language.languageCode?.identifier == "bg" ? "bg" : "en" }
-    private var request: String { "\(day):\(language):\(revision)" }
+    private var cache: TodaySnapshotCache { TodayOfflineCache.snapshot }
+    private var request: String { "\(day):\(language):\(revision):\(cache.version)" }
 
     var body: some View {
         Section {
-            if let plan = snapshot, plan.day == day {
+            if let snapshot, snapshot.request == request {
+                let plan = snapshot.plan
+                if snapshot.offline {
+                    planText("dayPlan.offline").foregroundStyle(.secondary)
+                    Button { revision += 1 } label: { planText("dayPlan.retry") }
+                }
                 if plan.mode == .rest {
                     planText("dayPlan.rest")
                 } else if plan.plans.isEmpty {
@@ -48,7 +60,7 @@ struct EffectiveDayPlanSection: View {
                         }
                     }
                 }
-                if plan.mode != .rest && !plan.plans.isEmpty {
+                if !snapshot.offline && plan.mode != .rest && !plan.plans.isEmpty {
                     Button {
                         mode = .lighter
                         reason = .tired
@@ -56,7 +68,7 @@ struct EffectiveDayPlanSection: View {
                     } label: { planText("dayPlan.adjust") }
                     .accessibilityIdentifier("day-plan-adjust")
                 }
-                if plan.mode != nil {
+                if !snapshot.offline && plan.mode != nil {
                     Button { save(nil) } label: { planText("dayPlan.restore") }
                         .accessibilityIdentifier("day-plan-restore")
                 }
@@ -73,7 +85,10 @@ struct EffectiveDayPlanSection: View {
         .disabled(saving)
         .task(id: request) { await load(request) }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { date = Date() }
+            if phase == .active {
+                date = Date()
+                revision += 1
+            }
         }
         .sheet(isPresented: $showingAdjustment) {
             NavigationStack {
@@ -125,17 +140,29 @@ struct EffectiveDayPlanSection: View {
     }
 
     private func load(_ selected: String) async {
+        guard selected == request, account.session == session, !Task.isCancelled,
+              let scope = TodaySnapshot.Scope(session: session, day: day, language: language) else { return }
         let sessionID = account.sessionID
-        let selectedDay = day
+        let version = cache.version
         loadFailed = false
         do {
             let result = try await ClubAPI(server: session.server)
-                .effectiveDayPlan(day: selectedDay, language: language, session: session)
+                .effectiveDayPlan(day: scope.day, language: scope.language, session: session)
             guard !Task.isCancelled, account.sessionID == sessionID, selected == request else { return }
-            snapshot = result
+            try? cache.saveDayPlan(result, for: scope, version: version)
+            snapshot = LoadedPlan(plan: result, request: selected, offline: false)
         } catch {
             guard !Task.isCancelled, account.sessionID == sessionID, selected == request else { return }
+            if let connectionError = error as? URLError,
+               [.notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost,
+                .dnsLookupFailed, .timedOut, .dataNotAllowed].contains(connectionError.code),
+               let saved = cache.loadDayPlan(scope) {
+                snapshot = LoadedPlan(plan: saved, request: selected, offline: true)
+                return
+            }
+            snapshot = nil
             if error as? ClubError == .http(401) { try? account.expire(sessionID) }
+            if error as? ClubError == .http(403), cache.loadDayPlan(scope) != nil { cache.invalidate(for: session) }
             loadFailed = true
         }
     }
@@ -152,7 +179,11 @@ struct EffectiveDayPlanSection: View {
         saving = true
         changeFailed = false
         Task {
-            defer { saving = false }
+            defer {
+                // A dropped reply can follow an accepted adjustment. Refresh before using the plan again.
+                cache.invalidate(for: session)
+                saving = false
+            }
             let api = ClubAPI(server: session.server)
             do {
                 if let choice {
@@ -160,10 +191,6 @@ struct EffectiveDayPlanSection: View {
                 } else {
                     try await api.clearDayPlanAdjustment(selectedDay, session: session)
                 }
-                TodayOfflineCache.snapshot.invalidate(for: session)
-                guard account.sessionID == sessionID else { return }
-                snapshot = nil
-                revision += 1
             } catch {
                 guard account.sessionID == sessionID else { return }
                 if error as? ClubError == .http(401) { try? account.expire(sessionID) }
