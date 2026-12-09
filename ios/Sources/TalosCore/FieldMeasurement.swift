@@ -1,7 +1,7 @@
 import Foundation
 
 public struct FieldMeasurement: Codable, Identifiable, Sendable {
-    public enum Tool: String, CaseIterable, Identifiable, Sendable {
+    public enum Tool: String, CaseIterable, Codable, Identifiable, Sendable {
         case knee = "knee_flexion"
         case hip = "hip_flexion"
         case shoulderFlexion = "shoulder_flexion"
