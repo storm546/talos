@@ -6,6 +6,7 @@ import AVFoundation
 import CoreImage
 import ImageIO
 import MediaPipeTasksVision
+import OSLog
 import TalosMovement
 #endif
 
@@ -192,6 +193,7 @@ private extension RecordedJumpAnalyzer {
         do {
             landmarker = try PoseLandmarker(options: options)
         } catch {
+            diagnostic(error, stage: "create MediaPipe pose landmarker")
             throw RecordedJumpError.analysisUnavailable
         }
 
@@ -217,7 +219,8 @@ private extension RecordedJumpAnalyzer {
         let absent = Array(repeating: Point(x: 0, y: 0, z: 0, visibility: 0), count: landmarkCount)
         var converter: OrientedPoseImage?
         var frames: [PoseFrame] = []
-        var foundPerson = false
+        var visibleLeftLeg = 0
+        var visibleRightLeg = 0
         var lastReported = -1.0
 
         while true {
@@ -239,11 +242,18 @@ private extension RecordedJumpAnalyzer {
                 }
                 guard let converter else { throw RecordedJumpError.invalidClip }
                 let image = try converter.convert(pixels)
+                let input: MPImage
+                do {
+                    input = try MPImage(pixelBuffer: image)
+                } catch {
+                    diagnostic(error, stage: "bridge decoded frame", frame: frames.count)
+                    throw RecordedJumpError.analysisUnavailable
+                }
                 let result: PoseLandmarkerResult
                 do {
-                    result = try landmarker.detect(videoFrame: MPImage(pixelBuffer: image),
-                                                   timestampInMilliseconds: Int(milliseconds))
+                    result = try landmarker.detect(videoFrame: input, timestampInMilliseconds: Int(milliseconds))
                 } catch {
+                    diagnostic(error, stage: "detect video pose", frame: frames.count)
                     throw RecordedJumpError.analysisUnavailable
                 }
                 let pose = result.landmarks.first
@@ -254,7 +264,8 @@ private extension RecordedJumpAnalyzer {
                         Point(x: $0.x, y: $0.y, z: $0.z, visibility: $0.visibility?.floatValue ?? 0)
                     }
                     frames.append(PoseFrame(time: time, milliseconds: milliseconds, image: points, world: worldPoints))
-                    foundPerson = true
+                    if hasVisibleLeg(points, hip: 23) { visibleLeftLeg += 1 }
+                    if hasVisibleLeg(points, hip: 24) { visibleRightLeg += 1 }
                 } else {
                     frames.append(PoseFrame(time: time, milliseconds: milliseconds, image: absent, world: absent))
                 }
@@ -271,8 +282,31 @@ private extension RecordedJumpAnalyzer {
               let converter else { throw RecordedJumpError.invalidClip }
         let exactFPS = Double(frames.count - 1) / (last.time - first.time).seconds
         guard frames.count >= 2, (10...480).contains(exactFPS) else { throw RecordedJumpError.unsupportedTiming }
-        guard foundPerson else { throw RecordedJumpError.noPerson }
+        // The shared core requires ten angle frames with an observed hip, knee and ankle. A lone
+        // detector hit on a background pattern cannot meet that minimum even in a one-leg side view.
+        guard max(visibleLeftLeg, visibleRightLeg) >= 10 else {
+            #if DEBUG && targetEnvironment(simulator)
+            Logger(subsystem: "cloud.stormlabs.talos", category: "jump").debug(
+                "Insufficient tracked frames: left \(visibleLeftLeg), right \(visibleRightLeg), total \(frames.count)"
+            )
+            #endif
+            throw RecordedJumpError.noPerson
+        }
         return RecordedPoseClip(duration: seconds, aspect: converter.aspect, frames: frames)
+    }
+
+    static func hasVisibleLeg(_ points: [Point], hip: Int) -> Bool {
+        [hip, hip + 2, hip + 4].allSatisfy { points[$0].visibility >= 0.5 }
+    }
+
+    static func diagnostic(_ error: Error, stage: String, frame: Int? = nil) {
+        #if DEBUG && targetEnvironment(simulator)
+        let underlying = error as NSError
+        let location = frame.map { " at frame \($0)" } ?? ""
+        Logger(subsystem: "cloud.stormlabs.talos", category: "jump").error(
+            "\(stage, privacy: .public)\(location, privacy: .public): \(underlying.domain, privacy: .public) \(underlying.code), \(underlying.localizedDescription, privacy: .public)"
+        )
+        #endif
     }
 
     static func androidCaptureRate(_ asset: AVURLAsset, url: URL) async throws -> Double? {
@@ -350,8 +384,10 @@ private extension RecordedJumpAnalyzer {
                                        worldLandmarks: pose.world.map(landmark))
         }
         let core = MovementAnalysis.shared
+        var stage = "resolve camera view"
         do {
             let cameraView = try core.cameraView(name: view.rawValue)
+            stage = edges == nil ? "analyze shared movement frames" : "review shared movement frames"
             let analysis = if let (takeoff, landing) = edges {
                 try core.reviewJump(frames: frames, test: test, aspect: clip.aspect,
                                     view: cameraView,
@@ -360,6 +396,7 @@ private extension RecordedJumpAnalyzer {
                 try core.jump(frames: frames, test: test, aspect: clip.aspect,
                               view: cameraView)
             }
+            stage = "decode shared movement metrics"
             let data = Data(try core.jumpJson(analysis: analysis).utf8)
             let decoder = JSONDecoder()
             decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -375,11 +412,10 @@ private extension RecordedJumpAnalyzer {
                                         suggestedLandingMs: analysis.learnedSuggestion?.landingMs, clip: clip, view: view)
         } catch {
             try Task.checkCancellation()
+            diagnostic(error, stage: stage)
             throw RecordedJumpError.analysisUnavailable
         }
     }
-
-
 }
 
 /// Reads the Android float metadata even when AVFoundation doesn't recognize its QuickTime key.
