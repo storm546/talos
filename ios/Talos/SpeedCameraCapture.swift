@@ -19,9 +19,9 @@ import TalosMovement
 final class SpeedCameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     enum Event: Sendable {
         case ready(angle: CGFloat, mirrored: Bool)
-        case progress(guide: String, elapsed: Int64, activity: Double, aspect: CGFloat)
-        case result(FieldMeasurement)
-        case failure(String)
+        case progress(id: UUID, guide: String, elapsed: Int64, activity: Double, aspect: CGFloat)
+        case result(id: UUID, FieldMeasurement)
+        case failure(String, id: UUID? = nil)
     }
 
     static var camera: AVCaptureDevice? {
@@ -35,6 +35,7 @@ final class SpeedCameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDe
     private var receiver: (@MainActor @Sendable (Event) -> Void)?
     private var capture: SpeedFieldCapture?
     private var trial: SpeedTrial?
+    private var trialID: UUID?
     private var tone: SpeedCue?
     private var previous: [UInt8] = []
     private var lastUpdate: Int64?
@@ -57,12 +58,13 @@ final class SpeedCameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDe
         }
     }
 
-    func begin(_ trial: SpeedTrial) {
+    func begin(_ trial: SpeedTrial, id: UUID) {
         queue.async {
             guard self.session.isRunning, self.capture == nil else { return }
             self.previous = []
             self.lastUpdate = nil
             self.trial = trial
+            self.trialID = id
             let started = Self.milliseconds(CMClockGetTime(self.host))
             let capture = SpeedFieldCapture(kind: trial.tool.rawValue, start: trial.start.rawValue,
                                             distanceMetres: trial.distance, test: trial.agility.rawValue, startedMs: started)
@@ -82,7 +84,7 @@ final class SpeedCameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDe
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection) {
-        guard let capture, let trial, let clock = session.synchronizationClock,
+        guard let capture, let trial, let trialID, let clock = session.synchronizationClock,
               let pixels = CMSampleBufferGetImageBuffer(sample) else { return }
         let timestamp = CMSyncConvertTime(CMSampleBufferGetPresentationTimeStamp(sample), from: clock, to: host)
         guard timestamp.isNumeric else { return }
@@ -106,17 +108,17 @@ final class SpeedCameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDe
         if let json = progress.resultJson {
             resetTrial()
             do {
-                emit(.result(try FieldMeasurement(metricsJSON: Data(json.utf8), tool: trial.tool)))
+                emit(.result(id: trialID, try FieldMeasurement(metricsJSON: Data(json.utf8), tool: trial.tool)))
             } catch {
-                emit(.failure("field.noResult"))
+                emit(.failure("field.noResult", id: trialID))
             }
         } else if ["false_start", "too_slow", "camera_gap"].contains(progress.guide) {
             resetTrial()
-            emit(.failure("field.speed.guide." + progress.guide))
+            emit(.failure("field.speed.guide." + progress.guide, id: trialID))
         } else if lastGuide != progress.guide || lastUpdate.map({ time - $0 >= 100 }) ?? true {
             lastGuide = progress.guide
             lastUpdate = time
-            emit(.progress(guide: progress.guide, elapsed: progress.elapsedMs, activity: activity, aspect: aspect))
+            emit(.progress(id: trialID, guide: progress.guide, elapsed: progress.elapsedMs, activity: activity, aspect: aspect))
         }
     }
 
@@ -152,8 +154,9 @@ final class SpeedCameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDe
             tone = cue
             capture.setCue(timeMs: cue.schedule(delay: delay, countIn: trial?.tool == .sprint))
         } catch {
+            let id = trialID
             resetTrial()
-            emit(.failure("field.speed.audioFailed"))
+            emit(.failure("field.speed.audioFailed", id: id))
         }
     }
 
@@ -169,6 +172,7 @@ final class SpeedCameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDe
 
     private func resetTrial() {
         capture = nil
+        trialID = nil
         tone?.stop()
         tone = nil
         previous = []
