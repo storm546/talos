@@ -54,10 +54,14 @@ internal fun MainActivity.weekScreen(week: LocalDate? = null) {
     val path = "/api/me/week?language=$language" + (week?.let { "&week=${isoWeek(it)}" } ?: "")
     val from = mondayOf(week ?: LocalDate.parse(todayLocal()))
     weekHeader(from, from.plusDays(6))
-    val progress = text(getString(R.string.feature_loading), 14, parent = card()).apply {
+    val status = card()
+    val progress = text(getString(R.string.feature_loading), 14, parent = status).apply {
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
-    workInline({ api.obj(path) }, { drawWeek(it) { api.obj(path, readTimeoutMs = 4_000) } }, { progress.text = it })
+    workInline({ api.obj(path) }, { drawWeek(it) { api.obj(path, readTimeoutMs = 4_000) } }, { message ->
+        progress.text = message
+        button(getString(R.string.retry), parent = status, look = ActionTone.TONAL) { weekScreen(from) }.tag = "week-retry"
+    })
 }
 
 internal data class WeekLocation(val monday: LocalDate, val scope: String)

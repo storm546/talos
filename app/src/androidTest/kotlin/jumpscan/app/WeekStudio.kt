@@ -173,7 +173,12 @@ internal fun weekChecks(test: Instrumentation, capture: Boolean = false) {
     val endpoint = "GET /api/me/day-plan?day=$day&include_recent=true "
     val historicalMonday = weekStart(day).minusWeeks(2)
     val historicalWeek = weekFixture().put("from", historicalMonday.toString()).put("to", historicalMonday.plusDays(6).toString())
-    val server = Recorder(status = { line -> if (line.startsWith(endpoint)) planStatus.get() else 200 }) { line -> when {
+    val weekStatus = AtomicInteger(200)
+    val server = Recorder(status = { line -> when {
+        line.startsWith(endpoint) -> planStatus.get()
+        line.startsWith("GET /api/me/week?") -> weekStatus.get()
+        else -> 200
+    } }) { line -> when {
         line.startsWith("GET /api/me/week?") && "week=${isoWeek(historicalMonday)} " in line -> historicalWeek.toString()
         line.startsWith(endpoint) -> {
             if (planOffline.get()) null
@@ -371,7 +376,28 @@ internal fun weekChecks(test: Instrumentation, capture: Boolean = false) {
         }
         try {
             reflections.edit().putString(reflectionKey, JSONArray().put(reflection.toJson()).toString()).commit()
-            test.runOnMainSync { host.drawWeek(historicalWeek) }
+            weekStatus.set(503)
+            test.runOnMainSync { host.weekScreen(historicalMonday) }
+            val retryDeadline = SystemClock.uptimeMillis() + 6000
+            var retried = false
+            do {
+                test.runOnMainSync {
+                    host.page.findViewWithTag<Button>("week-retry")?.let { retry ->
+                        check("Historical workout" in texts(host.page))
+                        weekStatus.set(200)
+                        retried = retry.performClick()
+                    }
+                }
+                if (!retried) SystemClock.sleep(50)
+            } while (!retried && SystemClock.uptimeMillis() < retryDeadline)
+            check(retried) { "Week load error did not offer retry" }
+            val recoveredDeadline = SystemClock.uptimeMillis() + 6000
+            do {
+                test.runOnMainSync { shown = texts(host.page) }
+                if (historicalWeek.getString("text") in shown) break
+                SystemClock.sleep(50)
+            } while (SystemClock.uptimeMillis() < recoveredDeadline)
+            check(historicalWeek.getString("text") in shown && "Historical workout" in shown)
             val requestStart = server.requests.size
             recreateWeek()
             check(test.screenOf(host, "week") == "week")
