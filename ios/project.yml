@@ -42,6 +42,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Talos
+        INFOPLIST_KEY_NSCameraUsageDescription: Talos records jump videos for on-device motion analysis.
         INFOPLIST_KEY_NSHealthShareUsageDescription: Talos can show recent activity and recovery readings from Apple Health for you to review.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES

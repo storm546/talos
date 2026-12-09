@@ -1,2 +1,3 @@
 "CFBundleDisplayName" = "Talos";
 "NSHealthShareUsageDescription" = "Talos може да Ви покаже последните данни за активност и възстановяване от Apple Health.";
+"NSCameraUsageDescription" = "Talos записва видео на скока Ви, за да анализира движението на устройството.";
