@@ -187,24 +187,19 @@ final class SpeedCameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDe
 private final class SpeedCue {
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
-    private let buffer: AVAudioPCMBuffer
+    private let cue: AVAudioPCMBuffer
+    private let countIn: AVAudioPCMBuffer
     private let audio = AVAudioSession.sharedInstance()
     private let category: AVAudioSession.Category
     private let mode: AVAudioSession.Mode
     private let options: AVAudioSession.CategoryOptions
 
     init() throws {
-        let sampleRate = 48_000.0
-        let count = 14_400
-        guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1),
-              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)),
-              let samples = buffer.floatChannelData?[0] else { throw ClubError.invalidResponse }
-        for i in 0..<count {
-            let fade = min(1, Double(min(i, count - i - 1)) / 192)
-            samples[i] = Float(0.65 * fade * sin(2 * .pi * 880 * Double(i) / sampleRate))
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1) else {
+            throw ClubError.invalidResponse
         }
-        buffer.frameLength = AVAudioFrameCount(count)
-        self.buffer = buffer
+        cue = try Self.tone(format: format, frequency: 880, duration: 0.3)
+        countIn = try Self.tone(format: format, frequency: 440, duration: 0.15)
         category = audio.category
         mode = audio.mode
         options = audio.categoryOptions
@@ -222,12 +217,12 @@ private final class SpeedCue {
 
     func schedule(delay: Double, countIn: Bool) -> Int64 {
         let start = CMClockGetTime(CMClockGetHostTimeClock()).seconds + 0.1
-        let sampleRate = buffer.format.sampleRate
+        let sampleRate = cue.format.sampleRate
         if countIn {
-            player.scheduleBuffer(buffer, at: AVAudioTime(sampleTime: 0, atRate: sampleRate), options: [])
-            player.scheduleBuffer(buffer, at: AVAudioTime(sampleTime: Int64(2 * sampleRate), atRate: sampleRate), options: [])
+            player.scheduleBuffer(self.countIn, at: AVAudioTime(sampleTime: 0, atRate: sampleRate), options: [])
+            player.scheduleBuffer(self.countIn, at: AVAudioTime(sampleTime: Int64(2 * sampleRate), atRate: sampleRate), options: [])
         }
-        player.scheduleBuffer(buffer, at: AVAudioTime(sampleTime: Int64(delay * sampleRate), atRate: sampleRate), options: [])
+        player.scheduleBuffer(cue, at: AVAudioTime(sampleTime: Int64(delay * sampleRate), atRate: sampleRate), options: [])
         player.play(at: AVAudioTime(hostTime: AVAudioTime.hostTime(forSeconds: start)))
         return Int64(((start + delay + audio.outputLatency) * 1_000).rounded())
     }
@@ -236,6 +231,18 @@ private final class SpeedCue {
         player.stop()
         engine.stop()
         try? audio.setCategory(category, mode: mode, options: options)
+    }
+
+    private static func tone(format: AVAudioFormat, frequency: Double, duration: Double) throws -> AVAudioPCMBuffer {
+        let count = Int(format.sampleRate * duration)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)),
+              let samples = buffer.floatChannelData?[0] else { throw ClubError.invalidResponse }
+        for index in 0..<count {
+            let fade = min(1, Double(min(index, count - index - 1)) / 192)
+            samples[index] = Float(0.65 * fade * sin(2 * .pi * frequency * Double(index) / format.sampleRate))
+        }
+        buffer.frameLength = AVAudioFrameCount(count)
+        return buffer
     }
 }
 #endif
