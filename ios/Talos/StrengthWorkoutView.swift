@@ -29,6 +29,15 @@ struct StrengthWorkoutView: View {
         case title, notes, reps(UUID), load(UUID), effort(UUID), rest(UUID)
     }
 
+    private struct FormLaunch: Identifiable {
+        let id = UUID()
+        let sessionID: UUID
+        let target: StrengthWorkoutRepTarget
+        let exercise: RecordedFormExercise
+        let exerciseName: String
+        let ordinal: Int
+    }
+
     @Environment(ClubAccount.self) private var account
     @Environment(\.locale) private var locale
     @AppStorage("timer.voice") private var voiceCues = true
@@ -49,6 +58,7 @@ struct StrengthWorkoutView: View {
     @State private var confirmation: Confirmation?
     @State private var confirms = false
     @State private var restSet: UUID?
+    @State private var formLaunch: FormLaunch?
     @FocusState private var focused: Input?
 
     private var journal: StrengthWorkoutJournal { StrengthWorkoutStore.journal }
@@ -110,12 +120,16 @@ struct StrengthWorkoutView: View {
             catalogue = nil
             open = false
             choosingExercise = false
+            formLaunch = nil
             search = ""
             confirmation = nil
             confirms = false
             issue = nil
             displayedSessionID = account.sessionID
-            if let session = account.session, session.user.role == "athlete" { restore(session) }
+            if let session = account.session, session.user.role == "athlete" {
+                restore(session)
+                if needsCatalogueRefresh { await loadCatalogue() }
+            }
         }
         .alert(strengthText(confirmation?.title ?? "strength.discardDraftTitle"), isPresented: $confirms,
                presenting: confirmation) { action in
@@ -139,6 +153,15 @@ struct StrengthWorkoutView: View {
             }
         }
         .sheet(isPresented: $choosingExercise) { exercisePicker }
+        .sheet(item: $formLaunch) { launch in
+            if launch.sessionID == account.sessionID {
+                NavigationStack {
+                    RecordedFormView(exercise: launch.exercise,
+                        workoutSetLabel: workoutFormText("workoutForm.target \(launch.exerciseName) \(launch.ordinal)"),
+                        applyWorkoutRepetitions: { count in try applyFormCount(count, from: launch) })
+                }
+            }
+        }
         .onDisappear {
             upload?.cancel()
         }
@@ -169,9 +192,10 @@ struct StrengthWorkoutView: View {
             }
         }
         ForEach(draft.exercises) { exercise in
+            let form = workoutForm(for: exercise.exercise)
             Section {
                 ForEach(Array(exercise.sets.enumerated()), id: \.element.id) { index, set in
-                    setRow(set, index: index, exercise: exercise)
+                    setRow(set, index: index, exercise: exercise, form: form)
                 }
                 Button {
                     editExercise(exercise.id) { $0.sets.append(StrengthWorkoutDraft.LiftSet()) }
@@ -269,7 +293,8 @@ struct StrengthWorkoutView: View {
         }
     }
 
-    private func setRow(_ set: StrengthWorkoutDraft.LiftSet, index: Int, exercise: StrengthWorkoutDraft.Exercise) -> some View {
+    private func setRow(_ set: StrengthWorkoutDraft.LiftSet, index: Int, exercise: StrengthWorkoutDraft.Exercise,
+                        form: RecordedFormExercise?) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             strengthText("strength.set \(index + 1)").font(.headline).accessibilityAddTraits(.isHeader)
             Group {
@@ -297,6 +322,17 @@ struct StrengthWorkoutView: View {
             }
             .buttonStyle(.borderless)
             .accessibilityIdentifier("strength-set-completion")
+            if let form, !set.completed {
+                Button {
+                    launchForm(form, exerciseID: exercise.id, setID: set.id)
+                } label: {
+                    Label { workoutFormText("workoutForm.open") } icon: { Image(systemName: "video") }
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(workoutFormText("workoutForm.openSet \(index + 1)"))
+                .accessibilityIdentifier("workout-form-open")
+            }
             if !set.completed && exercise.sets.count > 1 {
                 Button(role: .destructive) {
                     editExercise(exercise.id) { $0.sets.removeAll { $0.id == set.id } }
@@ -380,6 +416,51 @@ struct StrengthWorkoutView: View {
         } catch {
             open = false
             issue = "strength.storageFailed"
+        }
+    }
+
+    private var needsCatalogueRefresh: Bool {
+        draft?.exercises.contains { exercise in
+            let item = exercise.exercise
+            return item.isSharedCatalogueExercise == nil && catalogueEntry(for: item).isSharedCatalogueExercise == nil &&
+                item.nameEn.flatMap(RecordedFormAnalyzer.workoutExercise(named:)) != nil
+        } == true
+    }
+
+    private func catalogueEntry(for exercise: TrainingExerciseName) -> TrainingExerciseName {
+        catalogue?.first(where: { $0.id == exercise.id && $0.isSharedCatalogueExercise != nil }) ?? exercise
+    }
+
+    private func workoutForm(for exercise: TrainingExerciseName) -> RecordedFormExercise? {
+        let entry = catalogueEntry(for: exercise)
+        guard entry.isSharedCatalogueExercise == true, let name = exercise.nameEn,
+              entry.nameEn?.lowercased() == name.lowercased() else { return nil }
+        return RecordedFormAnalyzer.workoutExercise(named: name)
+    }
+
+    private func launchForm(_ exercise: RecordedFormExercise, exerciseID: UUID, setID: UUID) {
+        focused = nil
+        guard displayedSessionID == account.sessionID, let session = account.session, let draft,
+              let target = StrengthWorkoutRepTarget(session: session, draft: draft, exerciseID: exerciseID, setID: setID),
+              let item = draft.exercises.first(where: { $0.id == exerciseID }),
+              let index = item.sets.firstIndex(where: { $0.id == setID }),
+              workoutForm(for: item.exercise)?.id == exercise.id else { return }
+        formLaunch = FormLaunch(sessionID: account.sessionID, target: target, exercise: exercise,
+                                exerciseName: item.exercise.title(language: language), ordinal: index + 1)
+    }
+
+    private func applyFormCount(_ count: Int, from launch: FormLaunch) throws {
+        guard formLaunch?.id == launch.id, launch.sessionID == account.sessionID,
+              displayedSessionID == account.sessionID, let session = account.session else {
+            throw StrengthWorkoutJournal.JournalError.wrongAccount
+        }
+        do {
+            draft = try journal.applyReviewedRepetitions(count, to: launch.target, for: session)
+            formLaunch = nil
+            issue = nil
+        } catch StrengthWorkoutJournal.JournalError.draftChanged {
+            restore(session)
+            throw StrengthWorkoutJournal.JournalError.draftChanged
         }
     }
 

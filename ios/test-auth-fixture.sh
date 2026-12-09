@@ -122,7 +122,9 @@ required = {
     "testAthleteSavesManualTapeMeasurementAndRefetchesHistory",
     "testAthleteReplyAppearsInTheirThreadAfterRelaunch",
     "testAthleteRecordsAndTrainingLoadReadFromClub",
+    "testAthleteLogsManualSessionAndConfirmsRestDay",
     "testAthleteLogsWeightAndRefetchesDiary",
+    "testAthleteSavesMaintainGoalAndRefetchesNutritionPlan",
 }
 
 def collect_passes(node):

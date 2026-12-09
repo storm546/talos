@@ -72,6 +72,8 @@ struct NutritionTodayView: View {
         let day: String
     }
 
+    private struct NutritionPlanDestination: Hashable {}
+
     private var date: Date { selectedDate ?? today }
 
     private var request: Request {
@@ -146,6 +148,12 @@ struct NutritionTodayView: View {
                 revision += 1
             }
         }
+        .navigationDestination(for: NutritionPlanDestination.self) { _ in
+            NutritionPlanView {
+                loaded = nil
+                revision += 1
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { revision += 1 } label: { Image(systemName: "arrow.clockwise") }
@@ -183,6 +191,10 @@ struct NutritionTodayView: View {
             NavigationLink(value: NutritionLabelDay(day: request.day)) {
                 Label { nutritionLabelText("foodNutritionLabel.title") } icon: { Image(systemName: "text.viewfinder") }
             }
+            NavigationLink(value: NutritionPlanDestination()) {
+                Label { nutritionPlanText("nutritionPlan.title") } icon: { Image(systemName: "target") }
+            }
+            .accessibilityIdentifier("nutrition-plan-link")
         }
     }
 
@@ -227,6 +239,13 @@ struct NutritionTodayView: View {
             }
         } header: {
             label("nutrition.loggedTotals")
+        }
+        if let target = diary.summary.target {
+            Section {
+                NutritionTargetRows(target: target)
+            } header: {
+                nutritionPlanText("nutritionPlan.targets")
+            }
         }
 
         ForEach(NutritionDiary.Meal.allCases) { meal in

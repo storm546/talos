@@ -1,0 +1,9 @@
+"workoutForm.open" = "Count reps with camera";
+"workoutForm.openSet %lld" = "Count reps with camera for set %lld";
+"workoutForm.target %@ %lld" = "%1$@ · Set %2$lld";
+"workoutForm.use %lld" = "Use %lld reps for this set";
+"workoutForm.useOne" = "Use 1 rep for this set";
+"workoutForm.reviewNote" = "Review the count before applying it. You can edit the reps and complete the set in your workout.";
+"workoutForm.noCount" = "There is no complete rep count to apply to this set.";
+"workoutForm.stale" = "This workout set changed. Open the camera again from the current set.";
+"workoutForm.storageFailed" = "Could not save reps to this workout. Try again.";

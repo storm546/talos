@@ -19,6 +19,7 @@ public struct NutritionDiary: Sendable {
         public let day: String
         public let totals: Totals
         public let byMealKcal: [String: Double]
+        public let target: NutritionTarget?
     }
 
     public struct Entry: Decodable, Identifiable, Sendable {

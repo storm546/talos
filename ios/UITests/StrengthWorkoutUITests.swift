@@ -42,6 +42,15 @@ final class StrengthWorkoutUITests: XCTestCase {
         reps.typeText("5")
         app.buttons["Done"].firstMatch.tap()
 
+        let camera = app.buttons["workout-form-open"].firstMatch
+        scrollToTap(camera, in: app)
+        XCTAssertTrue(app.staticTexts["Back squat · Set 1"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["live-form-open"].exists)
+        XCTAssertFalse(app.buttons["workout-form-use-reps"].exists)
+        app.navigationBars["Squat"].buttons["Cancel"].tap()
+        XCTAssertTrue(reps.waitForExistence(timeout: 8))
+        XCTAssertEqual(reps.value as? String, "5")
+
         app.terminate()
         app.launch()
         XCTAssertTrue(launch.waitForExistence(timeout: 10))
