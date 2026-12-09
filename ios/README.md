@@ -15,11 +15,11 @@ Run these commands from `ios/`.
 
 GitHub Actions runs the fast checks on Linux before allocating a Mac. The Mac compiles all app and test code before starting the club fixture or running UI tests. It reuses the Kotlin framework when its inputs and Xcode version match. Failed builds and simulator runs attach their Xcode result bundles to the workflow.
 
-A manual workflow run can stop after `preflight` or `compile`. Pushes and pull requests run the full workflow. For an Apple SDK compile check from Linux, use `gh workflow run ios.yml --ref ios/port -f stage=compile`.
+A manual workflow run can stop after `preflight` or `compile`. Pushes and pull requests run the full workflow. After the workflow is on the default branch, run an Apple SDK compile check from Linux using `gh workflow run ios.yml --ref ios/port -f stage=compile`.
 
-XCTest failures show the rerun path (`Target/Class/testMethod`) in the workflow summary. Set `TALOS_ONLY_TESTING` to that path with `--test-built` to reuse a local simulator build. Once the workflow is on the default branch, pass `-f only_test=Target/Class/testMethod` with a manual full workflow run. Linux validates the path before macOS compiles and runs the selected test. The full pull-request check still runs every required journey.
+XCTest failures show the rerun path (`Target/Class/testMethod`) in the workflow summary. Set `TALOS_ONLY_TESTING` to that path with `--test-built` to reuse a local simulator build for tests that work without the authenticated fixture. Once the workflow is on the default branch, pass `-f only_test=Target/Class/testMethod` with a manual full workflow run. Linux validates the path before macOS compiles and runs the selected test. The full pull-request check still runs every required journey.
 
-To add an authenticated journey, instantiate `AuthenticatedFixture` inside its XCTest method. The fixture automatically checks that the new method ran and passed. Each authenticated test method needs a unique name. To add a route, update the tool enum and its destination. The URL test covers every declared case automatically.
+To add an authenticated journey, instantiate `AuthenticatedFixture` inside its XCTest method. Preflight discovers the method and checks its recorded result. To add a route, update the tool enum and its destination. The URL test covers every declared case automatically.
 
 ## Build the app
 

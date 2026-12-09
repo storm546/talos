@@ -44,9 +44,13 @@ class PreflightTests(unittest.TestCase):
                 '    }\n'
                 '}\n'
             )
-            self.assertEqual(check.authenticated_tests(), {"testFixture"})
             path = "TalosUITests/ExampleUITests/testFixture"
-            self.assertEqual(check.check_authenticated_results([(path, "Skipped")]), ["testFixture"])
+            self.assertEqual(check.authenticated_tests(), {path})
+            self.assertEqual(check.check_authenticated_results([(path, "Skipped")]), [path])
+            self.assertEqual(
+                check.check_authenticated_results([("TalosUITests/AnotherUITests/testFixture", "Passed")]),
+                [path],
+            )
             self.assertEqual(check.check_authenticated_results([(path, "Passed")]), [])
 
     def test_core_type_requires_import_in_each_swift_file(self):
