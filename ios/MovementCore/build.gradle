@@ -7,33 +7,37 @@ plugins {
 }
 
 def coreDir = layout.projectDirectory.dir('../../core/src/main')
-def assets = ['form_exercises.json', 'jumpscan/core/airborne-v1.txt']
-def generatedSources = layout.buildDirectory.dir('generated/core-assets')
-
-def embedCoreAssets = tasks.register('embedCoreAssets') {
-    inputs.files(assets.collect { coreDir.file("resources/${it}") })
-        .withPathSensitivity(PathSensitivity.RELATIVE)
-    outputs.dir(generatedSources)
-    doLast {
-        def source = generatedSources.get().file('CoreAssets.kt').asFile
-        source.parentFile.mkdirs()
-        source.withWriter('UTF-8') { writer ->
-            writer.println('package jumpscan.core')
-            writer.println('internal fun readCoreAsset(path: String): String = when (path) {')
-            assets.each { path ->
-                writer.println("    ${JsonOutput.toJson(path)} -> listOf(")
-                def contents = coreDir.file("resources/${path}").asFile.getText('UTF-8')
-                contents.toList().collate(4000).each { chunk ->
-                    def literal = JsonOutput.toJson(chunk.join()).replace('$', '\\$')
-                    writer.println("        ${literal},")
+def registerAssetReader = { taskName, root, paths, functionName ->
+    def output = layout.buildDirectory.dir("generated/${taskName}")
+    def task = tasks.register(taskName) {
+        inputs.files(paths.collect { root.file(it) }).withPathSensitivity(PathSensitivity.RELATIVE)
+        outputs.dir(output)
+        doLast {
+            def source = output.get().file("${functionName}.kt").asFile
+            source.parentFile.mkdirs()
+            source.withWriter('UTF-8') { writer ->
+                writer.println('package jumpscan.core')
+                writer.println("internal fun ${functionName}(path: String): String = when (path) {")
+                paths.each { path ->
+                    writer.println("    ${JsonOutput.toJson(path)} -> listOf(")
+                    def contents = root.file(path).asFile.getText('UTF-8')
+                    contents.toList().collate(4000).each { chunk ->
+                        def literal = JsonOutput.toJson(chunk.join()).replace('$', '\\$')
+                        writer.println("        ${literal},")
+                    }
+                    writer.println('    ).joinToString("")')
                 }
-                writer.println('    ).joinToString("")')
+                writer.println('    else -> error("Unknown asset: $path")')
+                writer.println('}')
             }
-            writer.println('    else -> error("Unknown core asset: $path")')
-            writer.println('}')
         }
     }
+    files(output).builtBy(task)
 }
+def coreAssets = registerAssetReader('embedCoreAssets', coreDir.dir('resources'),
+    ['form_exercises.json', 'jumpscan/core/airborne-v1.txt'], 'readCoreAsset')
+def referenceClips = registerAssetReader('embedReferenceClips', layout.projectDirectory.dir('../../core/src/test/resources/learned'),
+    ['twente-front.txt', 'twente-side.txt', 'webcam.txt'], 'readReferenceClip')
 
 kotlin {
     jvmToolchain(17)
@@ -52,10 +56,11 @@ kotlin {
         commonMain {
             kotlin.srcDir(coreDir.dir('kotlin'))
             kotlin.exclude('**/Batch.kt', '**/FormBatch.kt', '**/JvmCorePlatform.kt')
-            kotlin.srcDir(files(generatedSources).builtBy(embedCoreAssets))
+            kotlin.srcDir(coreAssets)
         }
-        commonTest.dependencies {
-            implementation 'org.jetbrains.kotlin:kotlin-test:2.4.21'
+        commonTest {
+            kotlin.srcDir(referenceClips)
+            dependencies { implementation 'org.jetbrains.kotlin:kotlin-test:2.4.21' }
         }
     }
 }

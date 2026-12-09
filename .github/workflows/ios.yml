@@ -2,9 +2,11 @@ name: iOS simulator
 
 on:
   push:
+    branches: [main]
     paths:
       - 'ios/**'
       - 'core/src/main/**'
+      - 'core/src/test/resources/learned/**'
       - 'app/src/main/assets/pose_landmarker_*.task'
       - 'app/src/androidTest/assets/*.mp4'
       - 'server/**'
@@ -15,6 +17,7 @@ on:
     paths:
       - 'ios/**'
       - 'core/src/main/**'
+      - 'core/src/test/resources/learned/**'
       - 'app/src/main/assets/pose_landmarker_*.task'
       - 'app/src/androidTest/assets/*.mp4'
       - 'server/**'
@@ -43,6 +46,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            gradle/wrapper/gradle-wrapper.properties
+            ios/MovementCore/*.gradle
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
