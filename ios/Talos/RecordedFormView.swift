@@ -133,6 +133,7 @@ struct RecordedFormView: View {
             default: formText("recordedForm.eitherView")
             }
             Text(verbatim: bulgarian ? exercise.setupBg : exercise.setupEn)
+            ExerciseGuideLink(names: [exercise.nameEn] + exercise.catalogue)
             if exercise.experimental {
                 Text(verbatim: (bulgarian ? exercise.reasonBg : exercise.reasonEn) ?? "")
                     .foregroundStyle(.secondary)

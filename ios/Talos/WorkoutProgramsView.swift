@@ -97,15 +97,18 @@ private struct WorkoutProgramDetail: View {
                     Section {
                         ForEach(Array(day.items.enumerated()), id: \.offset) { _, item in
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(verbatim: bulgarian ? item.exercise : item.exerciseEn)
-                                if item.hold {
-                                    workoutTemplateText("programs.holds \(item.sets)")
-                                } else {
-                                    workoutTemplateText("templates.sets \(item.sets) \(item.reps)")
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(verbatim: bulgarian ? item.exercise : item.exerciseEn)
+                                    if item.hold {
+                                        workoutTemplateText("programs.holds \(item.sets)")
+                                    } else {
+                                        workoutTemplateText("templates.sets \(item.sets) \(item.reps)")
+                                    }
+                                    workoutTemplateText("templates.rest \(item.restS)")
                                 }
-                                workoutTemplateText("templates.rest \(item.restS)")
+                                .accessibilityElement(children: .combine)
+                                ExerciseGuideLink(names: [item.exercise, item.exerciseEn])
                             }
-                            .accessibilityElement(children: .combine)
                         }
                     } header: {
                         Text(verbatim: bulgarian ? day.name : day.nameEn)
