@@ -5,7 +5,7 @@ struct TodayBriefingView: View {
     let session: ClubSession
     let scope: TodaySnapshot.Scope
 
-    private enum State {
+    private enum Phase {
         case loading
         case ready(String, freshness: LocalizedStringKey?)
         case unavailable
@@ -13,7 +13,7 @@ struct TodayBriefingView: View {
     }
 
     @Environment(ClubAccount.self) private var account
-    @State private var state = State.loading
+    @State private var state = Phase.loading
     @State private var expanded = false
     @State private var retry = 0
 
