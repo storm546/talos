@@ -224,10 +224,14 @@ def main():
             print("Authenticated iOS tests passed.")
             return
         errors = check_localizations() + check_core_imports()
-        counted = len(authenticated_tests())
+        journeys = authenticated_tests()
         if errors:
             parser.exit(1, "\n".join(errors) + "\n")
-        print(f"Localization checks passed. Found {counted} authenticated UI tests.")
+        if output := os.environ.get("GITHUB_OUTPUT"):
+            needs_fixture = not options.only_testing or options.only_testing in journeys
+            with Path(output).open("a") as stream:
+                stream.write(f"auth_fixture={int(needs_fixture)}\n")
+        print(f"Localization checks passed. Found {len(journeys)} authenticated UI tests.")
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
 

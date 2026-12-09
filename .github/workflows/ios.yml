@@ -47,9 +47,12 @@ jobs:
   preflight:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
+    outputs:
+      auth_fixture: ${{ steps.check.outputs.auth_fixture }}
     steps:
       - uses: actions/checkout@v4
       - name: Check localization, Swift and fixture integrity
+        id: check
         env:
           TALOS_ONLY_TESTING: ${{ inputs.only_test }}
         run: ./ios/check.sh
@@ -63,6 +66,7 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
       HOMEBREW_NO_AUTO_UPDATE: '1'
       TALOS_RUN_FULL: ${{ github.event_name != 'workflow_dispatch' || inputs.stage == 'full' }}
+      TALOS_AUTH_FIXTURE: ${{ needs.preflight.outputs.auth_fixture }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -131,17 +135,16 @@ jobs:
         working-directory: ios
         run: ./test-simulator.sh --movement-tests
       - uses: actions/setup-python@v6
-        if: env.TALOS_RUN_FULL == 'true'
+        if: env.TALOS_RUN_FULL == 'true' && env.TALOS_AUTH_FIXTURE == '1'
         with:
           python-version: '3.13'
       - name: Install fixture server dependencies
-        if: env.TALOS_RUN_FULL == 'true'
+        if: env.TALOS_RUN_FULL == 'true' && env.TALOS_AUTH_FIXTURE == '1'
         run: python3 -m pip install -r server/requirements.txt
       - name: Test Talos on iPhone 17
         if: env.TALOS_RUN_FULL == 'true'
         working-directory: ios
         env:
-          TALOS_AUTH_FIXTURE: '1'
           TALOS_ONLY_TESTING: ${{ inputs.only_test }}
         run: ./test-simulator.sh --test-built
       - name: Build unsigned iPhone release
