@@ -75,7 +75,7 @@ struct TrainingLoadSessionEditor: View {
         } catch is CancellationError {
             dismiss()
         } catch {
-            error = "load.sessionStorageFailed"
+            self.error = "load.sessionStorageFailed"
         }
     }
 }
