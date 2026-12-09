@@ -59,17 +59,19 @@ public struct JumpSubmission: Codable, Identifiable, Sendable {
     public let heightCm: Double
     public let disposition: Disposition
     public let techniqueTest: String?
+    public let clubSessionID: Int?
     let body: Data
 
     public init(metricsJSON: Data, observation: ReadinessJumpObservation?, id: UUID = UUID()) throws {
-        try self.init(metricsJSON: metricsJSON, observation: observation, readiness: true, id: id)
+        try self.init(metricsJSON: metricsJSON, observation: observation, readiness: true, clubSession: nil, id: id)
     }
 
-    public init(techniqueMetricsJSON: Data, id: UUID = UUID()) throws {
-        try self.init(metricsJSON: techniqueMetricsJSON, observation: nil, readiness: false, id: id)
+    public init(techniqueMetricsJSON: Data, clubSession: ClubTestSession? = nil, id: UUID = UUID()) throws {
+        try self.init(metricsJSON: techniqueMetricsJSON, observation: nil, readiness: false, clubSession: clubSession, id: id)
     }
 
-    private init(metricsJSON: Data, observation: ReadinessJumpObservation?, readiness: Bool, id: UUID) throws {
+    private init(metricsJSON: Data, observation: ReadinessJumpObservation?, readiness: Bool,
+                 clubSession: ClubTestSession?, id: UUID) throws {
         guard let metrics = try JSONSerialization.jsonObject(with: metricsJSON) as? [String: Any],
               let test = metrics["test"] as? String, test == "cmj" || (!readiness && test == "drop_jump"),
               let flight = metrics["flight_time_ms"] as? Double,
@@ -78,11 +80,15 @@ public struct JumpSubmission: Codable, Identifiable, Sendable {
               let warnings = metrics["warnings"] as? [String], !warnings.contains("no_flight_detected") else {
             throw ClubError.invalidResponse
         }
+        if let clubSession, clubSession.cancelled || clubSession.test != test {
+            throw ClubError.invalidResponse
+        }
         // Keep only the server's jump metrics. The picked movie and its pose frames never enter the queue.
         let metricKeys = ["fps", "flight_time_ms", "jump_height_cm", "knee_flexion_contact_l",
                           "knee_flexion_contact_r", "knee_flexion_peak_l", "knee_flexion_peak_r", "fppa_peak_l",
                           "fppa_peak_r", "knee_ankle_ratio", "flexion_asymmetry_pct", "quality", "warnings"]
         var payload: [String: Any] = ["test": readiness ? "readiness" : test, "client_id": id.uuidString.lowercased()]
+        payload["session_id"] = clubSession?.id
         for key in metricKeys {
             guard let value = metrics[key] else { throw ClubError.invalidResponse }
             payload[key] = value
@@ -100,8 +106,17 @@ public struct JumpSubmission: Codable, Identifiable, Sendable {
         day = observation.map { talosDay($0.date, timeZone: $0.timeZone) }
         heightCm = height
         techniqueTest = readiness ? nil : test
+        clubSessionID = clubSession?.id
         disposition = readiness && observation == nil ? .unknownDate : warnings.isEmpty ? .valid : .uncertain
         body = try JSONSerialization.data(withJSONObject: payload, options: .sortedKeys)
+    }
+
+    func bodyWithoutClubSession() throws -> Data {
+        guard var fields = try JSONSerialization.jsonObject(with: body) as? [String: Any],
+              clubSessionID != nil, fields.removeValue(forKey: "session_id") != nil else {
+            throw ClubError.invalidResponse
+        }
+        return try JSONSerialization.data(withJSONObject: fields, options: .sortedKeys)
     }
 }
 
@@ -116,11 +131,21 @@ public extension ClubAPI {
         return dayRow
     }
 
-    func saveJump(_ entry: JumpSubmission, session: ClubSession) async throws {
+    /// Returns whether an unavailable session was dropped from the saved jump.
+    func saveJump(_ entry: JumpSubmission, session: ClubSession) async throws -> Bool {
         struct Receipt: Decodable { let id: Int }
         try validateReadinessOwner(session)
-        let result: Receipt = try await request("/api/jumps", method: "POST", token: session.token, body: entry.body)
-        guard result.id > 0 else { throw ClubError.invalidResponse }
+        do {
+            let result: Receipt = try await request("/api/jumps", method: "POST", token: session.token, body: entry.body)
+            guard result.id > 0 else { throw ClubError.invalidResponse }
+            return false
+        } catch ClubError.jumpSessionUnavailable where entry.clubSessionID != nil {
+            try Task.checkCancellation()
+            let result: Receipt = try await request("/api/jumps", method: "POST", token: session.token,
+                                                     body: entry.bodyWithoutClubSession())
+            guard result.id > 0 else { throw ClubError.invalidResponse }
+            return true
+        }
     }
 
     private func validateReadinessOwner(_ session: ClubSession) throws {

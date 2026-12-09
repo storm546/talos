@@ -44,7 +44,8 @@ final class ImportedJumpMovie: Transferable, Sendable {
 
 @MainActor
 struct RecordedJumpView: View {
-    var saveReadiness: ((RecordedJumpAnalysis, ReadinessJumpObservation?) throws -> Void)? = nil
+    let clubSession: ClubTestSession?
+    let saveReadiness: ((RecordedJumpAnalysis, ReadinessJumpObservation?) throws -> Void)?
 
     private enum Test: String, CaseIterable, Identifiable {
         case cmj
@@ -57,6 +58,7 @@ struct RecordedJumpView: View {
 
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(ClubAccount.self) private var account
     @State private var test = Test.cmj
     @State private var angle = RecordedJumpViewAngle.auto
@@ -71,9 +73,27 @@ struct RecordedJumpView: View {
     @State private var showingCamera = false
     @State private var recordingStartedAt: ReadinessJumpObservation?
     @State private var queuedResult = false
+    @State private var clubSessionUnavailable = false
+
+    init(clubSession: ClubTestSession? = nil,
+         saveReadiness: ((RecordedJumpAnalysis, ReadinessJumpObservation?) throws -> Void)? = nil) {
+        self.clubSession = clubSession
+        self.saveReadiness = saveReadiness
+        _test = State(initialValue: clubSession.flatMap { Test(rawValue: $0.test) } ?? .cmj)
+    }
 
     var body: some View {
         Form {
+            if let clubSession {
+                Section {
+                    if clubSessionUnavailable {
+                        clubTestText("clubTest.unavailable").foregroundStyle(.secondary)
+                    } else {
+                        Text(verbatim: clubSession.title).font(.headline)
+                        Text(clubSession.startsAt, format: .dateTime.day().month().hour().minute().locale(locale))
+                    }
+                }
+            }
             if task != nil {
                 Section {
                     if let progress {
@@ -103,6 +123,9 @@ struct RecordedJumpView: View {
         .onChange(of: selected) { _, item in
             if let item { analyze(item) }
         }
+        .task(id: scenePhase) {
+            if scenePhase == .active { await verifyClubSession() }
+        }
         .sheet(isPresented: $reviewing) {
             if let clip, let result {
                 NavigationStack {
@@ -126,7 +149,7 @@ struct RecordedJumpView: View {
     private var setup: some View {
         if RecordedJumpAnalyzer.isAvailable {
             Section {
-                if saveReadiness == nil {
+                if saveReadiness == nil, clubSession == nil {
                     Picker(selection: $test) {
                         ForEach(Test.allCases) { choice in
                             jumpTechniqueText(choice.title).tag(choice)
@@ -251,7 +274,8 @@ struct RecordedJumpView: View {
 
         if saveReadiness == nil, measures.hasFlight, account.session?.user.role == "athlete" {
             Section {
-                TechniqueJumpUploadActions(source: .result(analysis.metricsJSON, onQueued: { queuedResult = true }))
+                TechniqueJumpUploadActions(source: .result(analysis.metricsJSON,
+                    clubSessionUnavailable ? nil : clubSession, onQueued: { queuedResult = true }))
             } footer: {
                 jumpUploadText("jumpUpload.privacy")
             }
@@ -371,6 +395,21 @@ struct RecordedJumpView: View {
         guard let recordingStartedAt, let takeoff = analysis.takeoffMs else { return nil }
         return ReadinessJumpObservation(date: recordingStartedAt.date.addingTimeInterval(Double(takeoff) / 1_000),
                                         timeZone: recordingStartedAt.timeZone)
+    }
+
+    private func verifyClubSession() async {
+        guard let clubSession, !clubSessionUnavailable, let session = account.session,
+              session.user.role == "athlete" else { return }
+        let owner = account.sessionID
+        do {
+            let rows = try await ClubAPI(server: session.server).clubTestSessions(from: clubSession.startsAt, session: session)
+            guard !Task.isCancelled, account.sessionID == owner else { return }
+            let fresh = rows.first(where: { $0.id == clubSession.id })
+            clubSessionUnavailable = fresh?.cancelled != false || fresh?.test != clubSession.test
+        } catch {
+            guard !Task.isCancelled, account.sessionID == owner else { return }
+            if error as? ClubError == .http(401) { try? account.expire(owner) }
+        }
     }
 
     private func problem(_ error: Error, imported: Bool) -> LocalizedStringKey {

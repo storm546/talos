@@ -9,7 +9,7 @@ final class TalosToolTests: XCTestCase {
             "timer": .timer, "calculators": .calculators, "yoga": .yoga, "checkin": .checkin,
             "form": .form, "workout": .workout, "nutrition": .nutrition, "scan_food": .scanFood, "cardio": .cardio,
             "feedback": .feedback, "body": .body, "weight": .weight, "records": .records, "load": .load,
-            "leaderboard": .leaderboard
+            "leaderboard": .leaderboard, "sessions": .sessions
         ]
         for (key, tool) in routes {
             let link = try XCTUnwrap(URL(string: "talos://tool/\(key)?athlete_id=999"))
@@ -44,6 +44,9 @@ final class TalosToolTests: XCTestCase {
         XCTAssertEqual(TalosTool.leaderboard.access(role: nil), .signIn)
         XCTAssertEqual(TalosTool.leaderboard.access(role: "athlete"), .open)
         XCTAssertEqual(TalosTool.leaderboard.access(role: "coach"), .open)
+        XCTAssertEqual(TalosTool.sessions.tab, .profile)
+        XCTAssertEqual(TalosTool.sessions.access(role: nil), .signIn)
+        XCTAssertEqual(TalosTool.sessions.access(role: "athlete"), .open)
 
         for tool in [TalosTool.checkin, .workout, .scanFood, .timer] {
             XCTAssertEqual(TalosTool.shortcut("cloud.stormlabs.talos.tool.\(tool.rawValue)"), tool)

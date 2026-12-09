@@ -4,7 +4,7 @@ import TalosCore
 @MainActor
 struct TechniqueJumpUploadActions: View {
     enum Source {
-        case result(Data, onQueued: () -> Void)
+        case result(Data, ClubTestSession?, onQueued: () -> Void)
         case pending(JumpSubmission, onResolved: () -> Void)
     }
 
@@ -20,6 +20,7 @@ struct TechniqueJumpUploadActions: View {
             if let outcome {
                 switch outcome {
                 case .saved: jumpUploadText("jumpUpload.saved")
+                case .savedWithoutSession: jumpUploadText("jumpUpload.savedWithoutSession")
                 case .erased: jumpUploadText("jumpUpload.erased")
                 }
             } else if upload != nil {
@@ -48,11 +49,11 @@ struct TechniqueJumpUploadActions: View {
             switch source {
             case .pending(let item, _):
                 entry = item
-            case .result(let bytes, let onQueued):
+            case .result(let bytes, let clubSession, let onQueued):
                 if let stored {
                     entry = stored
                 } else {
-                    entry = try JumpSubmission(techniqueMetricsJSON: bytes)
+                    entry = try JumpSubmission(techniqueMetricsJSON: bytes, clubSession: clubSession)
                     try queue.enqueue(entry, session: session)
                     stored = entry
                     onQueued()

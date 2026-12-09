@@ -23,7 +23,7 @@ public struct ClubSession: Codable, Equatable, Sendable {
 }
 
 public enum ClubError: Error, Equatable {
-    case invalidServer, invalidResponse, tooLarge, erasedClientID, http(Int)
+    case invalidServer, invalidResponse, tooLarge, erasedClientID, jumpSessionUnavailable, http(Int)
 }
 
 public struct ClubAPI: Sendable {
@@ -131,14 +131,18 @@ public struct ClubAPI: Sendable {
     private static func readableStatus(_ response: URLResponse) throws -> Int {
         guard let http = response as? HTTPURLResponse else { throw ClubError.invalidResponse }
         let status = http.statusCode
-        guard (200...299).contains(status) || status == 409 else { throw ClubError.http(status) }
+        guard (200...299).contains(status) || status == 409 || status == 422 else { throw ClubError.http(status) }
         return status
     }
 
     static func validate(status: Int, body: Data) throws {
         struct ErrorBody: Decodable { let code: String }
-        if status == 409, (try? JSONDecoder().decode(ErrorBody.self, from: body))?.code == "erased_client_id" {
-            throw ClubError.erasedClientID
+        if status == 409 || status == 422 {
+            switch (status, (try? JSONDecoder().decode(ErrorBody.self, from: body))?.code) {
+            case (409, "erased_client_id"): throw ClubError.erasedClientID
+            case (422, "jump_session_unavailable"): throw ClubError.jumpSessionUnavailable
+            default: break
+            }
         }
         guard (200...299).contains(status) else { throw ClubError.http(status) }
     }

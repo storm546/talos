@@ -123,6 +123,7 @@ required = {
     "testAthleteReplyAppearsInTheirThreadAfterRelaunch",
     "testAthleteRecordsAndTrainingLoadReadFromClub",
     "testAthleteLeaderboardOptInNeedsCoachForMinor",
+    "testAthleteOpensActiveClubTestAndSeesCancelledSession",
     "testAthleteLogsManualSessionAndConfirmsRestDay",
     "testAthleteLogsWeightAndRefetchesDiary",
     "testAthleteSavesMaintainGoalAndRefetchesNutritionPlan",
