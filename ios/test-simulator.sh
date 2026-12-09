@@ -3,6 +3,10 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 mode=${1:-test}
+if [[ "${TALOS_AUTH_FIXTURE:-0}" == 1 && -z "${SIMULATOR_UDID:-}" ]]; then
+    echo "Set SIMULATOR_UDID to a dedicated disposable iPhone simulator for the authentication fixture." >&2
+    exit 2
+fi
 if [[ $# -gt 1 || ( "$mode" != test && "$mode" != --prepare ) ]]; then
     echo "Usage: $0 [--prepare]" >&2
     exit 2
@@ -58,6 +62,10 @@ sys.exit("No available iPhone simulator. Install an iOS runtime and create an iP
 ')
 fi
 
-xcodebuild -project Talos.xcodeproj -scheme Talos \
-    -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" \
-    -parallel-testing-enabled NO test
+test_command=(xcodebuild -project Talos.xcodeproj -scheme Talos
+              -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -parallel-testing-enabled NO)
+if [[ "${TALOS_AUTH_FIXTURE:-0}" == 1 ]]; then
+    ./test-auth-fixture.sh "$SIMULATOR_UDID" "${test_command[@]}"
+else
+    "${test_command[@]}" test
+fi
