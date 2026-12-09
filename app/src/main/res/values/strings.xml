@@ -196,7 +196,7 @@
     <string name="checkin_not_done">Not filled in</string>
     <string name="checkin_unknown">Status unavailable</string>
     <string name="checkin_day">Day: %1$s</string>
-    <string name="checkin_scale">Tap how each one feels today. Right is better.</string>
+    <string name="checkin_scale">Choose how each one feels today. Higher numbers mean you feel better.</string>
     <string name="checkin_sleep">How did you sleep?</string>
     <string name="checkin_fatigue">How fresh do you feel?</string>
     <string name="checkin_soreness">Muscle soreness</string>
@@ -205,8 +205,9 @@
     <string name="checkin_minutes">Training minutes (0–600)</string>
     <string name="checkin_rpe">How hard was it?</string>
     <string name="scale_optional">Optional</string>
+    <string name="scale_clear_effort">Clear effort</string>
     <string name="checkin_training">Training today</string>
-    <string name="checkin_optional">Optional: add both minutes and how hard it was, or leave both empty. Tap a picked number again to clear it.</string>
+    <string name="checkin_optional">Add both minutes and how hard it was, or leave both empty.</string>
     <string name="checkin_save">Save check-in</string>
     <string name="checkin_saving">Saving check-in…</string>
     <string name="checkin_saved">Today’s check-in is saved.</string>

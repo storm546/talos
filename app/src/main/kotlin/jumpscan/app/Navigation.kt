@@ -6,31 +6,99 @@ import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.RadioButton
+import android.widget.ScrollView
 
-internal fun MainActivity.navigation(destinations: List<UiTile>, selected: Int, previous: Int) = LinearLayout(this).also { bar ->
+private const val CONTENT_MAX_DP = 720
+private const val RAIL_WIDTH_DP = 112
+private const val RAIL_WINDOW_WIDTH_DP = 840
+private const val RAIL_WINDOW_HEIGHT_DP = 480
+
+/** Cap the existing shell, including its fixed dock controls. The page stays a direct child of its ScrollView. */
+internal fun MainActivity.adaptiveWindow(shell: LinearLayout, bottom: View?, rail: View?): LinearLayout {
+    val centered = object : FrameLayout(this) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            shell.layoutParams.width = minOf(dp(CONTENT_MAX_DP), MeasureSpec.getSize(widthMeasureSpec))
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }.apply {
+        addView(shell, FrameLayout.LayoutParams(-1, -1, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+    }
+    val scrollRail = rail?.let { items ->
+        ScrollView(this).apply {
+            tag = "navigation-rail"
+            isFillViewport = true
+            visibility = View.GONE
+            addView(items, FrameLayout.LayoutParams(-1, -2))
+        }
+    }
+    return object : LinearLayout(this) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val usableWidth = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+            val windowHeight = MeasureSpec.getSize(heightMeasureSpec)
+            // The height uses the window, without subtracting keyboard insets a second time.
+            val expanded = usableWidth >= dp(RAIL_WINDOW_WIDTH_DP) && windowHeight >= dp(RAIL_WINDOW_HEIGHT_DP)
+            if (scrollRail != null && bottom != null && (scrollRail.visibility == View.VISIBLE) != expanded) {
+                val oldNav = if (expanded) bottom else scrollRail
+                val newNav = if (expanded) scrollRail else bottom
+                val focusedTab = oldNav.findFocus()?.tag
+                oldNav.visibility = View.GONE
+                newNav.visibility = View.VISIBLE
+                if (focusedTab != null) newNav.findViewWithTag<View>(focusedTab)?.post {
+                    if (newNav.isShown) newNav.findViewWithTag<View>(focusedTab)?.requestFocus()
+                }
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }.apply {
+        orientation = LinearLayout.HORIZONTAL
+        setBackgroundColor(getColor(R.color.paper))
+        if (scrollRail != null) {
+            val railWidth = if (resources.configuration.fontScale >= 1.5f) 144 else RAIL_WIDTH_DP
+            addView(scrollRail, LinearLayout.LayoutParams(dp(railWidth), -1))
+        }
+        addView(centered, LinearLayout.LayoutParams(0, -1, 1f))
+        if (bottom != null) shell.addView(bottom, LinearLayout.LayoutParams(-1, -2))
+    }
+}
+
+internal fun MainActivity.navigation(destinations: List<UiTile>, selected: Int, previous: Int,
+                                     rail: Boolean = false) = LinearLayout(this).also { bar ->
     bar.setBackgroundColor(getColor(R.color.surface))
-    bar.setPadding(dp(6), dp(4), dp(6), dp(4))
+    val stacked = !rail && resources.configuration.fontScale >= 1.5f && destinations.size > 3
+    bar.orientation = if (rail || stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+    bar.setPadding(dp(6), dp(if (rail) 12 else 4), dp(6), dp(4))
+    if (!rail) bar.tag = "navigation-bottom"
+    var tabs = bar
     destinations.forEachIndexed { index, target ->
+        if (stacked && index % 3 == 0) {
+            tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            bar.addView(tabs, LinearLayout.LayoutParams(-1, -2))
+        }
         val active = index == selected
         val tint = getColor(if (active) R.color.accent else R.color.muted)
         val tab = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-        bar.addView(tab, LinearLayout.LayoutParams(0, -2, 1f))
+        if (rail) {
+            bar.addView(tab, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        } else tabs.addView(tab, LinearLayout.LayoutParams(0, -2, 1f))
         val mark = View(this).apply { background = shape(tint, 2); alpha = if (active) 1f else 0f }
         tab.addView(mark, LinearLayout.LayoutParams(dp(24), dp(3)))
         val control = styleButton(Button(this), false).apply {
             text = getString(target.label)
             textSize = 12f
             setTextColor(tint)
-            background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(getColor(R.color.hover)), null, shape(Color.WHITE, 10))
-            setPadding(0, dp(5), 0, dp(4))
+            val selection = if (active && rail) shape(getColor(R.color.tonal), 8) else null
+            background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(getColor(R.color.hover)), selection, shape(Color.WHITE, 10))
+            setPadding(dp(if (rail) 4 else 0), dp(5), dp(if (rail) 4 else 0), dp(4))
             setCompoundDrawablesRelativeWithIntrinsicBounds(null, lineIcon(target.icon, tint), null, null)
             isSelected = active
+            tag = "navigation-tab-${target.label}"
             setOnClickListener { if (!active) target.action() }
         }
         tab.addView(control, LinearLayout.LayoutParams(-1, -2))
-        if (active && previous in destinations.indices && previous != index) mark.post {
+        if (!rail && !stacked && active && previous in destinations.indices && previous != index) mark.post {
             if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
                 mark.translationX = ((previous - index) * tab.width).toFloat()
                 mark.animate().translationX(0f).setDuration(240).setInterpolator(settle).start()

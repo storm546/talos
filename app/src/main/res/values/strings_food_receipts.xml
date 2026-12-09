@@ -5,4 +5,5 @@
     <string name="food_photo_saved_unconfirmed">Talos could not verify every saved entry. Check the diary before logging this meal again.</string>
     <string name="food_photo_saved_values">Saved entries</string>
     <string name="food_photo_open_diary">Open food diary</string>
+    <string name="food_photo_interrupted">The save was interrupted. You can retry this draft to verify what was saved.</string>
 </resources>

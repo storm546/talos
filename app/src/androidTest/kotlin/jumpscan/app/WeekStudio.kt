@@ -90,6 +90,7 @@ internal fun weekChecks(test: Instrumentation, capture: Boolean = false) {
     val adjusted = todayFixture().put("adjustment", JSONObject().put("reason", "tired").put("mode", "rest"))
         .put("plan", JSONObject().put("items", org.json.JSONArray()).put("more", 0).put("logged", false).put("adjusted", "rest"))
         .put("week", JSONObject().put("week", isoWeek(LocalDate.parse(todayLocal()))).put("consistency", weekFixture().getJSONObject("consistency")))
+    adjusted.getJSONObject("training").put("logged_load", JSONObject.NULL)
     val day = LocalDate.now()
     val weekday = day.dayOfWeek.value - 1
     val items = (0 until 24).map { index ->
@@ -182,6 +183,12 @@ internal fun weekChecks(test: Instrumentation, capture: Boolean = false) {
         test.runOnMainSync { shown = host.page.findViewWithTag<android.view.View>("card-week")?.let { texts(it) }.orEmpty() }
         check("13" in shown && shown.any { it.startsWith("/ 14") }) { "week tile: $shown" }
         fun primary() = host.page.findViewWithTag<Button>("today-primary-action")
+        test.runOnMainSync {
+            check(checkNotNull(host.page.findViewWithTag<Button>("today-log-rest")).performClick())
+            val fields = views(host.page).filterIsInstance<android.widget.EditText>()
+            check(fields.takeLast(2).map { it.text.toString() } == listOf("0", "0"))
+            host.home()
+        }
         test.runOnMainSync { check(primary().text == host.getString(R.string.today_view_rest)); primary().performClick() }
         check(test.screenOf(host, "training") == "training")
         test.runOnMainSync {

@@ -9,4 +9,13 @@
     <string name="shopping_enter">Въведете име на продукт.</string>
     <string name="shopping_duplicate">Този продукт вече е в списъка.</string>
     <string name="shopping_full">Списъкът побира до %1$d продукта.</string>
+    <string name="shopping_import_title">Да копирате ли от списъка за гости?</string>
+    <string name="shopping_import_local">Изберете продукти, които да копирате без отметка. И двата списъка се пазят на този телефон. Списъкът за гости запазва продуктите си.</string>
+    <string name="shopping_import_copy">Копирайте избраните продукти</string>
+    <string name="shopping_import_skip">Пропуснете</string>
+    <string name="shopping_import_done">Продуктите са копирани във Вашия списък.</string>
+    <plurals name="shopping_import_room">
+        <item quantity="one">В списъка има място за още %1$d продукт.</item>
+        <item quantity="other">В списъка има място за още %1$d продукта.</item>
+    </plurals>
 </resources>

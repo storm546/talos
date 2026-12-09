@@ -1,5 +1,6 @@
 package jumpscan.app
 
+import android.content.Context
 import android.widget.LinearLayout
 
 internal enum class GuestPractice(val minutes: Int = 0, val yoga: YogaOption? = null) {
@@ -8,18 +9,24 @@ internal enum class GuestPractice(val minutes: Int = 0, val yoga: YogaOption? = 
     SEATED(yoga = YogaOption.SEATED),
     QUIET(yoga = YogaOption.QUIET);
 
-    fun label(host: MainActivity) = if (yoga != null) host.getString(yoga.title)
-        else host.getString(R.string.sw_session_name, minutes)
+    fun label(context: Context) = if (yoga != null) context.getString(yoga.title)
+        else context.getString(R.string.sw_session_name, minutes)
 
-    fun available(host: MainActivity) = yoga != null || host.guestCanPinWorkout()
+    fun available(context: Context) = yoga != null || context.guestCanPinWorkout()
 }
 
 private const val PINNED_PRACTICE = "pinned_practice"
 
-internal fun MainActivity.pinnedGuestPractice(): GuestPractice? {
-    if (token().isNotEmpty()) return null
+internal fun Context.pinnedGuestPractice(): GuestPractice? {
+    if (!getSharedPreferences("account", Context.MODE_PRIVATE).getString("token", "").isNullOrEmpty()) return null
     val pin = starterStore().getString(PINNED_PRACTICE, null)
     return GuestPractice.entries.firstOrNull { it.name == pin }
+}
+
+internal fun MainActivity.openGuestPractice(expected: GuestPractice? = pinnedGuestPractice()) {
+    val practice = pinnedGuestPractice()?.takeIf { it == expected && it.available(this) } ?: return home()
+    val yoga = practice.yoga
+    if (yoga != null) yogaPractice(yoga) else starterWorkout(practice.minutes)
 }
 
 internal fun MainActivity.guestPracticeCard(practice: GuestPractice, parent: LinearLayout) {
@@ -35,9 +42,7 @@ internal fun MainActivity.guestPracticeCard(practice: GuestPractice, parent: Lin
         else -> getString(R.string.sw_start, practice.label(this))
     }
     button(label, primary = true, parent = panel) {
-        if (token().isNotEmpty()) home()
-        else if (practice.yoga != null) yogaPractice(practice.yoga)
-        else starterWorkout(practice.minutes)
+        openGuestPractice(practice)
     }.tag = "guest-practice-start"
     guestPracticeControl(practice, panel)
 }
@@ -53,6 +58,7 @@ internal fun MainActivity.guestPracticeControl(current: GuestPractice?, parent: 
                     val edit = starterStore().edit()
                     if (practice == null) edit.remove(PINNED_PRACTICE) else edit.putString(PINNED_PRACTICE, practice.name)
                     edit.apply()
+                    TodayWidget.refresh(this)
                 }
                 dialog.dismiss()
                 home()

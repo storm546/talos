@@ -9,4 +9,13 @@
     <string name="shopping_enter">Enter an item name.</string>
     <string name="shopping_duplicate">This item is already on your list.</string>
     <string name="shopping_full">Your list can hold up to %1$d items.</string>
+    <string name="shopping_import_title">Copy from the guest list?</string>
+    <string name="shopping_import_local">Select items to copy as unchecked. Both lists stay on this phone, and the guest list keeps its items.</string>
+    <string name="shopping_import_copy">Copy selected items</string>
+    <string name="shopping_import_skip">Skip</string>
+    <string name="shopping_import_done">Items copied to your list.</string>
+    <plurals name="shopping_import_room">
+        <item quantity="one">Your list has room for %1$d more item.</item>
+        <item quantity="other">Your list has room for %1$d more items.</item>
+    </plurals>
 </resources>

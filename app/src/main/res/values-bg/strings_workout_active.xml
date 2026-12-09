@@ -8,7 +8,6 @@
     <string name="workout_prev_target">Миналия път · %1$s</string>
     <string name="workout_enter_reps">Въведи повторения, за да запишеш серията.</string>
     <string name="workout_log_next">Запиши следващата серия</string>
-    <string name="workout_log_next_named">Запиши следващата серия · %1$s</string>
     <string name="workout_log_set_named">Запиши серия %1$d · %2$s</string>
     <string name="workout_undo_set_named">Отмени записаната серия %1$d · %2$s</string>
     <string name="workout_all_sets_done">Всички серии са записани</string>

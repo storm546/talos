@@ -10,6 +10,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.RadioButton
 import android.widget.ScrollView
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
@@ -307,6 +308,25 @@ internal fun healthScopeCheck(test: Instrumentation) {
         tapDialog(R.string.profile_switch_server)
         tapDialog(R.string.cancel)
         check(context.todayAccount()?.token == "profile-fixture" && test.screenOf(host, "profile") == "profile")
+        test.runOnMainSync { host.checkin() }
+        check(test.screenOf(host, "checkin") == "checkin")
+        test.waitForIdleSync()
+        test.runOnMainSync {
+            val question = host.getString(R.string.checkin_rpe)
+            val effort = views(host.page, RadioButton::class.java).filter { it.contentDescription?.startsWith("$question: ") == true }
+            val clear = views(host.page, Button::class.java).single { it.text == host.getString(R.string.scale_clear_effort) }
+            check(effort.map { it.text.toString() } == (0..10).map(Int::toString))
+            check(effort.map { it.parent }.toSet().size > 1 || host.resources.configuration.screenWidthDp >= 625)
+            check(effort.all { it.width >= host.dp(48) && it.height >= host.dp(48) }) {
+                "Effort target sizes: ${effort.map { it.width to it.height }}"
+            }
+            check(effort.all { it.createAccessibilityNodeInfo().isCheckable } && !clear.isEnabled)
+            check(effort.first().performClick() && effort.first().createAccessibilityNodeInfo().isChecked)
+            check(effort.last().performClick())
+            check(effort.count { it.isChecked } == 1 && effort.last().isChecked)
+            check(clear.isEnabled && clear.performClick())
+            check(effort.none { it.isChecked } && !clear.isEnabled)
+        }
     } finally {
         test.runOnMainSync {
             account.edit().remove("server").remove("user_id").remove("token").apply()

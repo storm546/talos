@@ -17,10 +17,13 @@ import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.math.sin
 
@@ -35,6 +38,10 @@ internal class NutritionStudio(private val test: Instrumentation) {
     private val copies = ConcurrentLinkedQueue<JSONObject>()
     private val photoBatches = ConcurrentLinkedQueue<JSONObject>()
     private val savedPhotoRows = mutableMapOf<String, JSONObject>()
+    private val firstPhotoSaved = CountDownLatch(1)
+    private val releasePhotoResponse = CountDownLatch(1)
+    private val canceledPhotoSaved = CountDownLatch(1)
+    private val releaseCanceledPhotoResponse = CountDownLatch(1)
 
     private fun food(id: Long?, bg: String, en: String, kcal: Double, p: Double, c: Double, f: Double, servings: String = "[]",
                      extra: String = "") = JSONObject("""{"id":${id ?: "null"},"name_bg":"$bg","name_en":"$en","kcal":$kcal,"protein_g":$p,
@@ -146,7 +153,17 @@ internal class NutritionStudio(private val test: Instrumentation) {
                             .put("client_id", id).put("day", entry.getString("day"))
                     }
                 }
-                if (photoBatches.size == 1) 503 to """{"detail":"Test retry"}""" else 201 to JSONArray(saved).toString()
+                if (photoBatches.size == 1) {
+                    firstPhotoSaved.countDown()
+                    check(releasePhotoResponse.await(12, TimeUnit.SECONDS))
+                    503 to """{"detail":"Test retry"}"""
+                } else {
+                    if (photoBatches.size == 4) {
+                        canceledPhotoSaved.countDown()
+                        check(releaseCanceledPhotoResponse.await(12, TimeUnit.SECONDS))
+                    }
+                    201 to JSONArray(saved).toString()
+                }
             }
             base == "/api/foods/recent" -> 200 to JSONArray(listOf(oats, yoghurt, chicken, bread, shake)).toString()
             base == "/api/foods" && path.startsWith("/api/foods?q=nomatch&") -> 200 to "[]"
@@ -181,8 +198,12 @@ internal class NutritionStudio(private val test: Instrumentation) {
                 val payload = buildString { repeat(length) { append(input.read().toChar()) } }
                 val (status, response) = route(method, path, payload)
                 val bytes = response.toByteArray()
-                it.getOutputStream().write(("HTTP/1.1 $status X\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\n" +
-                    "Connection: close\r\n\r\n").toByteArray() + bytes)
+                try {
+                    it.getOutputStream().write(("HTTP/1.1 $status X\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\n" +
+                        "Connection: close\r\n\r\n").toByteArray() + bytes)
+                } catch (_: IOException) {
+                    // Recreation may close an interrupted request before the fixture sends its reply.
+                }
             }
         }
     }
@@ -190,9 +211,11 @@ internal class NutritionStudio(private val test: Instrumentation) {
     fun screens() {
         val socket = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
         serve(socket)
-        context.getSharedPreferences("account", 0).edit().clear().putString("server", "http://127.0.0.1:${socket.localPort}")
+        val account = context.getSharedPreferences("account", 0)
+        val fixtureServer = "http://127.0.0.1:${socket.localPort}"
+        account.edit().clear().putString("server", fixtureServer)
             .putString("token", "studio").putString("name", "Студио").putLong("user_id", 7).commit()
-        val host = test.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        var host = test.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         val language = host.resources.configuration.locales[0].language
         val state = MainActivity::class.java.getDeclaredField("screen").apply { isAccessible = true }
         fun save(name: String) {
@@ -220,6 +243,15 @@ internal class NutritionStudio(private val test: Instrumentation) {
         fun views(view: View): List<View> = listOf(view) + if (view is ViewGroup) (0 until view.childCount).flatMap { views(view.getChildAt(it)) } else emptyList()
         fun click(tag: String) = test.runOnMainSync {
             check(checkNotNull(host.window.decorView.findViewWithTag<Button>(tag)).performClick())
+        }
+        fun recreate() {
+            val monitor = test.addMonitor(MainActivity::class.java.name, null, false)
+            try {
+                test.runOnMainSync { host.recreate() }
+                val next = test.waitForMonitorWithTimeout(monitor, 6000) as? MainActivity
+                check(next != null && next !== host) { "Food review activity did not recreate" }
+                host = next
+            } finally { test.removeMonitor(monitor) }
         }
         fun dialogNode(label: String): AccessibilityNodeInfo {
             repeat(50) {
@@ -310,7 +342,19 @@ internal class NutritionStudio(private val test: Instrumentation) {
             val result = "${host.foodName(yoghurt)}, ${host.sourceLabel(yoghurt)}"
             check(dialogNode(result).performAction(AccessibilityNodeInfo.ACTION_CLICK))
             shot("photo-match", "food_photo_review")
+            lateinit var reviewedIds: List<String>
             test.runOnMainSync {
+                val draft = checkNotNull(host.photoReviewDraft)
+                reviewedIds = draft.items.map { it.clientId }
+                draft.items.first().food.put("image_jpeg_base64", "fixture-must-not-be-saved")
+                val saved = Bundle()
+                test.callActivityOnSaveInstanceState(host, saved)
+                check("fixture-must-not-be-saved" !in checkNotNull(saved.getBundle("food_review_draft")).getString("items").orEmpty())
+            }
+            recreate()
+            check(test.screenOf(host, "food_photo_review") == "food_photo_review")
+            test.runOnMainSync {
+                check(host.photoReviewDraft?.items?.map { it.clientId } == reviewedIds && photoBatches.isEmpty())
                 check(photoGrams(0).value() == "111.5" && photoGrams(1).value() == "72.5" && !photoIncluded(2))
                 check(texts(host.page).none { it == originalName })
                 check(texts(host.page).any { it.contains(host.getString(R.string.food_photo_selected_source, host.sourceLabel(yoghurt))) })
@@ -322,15 +366,20 @@ internal class NutritionStudio(private val test: Instrumentation) {
                 photoGrams(1).setText("72.5")
             }
             click("food-photo-confirm")
+            check(firstPhotoSaved.await(6, TimeUnit.SECONDS))
+            check(test.screenOf(host, "busy") == "busy")
+            recreate()
+            releasePhotoResponse.countDown()
             check(test.screenOf(host, "food_photo_review") == "food_photo_review")
             test.runOnMainSync {
-                check(photoBatches.size == 1)
+                check(photoBatches.size == 1 && host.photoReviewDraft?.items?.map { it.clientId } == reviewedIds)
+                check(host.getString(R.string.food_photo_interrupted) in texts(host.page))
                 check(photoGrams(0).value() == "111.5" && photoGrams(1).value() == "72.5" && !photoIncluded(2))
                 host.page.findViewWithTag<Switch>("food-photo-include-0").isChecked = false
                 photoGrams(1).setText("84.5")
             }
             click("food-photo-confirm")
-            shot("photo-match-receipt", "food_photo_review")
+            shot("photo-match-receipt", "food_photo_receipt")
             check(photoBatches.size == 2)
             val entries = photoBatches.first().getJSONArray("entries").objects()
             check(entries.map { it.getLong("food_id") } == listOf(11L, 12L))
@@ -357,8 +406,66 @@ internal class NutritionStudio(private val test: Instrumentation) {
             click("food-photo-confirm")
             check(test.screenOf(host, "nutrition") == "nutrition")
             test.runOnMainSync {
-                check(photoBatches.size == 3 && host.getString(R.string.ai_entry_logged, 1) in texts(host.page))
+                check(photoBatches.size == 3 && host.photoReviewDraft == null && host.getString(R.string.ai_entry_logged, 1) in texts(host.page))
+                host.photoReview(destination, listOf(photo[0]))
+                host.onBackPressed()
             }
+            check(test.screenOf(host, "nutrition") == "nutrition")
+            test.runOnMainSync {
+                check(host.photoReviewDraft == null && host.diaryDay == destination)
+                host.photoReview(destination, listOf(photo[0]))
+                account.edit().putLong("user_id", 8).commit()
+            }
+            recreate()
+            check(test.screenOf(host, "nutrition") == "nutrition")
+            test.runOnMainSync {
+                check(host.photoReviewDraft == null && host.diaryDay == day)
+                host.photoReview(destination, listOf(photo[0]))
+                account.edit().putString("server", "http://127.0.0.1:9").commit()
+            }
+            recreate()
+            check(test.screenOf(host, "nutrition") == "nutrition")
+            test.runOnMainSync {
+                check(host.photoReviewDraft == null && host.diaryDay == day && photoBatches.size == 3)
+                account.edit().putString("server", fixtureServer).putLong("user_id", 7).commit()
+                host.photoReview(day, listOf(photo[0]))
+            }
+
+            click("food-photo-confirm")
+            check(canceledPhotoSaved.await(6, TimeUnit.SECONDS))
+            val canceledEntry = photoBatches.last().getJSONArray("entries").getJSONObject(0)
+            test.runOnMainSync {
+                val cancel = views(host.page).filterIsInstance<Button>().single { it.text == host.getString(R.string.cancel) }
+                check(cancel.performClick())
+                val draft = checkNotNull(host.photoReviewDraft)
+                val id = canceledEntry.getString("client_id")
+                check(!draft.sending && draft.items.single().clientId == id && id in draft.earlierSources)
+                check(host.getString(R.string.food_photo_interrupted) in texts(host.page))
+            }
+            releaseCanceledPhotoResponse.countDown()
+            click("food-photo-confirm")
+            check(test.screenOf(host, "nutrition") == "nutrition")
+            check(photoBatches.size == 5)
+            val canceledRetry = photoBatches.last().getJSONArray("entries").getJSONObject(0)
+            check(canceledRetry.getString("client_id") == canceledEntry.getString("client_id"))
+
+            val workStarted = CountDownLatch(1)
+            val finishWork = CountDownLatch(1)
+            val displacedCallback = CountDownLatch(1)
+            test.runOnMainSync {
+                host.work("Fixture save", {
+                    workStarted.countDown()
+                    check(finishWork.await(6, TimeUnit.SECONDS))
+                }, { displacedCallback.countDown() }, { displacedCallback.countDown() }, requireSamePage = true)
+            }
+            try {
+                check(workStarted.await(6, TimeUnit.SECONDS))
+                test.runOnMainSync {
+                    test.callActivityOnNewIntent(host, Intent(context, MainActivity::class.java).putExtra("open", "today"))
+                }
+                check(test.screenOf(host, "home") == "home")
+            } finally { finishWork.countDown() }
+            check(!displacedCallback.await(2, TimeUnit.SECONDS))
 
             test.runOnMainSync { host.foodLog(day, oats) }; shot("serving", "food_log")
             scroll("serving-meal", "food_log", 1f)
@@ -387,6 +494,8 @@ internal class NutritionStudio(private val test: Instrumentation) {
             save("scanner")
             test.runOnMainSync { scanner.finish() }
         } finally {
+            releasePhotoResponse.countDown()
+            releaseCanceledPhotoResponse.countDown()
             test.runOnMainSync { host.finish() }
             socket.close()
         }

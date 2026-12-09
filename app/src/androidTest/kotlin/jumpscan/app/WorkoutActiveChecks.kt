@@ -3,11 +3,14 @@ package jumpscan.app
 import android.app.Instrumentation
 import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
+import org.json.JSONObject
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
@@ -35,6 +38,29 @@ internal fun workoutActiveChecks(test: Instrumentation) {
             check(find<TextView>("workout-next-set").text.toString() == host.getString(R.string.workout_next_set, name, set, total))
         }
         fun saved() = checkNotNull(WorkoutDraft.load(host))
+        fun sheetNode(predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo {
+            fun findIn(root: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+                if (root == null || predicate(root)) return root
+                return (0 until root.childCount).firstNotNullOfOrNull { findIn(root.getChild(it)) }
+            }
+            repeat(50) {
+                findIn(test.uiAutomation.rootInActiveWindow)?.let { return it }
+                SystemClock.sleep(80)
+            }
+            error("Missing rest editor control")
+        }
+        fun setRestValue(value: String) {
+            val input = sheetNode { it.isEditable }
+            check(input.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+            }))
+        }
+        fun sheetClick(label: Int) {
+            val name = host.getString(label)
+            val node = sheetNode { it.isClickable && it.text?.toString()?.equals(name, ignoreCase = true) == true }
+            check(node.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            test.waitForIdleSync()
+        }
         fun until(condition: () -> Boolean) {
             val until = SystemClock.uptimeMillis() + 5000
             do {
@@ -93,6 +119,29 @@ internal fun workoutActiveChecks(test: Instrumentation) {
             until { TimerState.phaseEnd == before + 15_000L }
             check(saved().exercises.map { it.rest } == listOf(90, 75, 45))
             check(workout.getInt("rest_22", -1) == 75)
+            test.runOnMainSync {
+                check(find<Button>("workout-rest-edit-0").minHeight >= host.dp(48))
+                before = TimerState.phaseEnd
+            }
+            click("workout-rest-edit-0")
+            setRestValue("901")
+            sheetClick(R.string.workout_rest_save)
+            check(sheetNode { it.isEditable }.error?.toString() == host.getString(R.string.workout_rest_range))
+            check(saved().exercises[0].rest == 90)
+            setRestValue("40")
+            sheetClick(R.string.workout_rest_save)
+            check(saved().exercises[0].rest == 40 && host.workoutRestSeconds(21, "strength") == 90)
+            test.runOnMainSync { check(TimerState.phaseEnd == before) }
+
+            click("workout-rest-edit-0")
+            setRestValue("55")
+            sheetClick(R.string.workout_rest_remember)
+            sheetClick(R.string.workout_rest_save)
+            check(saved().exercises[0].rest == 55 && host.workoutRestSeconds(21, "strength") == 55)
+            check(host.workoutRestSeconds(21, "strength", JSONObject().put("rest_s", 120)) == 120)
+            check(host.workoutRestSeconds(21, "strength", JSONObject().put("rest_s", 0)) == 0)
+            check(host.workoutRestSeconds(21, "strength", JSONObject().put("rest_s", JSONObject.NULL)) == 55)
+            test.runOnMainSync { check(TimerState.phaseEnd == before) }
             click("workout-set-0-0")
             next("Cable row", 1, 2)
             test.runOnMainSync {
@@ -108,7 +157,19 @@ internal fun workoutActiveChecks(test: Instrumentation) {
                 host = restored
             } finally { test.removeMonitor(monitor) }
             next("Cable row", 1, 2)
-            check(fixture.clientId == saved().clientId)
+            check(fixture.clientId == saved().clientId && saved().exercises[0].rest == 55)
+            check(host.workoutRestSeconds(21, "strength") == 55)
+            click("workout-log-next")
+            until { TimerState.startedAt + 55_000L == TimerState.phaseEnd }
+            test.runOnMainSync {
+                account.edit().putLong("user_id", 46_728L).commit()
+                check(host.workoutRestSeconds(21, "strength") == 90)
+                account.edit().putLong("user_id", 46_726L).putString("server", "http://127.0.0.1:8").commit()
+                check(host.workoutRestSeconds(21, "strength") == 90)
+                account.edit().putString("server", "http://127.0.0.1:9").commit()
+                check(host.workoutRestSeconds(21, "strength") == 55)
+            }
+            check(workout.getInt("rest_21", -1) == 90)
         } finally {
             test.runOnMainSync { host.timerCommand(TimerService.STOP); host.finish() }
         }

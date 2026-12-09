@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workout_rest_edit">Set exercise rest</string>
+    <string name="workout_rest_edit_named">Change rest for %1$s. Current setting %2$s.</string>
+    <string name="workout_rest_next_sets">Applies after upcoming sets. Enter 0 to skip rest.</string>
+    <string name="workout_rest_seconds">Rest in seconds</string>
+    <string name="workout_rest_range">Enter 0 to 900 seconds.</string>
+    <string name="workout_rest_remember">Use for future workouts too</string>
+    <string name="workout_rest_prescribed">A plan or template with its own rest time uses that time.</string>
+    <string name="workout_rest_save">Save rest time</string>
+    <string name="workout_rest_enable_notifications">Enable rest notifications</string>
+</resources>

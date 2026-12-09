@@ -10,6 +10,7 @@ import android.location.LocationManager
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.MediaStore
 import android.text.InputFilter
 import android.util.Base64
@@ -209,15 +210,46 @@ private fun MainActivity.photoLabel(item: JSONObject): String = if (matched(item
 /** Review: each recognised food with editable grams. Chosen catalogue foods go to the batch route by id; label
  *  and estimated values go as quick adds scaled to the grams. */
 internal fun MainActivity.photoReview(day: String, items: List<JSONObject>) {
-    val review = items.map { item ->
+    val scope = diaryScope()?.takeIf { token().isNotEmpty() } ?: return openTool("nutrition")
+    val review = items.take(PHOTO_REVIEW_MAX_ITEMS).map { item ->
         val amount = item.optDouble("grams").takeIf { it.isFinite() && it > 0 }
-        PhotoReviewItem(item, amount?.let { short(it).replace(',', '.') }.orEmpty(), hasValues(item))
+        PhotoReviewItem(photoReviewFood(item), amount?.let { short(it).replace(',', '.') }.orEmpty(), hasValues(item))
     }.toMutableList()
-    photoReviewForm(day, review)
+    val draft = PhotoReviewDraft(DiaryLocation(day, scope), diaryMeal, review)
+    photoReviewDraft = draft
+    photoReviewForm(draft)
 }
 
-private data class PhotoReviewItem(val food: JSONObject, var grams: String, var selected: Boolean,
-                                  val chosenSource: String? = null, val clientId: String = UUID.randomUUID().toString())
+internal fun MainActivity.restoreFoodReview(saved: Bundle) {
+    val state = saved.getBundle("food_review_draft")
+    val scope = diaryScope()?.takeIf { token().isNotEmpty() }
+    val draft = if (state != null && scope != null) PhotoReviewDraft.restore(state, scope) else null
+    if (draft == null) return openTool("nutrition")
+    photoReviewDraft = draft
+    if (state?.getBoolean("sending") == true) draft.message = getString(R.string.food_photo_interrupted)
+    showRestoredFoodReview(draft)
+}
+
+internal fun MainActivity.retryInterruptedFoodReview() {
+    val draft = photoReviewDraft ?: return leaveFoodReview()
+    if (draft.location.scope != diaryScope() || token().isEmpty()) return leaveFoodReview()
+    draft.sending = false
+    draft.message = getString(R.string.food_photo_interrupted)
+    showRestoredFoodReview(draft)
+}
+
+private fun MainActivity.showRestoredFoodReview(draft: PhotoReviewDraft) {
+    photoReviewForm(draft)
+    val scroll = page.parent as ScrollView
+    scroll.post { scroll.scrollTo(0, draft.scrollY) }
+}
+
+internal fun MainActivity.leaveFoodReview() {
+    val day = photoReviewDraft?.location?.takeIf { it.scope == diaryScope() }?.day
+        ?: (page.tag as? DiaryLocation)?.takeIf { it.scope == diaryScope() }?.day
+    photoReviewDraft = null
+    if (day == null || token().isEmpty()) openTool("nutrition") else nutritionHome(day)
+}
 
 private fun photoSource(item: JSONObject): Int? = when (item.optString("source")) {
     "label" -> R.string.food_photo_from_label
@@ -225,18 +257,26 @@ private fun photoSource(item: JSONObject): Int? = when (item.optString("source")
     else -> null
 }
 
-private fun MainActivity.photoReviewForm(day: String, items: MutableList<PhotoReviewItem>, message: String? = null,
-                                         earlierSources: Map<String, Set<String>> = emptyMap()) {
+private fun MainActivity.photoReviewForm(draft: PhotoReviewDraft) {
+    val day = draft.location.day
+    val items = draft.items
+    diaryDay = day
+    diaryMeal = draft.meal
     layout(getString(R.string.food_photo_review), "food_photo_review")
-    featureError(message)
+    page.tag = draft.location
+    featureError(draft.message)
+    fun addManually() {
+        photoReviewDraft = null
+        foods(day)
+    }
     text(localDate(day, locale) + " · " + getString(R.string.food_photo_estimates), 13)
     if (items.isEmpty()) {
         text(getString(R.string.food_photo_nothing), 15, getColor(R.color.ink))
         photoButtons()
-        button(getString(R.string.food_photo_add_manually), look = ActionTone.TEXT) { foods(day) }
+        button(getString(R.string.food_photo_add_manually), look = ActionTone.TEXT) { addManually() }
         return
     }
-    mealGrid(diaryMeal) { diaryMeal = it }
+    mealGrid(draft.meal) { draft.meal = it; diaryMeal = it }
     val fields = arrayOfNulls<EditText>(items.size)
     lateinit var total: TextView
     lateinit var confirm: Button
@@ -264,11 +304,10 @@ private fun MainActivity.photoReviewForm(day: String, items: MutableList<PhotoRe
         button(getString(if (hasValues(item)) R.string.food_photo_replace else R.string.food_photo_find), look = ActionTone.TEXT) {
             photoMatchSearch(name) { replacement ->
                 val scrollY = (page.parent as ScrollView).scrollY
-                val match = JSONObject().put("food_id", replacement.opt("id")).put("catalog_id", replacement.opt("catalog_id"))
-                    .put("name_bg", replacement.opt("name_bg")).put("name_en", replacement.opt("name_en")).put("grams", 100.0)
+                val match = photoReviewFood(replacement).put("food_id", replacement.opt("id")).put("grams", 100.0)
                 for (key in nutrients.keys) match.put(key, replacement.optDouble(key, 0.0))
-                items[index] = review.copy(food = match, selected = review.selected || !hasValues(item), chosenSource = sourceLabel(replacement))
-                photoReviewForm(day, items, earlierSources = earlierSources)
+                items[index] = review.copy(food = match, selected = review.selected || !hasValues(item), replaced = true)
+                photoReviewForm(draft)
                 val scroll = page.parent as ScrollView
                 scroll.post { scroll.scrollTo(0, scrollY) }
             }
@@ -283,14 +322,15 @@ private fun MainActivity.photoReviewForm(day: String, items: MutableList<PhotoRe
             return@forEachIndexed
         }
         val confidence = item.optDouble("confidence", 1.0)
-        val origin = review.chosenSource?.let { getString(R.string.food_photo_selected_source, it) }
-            ?: photoSource(item)?.let { getString(it) }
+        val origin = if (review.replaced) getString(R.string.food_photo_selected_source, sourceLabel(item))
+            else photoSource(item)?.let { getString(it) }
         fun describe() { detail.text = listOfNotNull(kcalText(kcal(index)), "${getString(R.string.macro_p)} ${gramText(scaled(index, "protein_g"))}",
             origin, if (confidence < 0.5) getString(R.string.food_photo_uncertain) else null).joinToString(" · ") }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         line.addView(box, LinearLayout.LayoutParams(dp(92), -2).apply { marginStart = dp(8) })
         fields[index] = decimalField(R.string.unit_grams, review.grams, box).apply {
             tag = "food-photo-grams-$index"
+            filters = arrayOf(InputFilter.LengthFilter(32))
             onChange { review.grams = value(); describe(); refresh() }
         }
         line.addView(android.widget.Switch(this).apply {
@@ -303,13 +343,14 @@ private fun MainActivity.photoReviewForm(day: String, items: MutableList<PhotoRe
     }
     total = text("", 17, getColor(R.color.ink)).apply { instrumentType(numeric = true) }
     confirm = button(getString(R.string.ai_entry_confirm), primary = true) {
+        if (photoReviewDraft !== draft || draft.location.scope != diaryScope() || token().isEmpty()) return@button leaveFoodReview()
         val entries = JSONArray()
         for (index in items.indices) {
             if (!items[index].selected) continue
             val amount = grams(index)
             if (amount <= 0 || amount > 5000) { fields[index]?.error = getString(R.string.nutr_invalid_grams); return@button }
             val item = items[index].food
-            val entry = JSONObject().put("day", day).put("meal", diaryMeal).put("client_id", items[index].clientId)
+            val entry = JSONObject().put("day", day).put("meal", draft.meal).put("client_id", items[index].clientId)
             when {
                 !item.isNull("food_id") -> entry.put("food_id", item.getLong("food_id")).put("grams", amount)
                 !item.isNull("catalog_id") -> entry.put("catalog_id", item.getString("catalog_id")).put("grams", amount)
@@ -325,8 +366,12 @@ private fun MainActivity.photoReviewForm(day: String, items: MutableList<PhotoRe
         if (entries.length() == 0) return@button
         val api = featureApi()
         val requested = entries.objects().associateBy { it.getString("client_id") }
-        val sources = earlierSources + requested.mapValues { (id, entry) -> earlierSources[id].orEmpty() + entry.photoSourceRef() }
-        val omitted = earlierSources.keys - requested.keys
+        val omitted = draft.earlierSources.keys - requested.keys
+        val sources = draft.attemptedSources(requested.mapValues { (_, entry) -> entry.photoSourceRef() })
+        // Retain attempted IDs before launching the request. Recreation can interrupt its response after the write.
+        draft.earlierSources = sources
+        draft.sending = true
+        draft.scrollY = (page.parent as ScrollView).scrollY
         work(getString(R.string.feature_saving), {
             val response = api.send("POST", "/api/food-logs/batch", JSONObject().put("entries", entries))
             val received = runCatching { JSONArray(response).objects() }.getOrDefault(emptyList())
@@ -341,12 +386,19 @@ private fun MainActivity.photoReviewForm(day: String, items: MutableList<PhotoRe
             }
             PhotoBatchReceipt(saved + extras.orEmpty(), matches, complete && extras != null)
         }, { receipt ->
+            photoReviewDraft = null
             if (receipt.matches) nutritionHome(day, getString(R.string.ai_entry_logged, receipt.rows.size))
             else photoReceiptReview(day, receipt)
-        }, { photoReviewForm(day, items, it, sources) })
+        }, { error ->
+            if (photoReviewDraft === draft) {
+                draft.sending = false
+                draft.message = error
+                photoReviewForm(draft)
+            }
+        }, requireSamePage = true)
     }.apply { tag = "food-photo-confirm" }
     refresh()
-    button(getString(R.string.food_photo_add_manually), look = ActionTone.TEXT) { foods(day) }
+    button(getString(R.string.food_photo_add_manually), look = ActionTone.TEXT) { addManually() }
 }
 
 private data class PhotoBatchReceipt(val rows: List<JSONObject>, val matches: Boolean, val complete: Boolean)
@@ -382,7 +434,7 @@ private fun FeatureApi.savedPhotoRows(day: String, ids: Set<String>): List<JSONO
 }
 
 private fun MainActivity.photoReceiptReview(day: String, receipt: PhotoBatchReceipt) {
-    layout(getString(R.string.food_photo_saved_review), "food_photo_review")
+    layout(getString(R.string.food_photo_saved_review), "food_photo_receipt")
     notice(getString(if (receipt.complete) R.string.food_photo_saved_differs else R.string.food_photo_saved_unconfirmed),
         caution = true)
     if (receipt.rows.isNotEmpty()) section(R.string.food_photo_saved_values)
@@ -403,6 +455,7 @@ private fun MainActivity.photoReceiptReview(day: String, receipt: PhotoBatchRece
     }
     val actualDay = receipt.rows.map { it.optString("day") }.distinct().singleOrNull()
         ?.takeIf { runCatching { java.time.LocalDate.parse(it) }.isSuccess }
+    page.tag = DiaryLocation(actualDay ?: day, diaryScope())
     button(getString(R.string.food_photo_open_diary), primary = true) { nutritionHome(actualDay ?: day) }
         .tag = "food-photo-open-diary"
 }

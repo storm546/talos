@@ -98,7 +98,7 @@ internal fun MainActivity.readinessCheck() {
 
 /** Sessions of one day with type, minutes and RPE; adding one goes through the offline queue. */
 internal fun MainActivity.sessionsScreen(day: String = todayLocal(), message: String? = null, minutes: String = "",
-                                        healthStart: java.time.Instant? = null) {
+                                        healthStart: java.time.Instant? = null, prefillRest: Boolean = false) {
     layout(getString(R.string.rd_sessions_title), "sessions")
     dayPicker(day) { sessionsScreen(it) }
     featureError(message)
@@ -129,7 +129,7 @@ internal fun MainActivity.sessionsScreen(day: String = todayLocal(), message: St
     val form = card()
     section(R.string.rd_add_session, form)
     if (healthStart != null) text(getString(R.string.hc_session_note), 14, parent = form)
-    var kind = "practice"
+    var kind = if (prefillRest) "other" else "practice"
     val choices = mutableListOf<RadioButton>()
     sessionKinds.chunked(3).forEach { chunk ->
         val line = row(form).apply { setPadding(0, dp(4), 0, 0) }
@@ -143,8 +143,8 @@ internal fun MainActivity.sessionsScreen(day: String = todayLocal(), message: St
         }
         repeat(3 - chunk.size) { line.addView(android.view.View(this), LinearLayout.LayoutParams(0, 0, 1f)) }
     }
-    val minutesField = field(getString(R.string.rd_minutes), minutes, InputType.TYPE_CLASS_NUMBER, form)
-    val rpe = field(getString(R.string.rd_rpe), "", InputType.TYPE_CLASS_NUMBER, form)
+    val minutesField = field(getString(R.string.rd_minutes), if (prefillRest) "0" else minutes, InputType.TYPE_CLASS_NUMBER, form)
+    val rpe = field(getString(R.string.rd_rpe), if (prefillRest) "0" else "", InputType.TYPE_CLASS_NUMBER, form)
     if (healthStart == null) button(getString(R.string.rd_mark_no_training), parent = form, look = ActionTone.TEXT) {
         kind = "other"
         choices.forEach { it.isChecked = it.tag == kind }
@@ -207,25 +207,25 @@ private fun MainActivity.loadChart(day: String) {
 
 /** Daily reminder time, kept on the phone; the alarm posts a local notification (no push service). */
 internal fun MainActivity.reminderControl(parent: LinearLayout = page) {
-    val settings = reminderSettings(this)
-    val minutes = settings.getInt("minutes", -1)
+    val owner = todayAccount()?.takeIf { it.id > 0 } ?: return
+    val minutes = reminderMinutes(owner) ?: -1
     val group = settingsGroup(parent)
     val value = if (minutes < 0) getString(R.string.rd_reminder_off) else getString(R.string.rd_reminder_at, "%02d:%02d".format(minutes / 60, minutes % 60))
     settingRow("checkin", getString(R.string.rd_reminder), value, group) {
         val start = if (minutes < 0) 7 * 60 + 30 else minutes
         TimePickerDialog(this, { _, hour, minute ->
-            settings.edit().putInt("minutes", hour * 60 + minute).apply()
+            if (owner != todayAccount()) return@TimePickerDialog
+            setReminder(owner, hour * 60 + minute)
             if (android.os.Build.VERSION.SDK_INT >= 33 &&
                 checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
                 requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 41)
-            scheduleReminder(this)
             checkin()
         }, start / 60, start % 60, true).show()
     }
     if (minutes >= 0) {
         divider(group)
         settingRow("signout", getString(R.string.rd_reminder_stop), null, group, subtle = true) {
-            settings.edit().remove("minutes").apply(); scheduleReminder(this); checkin()
+            if (owner == todayAccount()) { setReminder(owner, null); checkin() }
         }
     }
 }

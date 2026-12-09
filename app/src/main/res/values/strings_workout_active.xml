@@ -8,7 +8,6 @@
     <string name="workout_prev_target">Last time · %1$s</string>
     <string name="workout_enter_reps">Enter reps to log this set.</string>
     <string name="workout_log_next">Log next set</string>
-    <string name="workout_log_next_named">Log next set · %1$s</string>
     <string name="workout_log_set_named">Log set %1$d · %2$s</string>
     <string name="workout_undo_set_named">Undo logged set %1$d · %2$s</string>
     <string name="workout_all_sets_done">All sets logged</string>

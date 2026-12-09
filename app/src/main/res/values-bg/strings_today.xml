@@ -17,6 +17,7 @@
     <string name="today_show">Покажете в „Днес“</string>
     <string name="today_arrange">Подреди картата „%1$s“</string>
     <string name="today_arrange_all">Подреди картите</string>
+    <string name="today_card_fixed">Този показател остава в своя раздел. Можете да го скриете.</string>
     <string name="more_options">Още опции</string>
     <string name="today_refresh">Обновете</string>
     <string name="today_move_up">Премести нагоре</string>
@@ -30,12 +31,15 @@
     <string name="today_messages">Съобщения</string>
     <string name="today_no_data">Още няма заредени данни.</string>
     <string name="today_checkin_missing">Още не сте попълнили как се чувствате. Отнема половин минута.</string>
+    <string name="today_readiness_coverage">Налични данни за %1$d от %2$d показателя</string>
+    <string name="today_log_rest">Запиши почивен ден</string>
     <string name="today_check_in">Попълнете</string>
     <string name="today_messages_unread">Непрочетени от треньора: %1$d</string>
     <string name="today_jump_note">Заснеми един скок; телефонът измерва времето на полета и височината.</string>
     <string name="today_jump_record">Запишете скок</string>
     <string name="widget_description">Готовност, самочувствие и храна за днес</string>
     <string name="widget_signed_out">Влезте в Talos, за да видите деня си</string>
+    <string name="widget_open_practice">Отвори заниманието</string>
     <string name="widget_checkin_done">Попълнено</string>
     <string name="widget_checkin_missing">Не е попълнено</string>
     <string name="widget_kcal">%1$s / %2$s ккал</string>

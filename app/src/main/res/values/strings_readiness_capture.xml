@@ -2,4 +2,6 @@
 <resources>
     <string name="rd_capture_unknown">Capture date unknown. This jump will stay in your history.</string>
     <string name="rd_capture_observed">Recorded on %1$s.</string>
+    <string name="rd_history_date_unknown">Capture date unknown.</string>
+    <string name="rd_history_synced">Synced %1$s</string>
 </resources>

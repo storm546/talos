@@ -5,4 +5,5 @@
     <string name="food_photo_saved_unconfirmed">Talos не успя да потвърди всички записи. Провери дневника, преди да запишеш храненето отново.</string>
     <string name="food_photo_saved_values">Записани храни</string>
     <string name="food_photo_open_diary">Отвори дневника</string>
+    <string name="food_photo_interrupted">Записът беше прекъснат. Опитай отново с тази чернова, за да провериш какво е запазено.</string>
 </resources>

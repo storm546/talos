@@ -2,4 +2,6 @@
 <resources>
     <string name="rd_capture_unknown">Датата на заснемане е неизвестна. Скокът ще остане в историята ти.</string>
     <string name="rd_capture_observed">Заснет на %1$s.</string>
+    <string name="rd_history_date_unknown">Датата на заснемане е неизвестна.</string>
+    <string name="rd_history_synced">Синхронизиран на %1$s</string>
 </resources>

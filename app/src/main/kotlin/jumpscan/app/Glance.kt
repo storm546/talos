@@ -31,7 +31,7 @@ internal fun View.sweepIn(onFrame: (Float) -> Unit): ValueAnimator? {
 
 /** Readiness as its factors: one arc segment per factor, coloured by better / usual / worse than the athlete's own
  *  usual; the status word sits in the middle. No invented score. */
-internal class FactorGauge(context: Context, private val states: List<String>, private val word: String, private val sub: String) : View(context) {
+internal class FactorGauge(context: Context, private val states: List<String>, private val word: String) : View(context) {
     private val pen = Paint(Paint.ANTI_ALIAS_FLAG)
     private var time = 1f
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
@@ -57,9 +57,6 @@ internal class FactorGauge(context: Context, private val states: List<String>, p
         pen.textSize = r * .34f
         while (pen.measureText(word) > r * 1.55f && pen.textSize > 9 * d) pen.textSize -= d
         canvas.drawText(word, width / 2f, box.centerY() + pen.textSize * .3f, pen)
-        pen.typeface = resources.getFont(R.font.jetbrainsmono_bold); pen.color = context.getColor(R.color.on_hero)
-        pen.textSize = 10.5f * resources.configuration.fontScale * d
-        canvas.drawText(sub, width / 2f, box.centerY() + r * .42f, pen)
     }
 }
 
@@ -155,30 +152,42 @@ internal fun MainActivity.wellbeingAverage(total: Double) =
     getString(R.string.today_wellbeing_average, String.format(locale, "%.1f", total / 5))
 
 /** The readiness panel: factor gauge on the left, the vitals against the usual on the right, the finding under it. */
-internal fun MainActivity.vitalsPanel(data: JSONObject?, notes: List<JSONObject>, parent: LinearLayout, extra: (LinearLayout) -> Unit,
-                                      open: () -> Unit): LinearLayout? {
+internal fun MainActivity.vitalsPanel(data: JSONObject?, notes: List<JSONObject>, parent: LinearLayout, hiddenFactors: Set<String>,
+                                      extra: (LinearLayout) -> Unit, open: () -> Unit): LinearLayout? {
     val r = data?.optJSONObject("readiness") ?: return null
     val status = r.optString("status")
-    val factors = r.optJSONArray("factors")?.objects().orEmpty().filter { it.optString("key") != "adjustment" }
+    val statusLabel = readinessLabel(status).takeIf { hiddenFactors.isEmpty() }
+    val factors = r.optJSONArray("factors")?.objects().orEmpty().filterNot {
+        it.optString("key") == "adjustment" || it.optString("key") in hiddenFactors
+    }
     val panel = card(parent, hero = true).apply {
         tag = "card-readiness"
         setPadding(dp(16), dp(16), dp(16), dp(12))
         tappable(this@vitalsPanel, 20) { if (notes.isEmpty()) open() else findingSheet(getString(R.string.rd_title), notes, open) }
     }
-    val top = row(panel, center = true)
-    val gaugeStates = factors.filter { it.optString("key") != "sleep" }.map { if (it.isNull("value")) "missing" else it.optString("state") }
-    // Before any of today's values arrive, a dash instead of a sentence squeezed into the arc.
-    val word = if (gaugeStates.all { it == "missing" }) "—" else readinessLabel(status)
-    top.addView(FactorGauge(this, gaugeStates, word,
-        getString(R.string.today_factors_count, gaugeStates.count { it != "missing" }, gaugeStates.size)),
-        LinearLayout.LayoutParams(dp(128), dp(122)))
-    val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-    top.addView(column, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(14) })
+    val readings = factors.filter { !it.isNull("value") }
+    val coverage = getString(R.string.today_readiness_coverage, readings.size, factors.size)
+    val stacked = resources.configuration.fontScale > 1.3f || resources.configuration.screenWidthDp < 350
+    val heroInk = getColor(R.color.on_hero)
+    val column = if (stacked) {
+        text(statusLabel ?: getString(R.string.rd_title), 20, heroInk, panel)
+        text(coverage, 14, heroInk, panel).tag = "today-readiness-coverage"
+        extra(panel)
+        panel
+    } else {
+        val top = row(panel, center = true)
+        val states = factors.map { if (it.isNull("value")) "missing" else it.optString("state") }
+        val word = statusLabel?.takeIf { readings.isNotEmpty() } ?: "—"
+        top.addView(FactorGauge(this, states, word), LinearLayout.LayoutParams(dp(128), dp(122)))
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            top.addView(this, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(14) })
+        }
+    }
     val shortNames = mapOf("wellbeing" to R.string.today_v_wellbeing, "resting_hr" to R.string.today_v_rhr, "hrv" to R.string.today_v_hrv,
         "jump" to R.string.today_v_jump, "sleep" to R.string.today_v_sleep)
     val order = listOf("jump", "wellbeing", "resting_hr", "hrv", "sleep")
-    for (f in factors.filter { !it.isNull("value") }.sortedBy { order.indexOf(it.optString("key")) }.take(4)) {
-        val heroInk = getColor(R.color.on_hero)
+    for (f in readings.sortedBy { order.indexOf(it.optString("key")) }) {
         text(getString(shortNames[f.optString("key")] ?: R.string.rd_title), 12, heroInk, column).setPadding(0, dp(4), 0, 0)
         val line = row(column, center = true)
         val value = f.getDouble("value")
@@ -196,21 +205,25 @@ internal fun MainActivity.vitalsPanel(data: JSONObject?, notes: List<JSONObject>
             setPadding(dp(6), 0, 0, 0); contentDescription = factorState(f); layoutParams = LinearLayout.LayoutParams(dp(18), -2)
         }
     }
-    if (column.childCount == 0) text(getString(R.string.today_checkin_missing), 14, getColor(R.color.on_hero), column)
+    if (readings.isEmpty() && "wellbeing" !in hiddenFactors)
+        text(getString(R.string.today_checkin_missing), 14, getColor(R.color.on_hero), column)
+    if (!stacked) text(coverage, 14, heroInk, panel).tag = "today-readiness-coverage"
     notes.firstOrNull()?.let { note ->
         text(note.optString("title"), 15, toneColor(note.optString("tone"), hero = true), panel).apply {
             instrumentType(display = true); setPadding(0, dp(10), 0, 0)
         }
     }
-    extra(panel)
-    panel.contentDescription = getString(R.string.rd_title) + ": " + readinessLabel(status) + ". " + notes.joinToString(". ") { it.optString("title") }
+    if (!stacked) extra(panel)
+    panel.contentDescription = listOfNotNull(getString(R.string.rd_title), statusLabel, coverage)
+        .plus(notes.map { it.optString("title") }).joinToString(". ")
     return panel
 }
 
 /** Food and load as three rings: kcal of target, protein of target, the last 7 days' load against the usual week. */
-internal fun MainActivity.dayRings(data: JSONObject?, notes: (String) -> List<JSONObject>, parent: LinearLayout, open: (String) -> Unit) {
-    val food = data?.optJSONObject("nutrition")
-    val load = data?.optJSONObject("training")
+internal fun MainActivity.dayRings(data: JSONObject?, visible: Set<String>, notes: (String) -> List<JSONObject>, parent: LinearLayout,
+                                    open: (String) -> Unit) {
+    val food = data?.optJSONObject("nutrition").takeIf { "nutrition" in visible }
+    val load = data?.optJSONObject("training").takeIf { "training" in visible }
     if (food == null && load == null) return
     val line = LinearLayout(this).apply { isBaselineAligned = false; setPadding(0, dp(12), 0, dp(2)) }
     parent.addView(line, LinearLayout.LayoutParams(-1, -2))
@@ -227,7 +240,8 @@ internal fun MainActivity.dayRings(data: JSONObject?, notes: (String) -> List<JS
         line.addView(cell, LinearLayout.LayoutParams(0, -2, 1f))
     }
     if (food != null) {
-        val eaten = food.getJSONObject("eaten"); val target = food.optJSONObject("target")
+        val eaten = food.getJSONObject("eaten")
+        val target = food.optJSONObject("target").takeUnless { nutritionTargetsHidden() }
         val kcal = eaten.getDouble("kcal"); val goal = target?.optDouble("kcal")?.takeIf { it > 0 }
         ring("nutrition", "card-nutrition", goal?.let { kcal / it }, goal != null && kcal > goal * 1.1, metricNumber(kcal, "kcal", locale),
             if (goal != null) getString(R.string.today_ring_kcal, metricNumber(goal, "kcal", locale)) else getString(R.string.unit_kcal), kcal)

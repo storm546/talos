@@ -12,6 +12,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.time.LocalDate
@@ -67,6 +68,7 @@ internal fun todayChecks(test: Instrumentation) {
         setLocale(Locale.forLanguageTag(otherLanguage))
     })
     val reply = todayFixture().put("language", localLanguage)
+        .put("figure", JSONObject("""{"sets":{"chest":5},"assisting_sets":{"triceps":5}}"""))
     check(context.saveToday(reply, requestAccount))
     check(context.cachedToday()?.first?.optString("language") == localLanguage)
     check(otherContext.cachedToday() == null) { "A cache from another language was reused" }
@@ -107,6 +109,9 @@ internal fun todayChecks(test: Instrumentation) {
         test.runOnMainSync {
             val cards = host.page.findViewWithTag<LinearLayout>("today-cards")
             val readiness = checkNotNull(cards.findViewWithTag<ViewGroup>("card-readiness"))
+            val coverage = host.getString(R.string.today_readiness_coverage, 2, 2)
+            check(readiness.findViewWithTag<TextView>("today-readiness-coverage").text == coverage)
+            check(coverage in readiness.contentDescription.toString())
             check(readiness.findViewWithTag<TextView>("today-primary-action").text == host.getString(R.string.today_start_plan))
             check(cards.indexOfChild(readiness) < cards.indexOfChild(cards.findViewWithTag<View>("today-briefing")))
             val figure = checkNotNull(cards.findViewWithTag<View>("card-figure"))
@@ -139,7 +144,41 @@ internal fun todayChecks(test: Instrumentation) {
         // The figure-off preference substitutes nutrition and training rings; the metric rows stay available.
         test.runOnMainSync { today.edit().putString("figure", "off").apply(); host.home() }
         check(cardOrder() == listOf("readiness", "nutrition", "training") + metricRows) { "ring order: ${cardOrder()}" }
+        test.runOnMainSync {
+            host.hideCard("nutrition", true)
+            host.home()
+        }
+        check(cardOrder() == listOf("readiness", "training") + metricRows)
+        test.runOnMainSync {
+            host.hideCard("nutrition", false)
+            host.hideCard("training", true)
+            host.home()
+        }
+        check(cardOrder() == listOf("readiness", "nutrition") + metricRows)
         today.edit().remove("figure").commit()
+        test.runOnMainSync {
+            val hidden = listOf("nutrition", "training", "steps", "week", "sleep", "checkin")
+            hidden.forEach { host.hideCard(it, true) }
+            host.home()
+            val cards = host.page.findViewWithTag<LinearLayout>("today-cards")
+            val figure = checkNotNull(cards.findViewWithTag<View>("card-figure"))
+            val figureText = texts(figure)
+            check(listOf(R.string.figure_kcal, R.string.figure_protein, R.string.today_steps, R.string.figure_streak,
+                R.string.figure_muscle_details, R.string.figure_level_lot).none { host.getString(it) in figureText })
+            val readiness = checkNotNull(cards.findViewWithTag<View>("card-readiness"))
+            check(listOf(R.string.today_v_wellbeing, R.string.today_v_sleep).none { host.getString(it) in texts(readiness) })
+            check(host.getString(R.string.rd_good) !in readiness.contentDescription)
+            check(cards.findViewWithTag<View>("today-briefing") == null)
+            host.hideCard("readiness", true)
+            host.hideCard("plan", true)
+            host.home()
+            check(host.page.findViewWithTag<View>("card-readiness") == null && host.page.findViewWithTag<View>("card-plan") == null)
+            check(host.page.findViewWithTag<TextView>("today-primary-action").text == host.getString(R.string.today_start_plan))
+            check(host.getString(R.string.adj_question) in texts(host.page))
+            (hidden + listOf("readiness", "plan")).forEach { host.hideCard(it, false) }
+        }
+        check(todayDrawOrder(TODAY_CARDS, figure = true).take(5) == listOf("readiness", "training", "nutrition", "steps", "week"))
+        check(todayDrawOrder(TODAY_CARDS, figure = false).take(3) == listOf("readiness", "nutrition", "training"))
         // Hide and reorder are stored on the phone and survive a restart of the screen.
         context.moveCard("checkin", -1)
         context.hideCard("weight", true)
@@ -152,6 +191,34 @@ internal fun todayChecks(test: Instrumentation) {
         context.hideCard("weight", false)
         context.moveCard("checkin", 1)
         check(context.todayOrder() == TODAY_CARDS && context.hiddenCards().isEmpty())
+        // Legacy choices have no owner. Each account starts with defaults and keeps its own changes.
+        today.edit().putString("order", "sleep,checkin,plan").putString("hidden", "body").commit()
+        account.edit().putLong("user_id", 8).putString("token", "second-fixture").commit()
+        check(context.todayOrder() == TODAY_CARDS && context.hiddenCards().isEmpty())
+        context.moveCard("nutrition", 1) // Fixed in either style.
+        check(context.todayOrder() == TODAY_CARDS)
+        context.moveCard("checkin", -1)
+        context.hideCard("weight", true)
+        val secondOrder = context.todayOrder()
+        check(secondOrder.take(3) == listOf("readiness", "checkin", "plan"))
+        check(context.hiddenCards() == setOf("weight"))
+        account.edit().putString("server", "http://127.0.0.1:99").commit()
+        check(context.todayOrder() == TODAY_CARDS && context.hiddenCards().isEmpty())
+        account.edit().putString("server", requestAccount.server).remove("token").commit()
+        context.hideCard("messages", true)
+        context.moveCard("checkin", -1)
+        check(context.todayOrder() == TODAY_CARDS && context.hiddenCards().isEmpty())
+        test.runOnMainSync {
+            host.home()
+            check(host.page.findViewWithTag<View>("today-cards") == null)
+            check(texts(host.page).none { it.equals(host.getString(R.string.today_hidden), ignoreCase = true) })
+        }
+        account.edit().putString("token", "refreshed-second-fixture").commit()
+        check(context.todayOrder() == secondOrder && context.hiddenCards() == setOf("weight"))
+        account.edit().putLong("user_id", requestAccount.id).putString("token", requestAccount.token).commit()
+        check(context.todayOrder() == TODAY_CARDS && context.hiddenCards().isEmpty())
+        check(today.getString("order", null) == "sleep,checkin,plan" && today.getString("hidden", null) == "body")
+        todayNutritionTargetChecks(test, host, reply, requestAccount)
         // Deep links open the tool with that key; an unknown key opens Today.
         for ((link, screen) in listOf("talos://tool/calculators" to "calculators", "talos://tool/timer" to "interval_timer",
                 "talos://tool/no-such-tool" to "home")) {
@@ -171,8 +238,11 @@ internal fun todayChecks(test: Instrumentation) {
             check(widget.findViewById<View>(R.id.widget_check_in).visibility == View.GONE)
             account.edit().remove("token").apply()
             val signedOut = TodayWidget.views(context).apply(context, FrameLayout(context))
-            check(signedOut.findViewById<TextView>(R.id.widget_readiness).text == host.getString(R.string.widget_signed_out))
-            for (id in listOf(R.id.widget_checkin, R.id.widget_finding, R.id.widget_kcal, R.id.widget_check_in))
+            val pin = context.pinnedGuestPractice()?.takeIf { it.available(context) }
+            val label = pin?.label(context) ?: context.getString(R.string.widget_signed_out)
+            check(signedOut.findViewById<TextView>(R.id.widget_readiness).text.toString() == label)
+            check(signedOut.findViewById<View>(R.id.widget_check_in).visibility == if (pin == null) View.GONE else View.VISIBLE)
+            for (id in listOf(R.id.widget_checkin, R.id.widget_finding, R.id.widget_kcal))
                 check(signedOut.findViewById<View>(id).visibility == View.GONE)
         }
     } finally {
@@ -180,6 +250,66 @@ internal fun todayChecks(test: Instrumentation) {
         account.edit().clear().commit()
         today.edit().clear().commit()
     }
+}
+
+private fun todayNutritionTargetChecks(test: Instrumentation, host: MainActivity, reply: JSONObject, owner: TodayAccount) {
+    val context = test.targetContext
+    val account = context.getSharedPreferences("account", 0)
+    val nutrition = context.getSharedPreferences("nutrition", 0)
+    val prefs = context.getSharedPreferences("today", 0)
+    val nutritionFinding = "Protein target reached"
+    val withFinding = JSONObject(reply.toString()).put("findings", JSONArray()
+        .put(JSONObject().put("card", "nutrition").put("tone", "good").put("title", nutritionFinding))
+        .put(reply.getJSONArray("findings").getJSONObject(0)))
+    val eaten = metricNumber(1480.0, "kcal", host.locale)
+    val target = metricNumber(2200.0, "kcal", host.locale)
+    val unit = host.getString(R.string.unit_kcal)
+    val figureLabel = host.getString(R.string.figure_kcal)
+    val withTarget = host.getString(R.string.widget_kcal, eaten, target)
+    val withoutTarget = host.getString(R.string.widget_kcal_plain, eaten)
+    fun widgetText(id: Int) = TodayWidget.views(context).apply(context, FrameLayout(context))
+        .findViewById<TextView>(id).also { check(it.visibility == View.VISIBLE) }.text.toString()
+    fun hasFigureReading(reading: String): Boolean {
+        val figure = checkNotNull(host.page.findViewWithTag<View>("card-figure"))
+        val found = arrayListOf<View>()
+        figure.findViewsWithText(found, "$figureLabel: $reading", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+        return found.any { it.contentDescription == "$figureLabel: $reading" }
+    }
+
+    withTestPreferences(account, nutrition) {
+        try {
+            test.runOnMainSync {
+                check(context.setNutritionTargetsHidden(false, owner))
+                check(context.saveToday(withFinding, owner))
+                host.home()
+                check(hasFigureReading("$eaten/$target $unit"))
+                check(widgetText(R.id.widget_kcal) == withTarget && widgetText(R.id.widget_finding) == nutritionFinding)
+                // This was the preference key used by Food before Today and the widget read it.
+                nutrition.edit().putBoolean("hide_targets:${host.bodyScope()}", true).apply()
+                check(context.nutritionTargetsHidden())
+                host.home()
+                check(hasFigureReading("$eaten $unit") && !hasFigureReading("$eaten/$target $unit"))
+                check(host.page.findViewWithTag<View>("today-briefing") == null)
+                check(widgetText(R.id.widget_kcal) == withoutTarget && widgetText(R.id.widget_finding) == "Recovered well")
+                prefs.edit().putString("figure", "off").apply()
+                host.home()
+                val ring = checkNotNull(host.page.findViewWithTag<View>("card-nutrition"))
+                check(eaten in ring.contentDescription && target !in ring.contentDescription && nutritionFinding !in ring.contentDescription)
+
+                account.edit().putLong("user_id", owner.id + 1).putString("token", "second-fixture").apply()
+                check(!context.nutritionTargetsHidden() && !context.setNutritionTargetsHidden(true, owner))
+                check(context.saveToday(withFinding) && widgetText(R.id.widget_kcal) == withTarget)
+                account.edit().putLong("user_id", owner.id).putString("token", owner.token).apply()
+                check(context.saveToday(withFinding, owner) && widgetText(R.id.widget_kcal) == withoutTarget)
+                check(context.setNutritionTargetsHidden(false, owner))
+                check(widgetText(R.id.widget_kcal) == withTarget && widgetText(R.id.widget_finding) == nutritionFinding)
+            }
+        } finally {
+            prefs.edit().remove("figure").apply()
+        }
+    }
+    check(context.saveToday(reply, owner))
+    test.runOnMainSync { host.home() }
 }
 
 /** Today screens against a seeded server, signed in and signed out, saved as files/today-<language>-<name>.png. */

@@ -14,11 +14,13 @@ internal data class StarterProfile(
 private fun Context.starterGuest() =
     getSharedPreferences("account", Context.MODE_PRIVATE).getString("token", "").isNullOrEmpty()
 
+internal fun Context.guestStarterStore(): SharedPreferences = getSharedPreferences("starter-guest", Context.MODE_PRIVATE)
+
 internal fun Context.starterStore(): SharedPreferences {
     val account = todayAccount()
     val key = when {
         account != null && account.id > 0 -> "${account.server}\n${account.id}"
-        starterGuest() -> return getSharedPreferences("starter-guest", Context.MODE_PRIVATE)
+        starterGuest() -> return guestStarterStore()
         // Old sign-ins without an identity must never share answers with a guest or another account.
         else -> "unverified\n" + getSharedPreferences("account", Context.MODE_PRIVATE).getString("token", "")
     }

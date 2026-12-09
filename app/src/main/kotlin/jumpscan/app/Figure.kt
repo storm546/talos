@@ -52,6 +52,7 @@ private val LEVEL_WORDS = listOf(R.string.figure_level_none, R.string.figure_lev
 
 /** The levels last drawn per side and region, so a new Today only animates the muscles whose level changed. */
 private val shownLevels = mutableMapOf<String, Int>()
+private var shownLevelsOwner: Pair<String, Long>? = null
 
 /** Calories, protein, steps: the app's own colours for them, readable on light and dark. */
 private val RING_COLOURS = listOf(R.color.accent, R.color.macro_protein, R.color.macro_fat)
@@ -76,7 +77,8 @@ internal fun Context.bodyModel(sex: String, side: String): BodyModel = bodyModel
 
 private class VitruvianFigure(context: Context, female: Boolean, private val days: List<Boolean>, private val muscles: Map<String, MuscleSets>,
                                initialSide: String, private val readiness: String,
-                               private val readinessWord: String, private val streak: String, private val dayNames: List<String>) : View(context) {
+                               private val readinessWord: String, private val streak: String?, private val dayNames: List<String>,
+                               private val showTraining: Boolean) : View(context) {
     private val sex = if (female) "female" else "male"
     private val front by lazy { context.bodyModel(sex, "front") }
     private val back by lazy { context.bodyModel(sex, "back") }
@@ -104,6 +106,7 @@ private class VitruvianFigure(context: Context, female: Boolean, private val day
     /** Motion only when the data changed: the fill moves from the levels last shown to the new ones. */
     private fun reveal() {
         animation?.cancel()
+        if (!showTraining) { invalidate(); return }
         val key = "$side:"
         from = (model().parts.map { it.first }.toSet()).associateWith { shownLevels[key + it] ?: 0 }
         val changed = from.any { (slug, level) -> level != (sets[slug] ?: 0) }
@@ -155,7 +158,8 @@ private class VitruvianFigure(context: Context, female: Boolean, private val day
             canvas.drawLine(x, y, x + dx, y, pen); canvas.drawLine(x, y, x, y + dy, pen)
         }
         pen.strokeCap = Paint.Cap.ROUND
-        label(canvas, readinessWord.uppercase(), 60f, 48f, 11f, if (ready == faint) muted else ready, Paint.Align.LEFT)
+        if (readinessWord.isNotEmpty())
+            label(canvas, readinessWord.uppercase(), 60f, 48f, 11f, if (ready == faint) muted else ready, Paint.Align.LEFT)
         days.forEachIndexed { i, on ->
             val x0 = 60f + i * 40
             stroke(if (on) accent else faint, if (on) 4f else 1.5f); pen.strokeCap = Paint.Cap.BUTT
@@ -194,7 +198,8 @@ private class VitruvianFigure(context: Context, female: Boolean, private val day
             canvas.drawPath(path, pen)
             stroke(mix(mix(faint, ink, .24f), accent, RAMP[target] * progress * .7f), line)
             canvas.drawPath(path, pen)
-            if (slug == "ankles") RectF().also { r -> path.computeBounds(r, true); if (talus == null || r.centerX() > talus!!.centerX()) talus = r }
+            if (streak != null && slug == "ankles")
+                RectF().also { r -> path.computeBounds(r, true); if (talus == null || r.centerX() > talus!!.centerX()) talus = r }
         }
         canvas.restore()
         // The streak at the talus.
@@ -212,40 +217,52 @@ private fun Context.figurePrefs() = getSharedPreferences("today", Context.MODE_P
 internal fun Context.figureStyle() = figurePrefs().getString("figure", "vitruvian").takeIf { it in FIGURE_STYLES } ?: "vitruvian"
 
 /** The figure card; with the style "off" Today keeps the three plain rings instead (dayRings). */
-internal fun MainActivity.figureCard(data: JSONObject?, parent: LinearLayout, open: (String) -> Unit) {
+internal fun MainActivity.figureCard(data: JSONObject?, parent: LinearLayout, visible: Set<String> = TODAY_CARDS.toSet(),
+                                     open: (String) -> Unit) {
+    val owner = todayAccount()?.let { it.server to it.id }
+    if (owner != shownLevelsOwner || "training" !in visible) shownLevels.clear()
+    shownLevelsOwner = owner
     val panel = card(parent).apply { tag = "card-figure" }
     figureHead(panel)
     val sex = figurePrefs().getString("figure_sex", "auto")
-    val female = if (sex == "auto") data?.optJSONObject("figure")?.optString("sex") == "female" else sex == "female"
+    val female = if (sex == "auto") "body" in visible && data?.optJSONObject("figure")?.optString("sex") == "female"
+        else sex == "female"
 
-    val food = data?.optJSONObject("nutrition")
-    val eaten = food?.optJSONObject("eaten"); val target = food?.optJSONObject("target")
+    val food = data?.optJSONObject("nutrition").takeIf { "nutrition" in visible }
+    val showTargets = !nutritionTargetsHidden()
+    val eaten = food?.optJSONObject("eaten")
+    val target = food?.optJSONObject("target").takeIf { showTargets }
     fun goal(key: String, label: Int, unit: String): FigureGoal {
         val v = eaten?.optDouble(key)?.takeIf(Double::isFinite) ?: 0.0; val t = target?.optDouble(key)?.takeIf { it > 0 }
         return FigureGoal(getString(label), t?.let { v / it },
             metricNumber(v, "kcal", locale) + (t?.let { "/" + metricNumber(it, "kcal", locale) } ?: "") + " $unit", "nutrition")
     }
     val stepGoal = 10_000L
-    val steps = healthSteps
-    val streak = data?.optJSONObject("week")?.optJSONObject("consistency")?.optJSONObject("streak")
+    val steps = healthSteps.takeIf { "steps" in visible }
+    val showWeek = "week" in visible
+    val streak = data?.optJSONObject("week")?.optJSONObject("consistency")?.optJSONObject("streak").takeIf { showWeek }
     val weeks = streak?.optInt("weeks") ?: 0
     val goals = listOf(goal("kcal", R.string.figure_kcal, getString(R.string.unit_kcal)), goal("protein_g", R.string.figure_protein, "g"),
         FigureGoal(getString(R.string.today_steps), steps?.let { it.toDouble() / stepGoal },
             steps?.let { String.format(locale, "%,d/%,d", it, stepGoal) } ?: "—", "steps"),
         FigureGoal(getString(R.string.figure_streak), null, resources.getQuantityString(R.plurals.workout_streak_weeks, weeks, weeks), "week"))
-    val days = streak?.optJSONArray("days")?.let { a -> List(a.length()) { a.optBoolean(it) } }?.takeIf { it.size == 7 } ?: List(7) { false }
-    val figureData = data?.optJSONObject("figure")
+    val days = if (showWeek) streak?.optJSONArray("days")?.let { a -> List(a.length()) { a.optBoolean(it) } }
+        ?.takeIf { it.size == 7 } ?: List(7) { false } else emptyList()
+    val showTraining = "training" in visible
+    val figureData = data?.optJSONObject("figure").takeIf { showTraining }
     val direct = figureData?.optJSONObject("sets")
     val assisting = figureData?.optJSONObject("assisting_sets")
     val muscles = muscleParts.keys.mapNotNull { key ->
         val sets = MuscleSets(direct?.optInt(key) ?: 0, assisting?.optInt(key) ?: 0)
         if (sets.exposure > 0) key to sets else null
     }.toMap()
-    val readiness = data?.optJSONObject("readiness")?.optString("status").orEmpty()
+    val showReadiness = listOf("readiness", "sleep", "checkin").all { it in visible }
+    val readiness = data?.optJSONObject("readiness")?.optString("status").takeIf { showReadiness }.orEmpty()
     val dayNames = DayOfWeek.entries.map { it.getDisplayName(TextStyle.NARROW_STANDALONE, locale).uppercase(locale) }
 
     val figure = VitruvianFigure(this, female, days, muscles, figurePrefs().getString("figure_side", "front") ?: "front",
-        readiness, readinessLabel(readiness.ifEmpty { "no_data" }), getString(R.string.figure_streak_short, weeks), dayNames)
+        readiness, if (showReadiness) readinessLabel(readiness.ifEmpty { "no_data" }) else "",
+        if (showWeek) getString(R.string.figure_streak_short, weeks) else null, dayNames, showTraining)
     panel.addView(figure, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
     fun sideLabel() = getString(if (figure.side == "front") R.string.figure_front else R.string.figure_back)
     fun turn() {
@@ -284,31 +301,34 @@ internal fun MainActivity.figureCard(data: JSONObject?, parent: LinearLayout, op
         val keys = muscleParts.keys.filter { anatomicalRegion(it, back) == region }.sortedByDescending { muscles[it]?.exposure ?: 0.0 }
         if (keys.isNotEmpty()) muscleSheet(keys.joinToString(" · ") { catalogueLabel("muscle", it) }, keys)
     }
-    figure.contentDescription = if (leaders.isEmpty()) getString(R.string.figure_no_sets)
+    figure.contentDescription = if (!showTraining) getString(R.string.figure_title)
+        else if (leaders.isEmpty()) getString(R.string.figure_no_sets)
         else getString(R.string.figure_said, leaders.joinToString("; ") { "${catalogueLabel("muscle", it.key)}: ${levelLine(it.key)}" })
 
     // The legend for the ramp, in the same colours as the figure.
-    val legend = LinearLayout(this)
-    panel.addView(legend, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
-    LEVEL_WORDS.forEachIndexed { level, word ->
-        legend.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(View(context).apply { setBackgroundColor(loadColour(level)) }, LinearLayout.LayoutParams(-1, dp(8)))
-            addView(TextView(context).apply { text = getString(word); textSize = 11f; maxLines = 2; setTextColor(getColor(R.color.muted)) })
-        }, LinearLayout.LayoutParams(0, -2, 1f).apply { if (level > 0) marginStart = dp(4) })
+    if (showTraining) {
+        val legend = LinearLayout(this)
+        panel.addView(legend, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        LEVEL_WORDS.forEachIndexed { level, word ->
+            legend.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(View(context).apply { setBackgroundColor(loadColour(level)) }, LinearLayout.LayoutParams(-1, dp(8)))
+                addView(TextView(context).apply { text = getString(word); textSize = 11f; maxLines = 2; setTextColor(getColor(R.color.muted)) })
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { if (level > 0) marginStart = dp(4) })
+        }
+        legend.contentDescription = getString(R.string.figure_legend, LEVEL_WORDS.joinToString(", ") { getString(it) })
+        legend.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
     }
-    legend.contentDescription = getString(R.string.figure_legend, LEVEL_WORDS.joinToString(", ") { getString(it) })
-    legend.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
 
     // The readings under the figure; each opens its card.
     val line = LinearLayout(this)
-    panel.addView(line, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
     goals.forEachIndexed { index, g ->
+        if (g.card !in visible) return@forEachIndexed
         val cell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(6), dp(8), dp(8)); minimumHeight = dp(52)
             background = ironStates(getColor(R.color.surface), radius = 4)
             isClickable = true; isFocusable = true; contentDescription = "${g.label}: ${g.reading}"
-            RING_COLOURS.getOrNull(index)?.let { color ->
+            RING_COLOURS.getOrNull(index)?.takeIf { g.card != "nutrition" || showTargets }?.let { color ->
                 val progress = android.widget.ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
                     max = 100
                     this.progress = ((g.fraction ?: 0.0).coerceIn(0.0, 1.0) * max).toInt()
@@ -325,6 +345,8 @@ internal fun MainActivity.figureCard(data: JSONObject?, parent: LinearLayout, op
         }
         line.addView(cell, LinearLayout.LayoutParams(0, -2, 1f).apply { if (line.childCount > 0) marginStart = dp(6) })
     }
+    if (line.childCount > 0) panel.addView(line, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+    if (!showTraining) return
     val summary = when {
         figureData == null -> R.string.figure_no_data
         leaders.isEmpty() -> R.string.figure_no_sets

@@ -21,66 +21,98 @@ import java.time.ZoneId
 // an inexact daily alarm, the nudge from the server's events stream while the app is open. No push service is used.
 
 private const val CHANNEL = "reminders"
-internal fun reminderSettings(context: Context) = context.getSharedPreferences("reminder", Context.MODE_PRIVATE)
+private const val REMINDER = "jumpscan.app.REMINDER"
+internal const val REMINDER_OWNER = "reminder_owner"
 
-private fun reminderIntent(context: Context) = PendingIntent.getBroadcast(context, 40,
-    Intent(context, ReminderReceiver::class.java).setAction("jumpscan.app.REMINDER"),
+internal val TodayAccount.reminderScope get() = "$id:$server"
+private fun Context.reminderSettings() = getSharedPreferences("reminder", Context.MODE_PRIVATE)
+internal fun Context.reminderMinutes(owner: TodayAccount) =
+    reminderSettings().getInt(owner.reminderScope, -1).takeIf { it in 0..1439 }
+
+internal fun Context.setReminder(owner: TodayAccount, minutes: Int?) {
+    if (owner.id <= 0 || owner != todayAccount()) return
+    reminderSettings().edit().apply {
+        if (minutes == null) remove(owner.reminderScope) else putInt(owner.reminderScope, minutes)
+    }.apply()
+    if (minutes == null) getSystemService(NotificationManager::class.java).cancel(1)
+    scheduleReminder(this)
+}
+
+private fun reminderIntent(context: Context, scope: String? = null) = PendingIntent.getBroadcast(context, 40,
+    Intent(context, ReminderReceiver::class.java).setAction(REMINDER).apply {
+        if (scope != null) data = android.net.Uri.fromParts("talos-reminder", scope, null)
+    }.putExtra(REMINDER_OWNER, scope),
     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
 /** Schedule the next reminder at the chosen local time, or cancel it when none is set. */
 internal fun scheduleReminder(context: Context) {
     val alarms = context.getSystemService(AlarmManager::class.java)
-    val minutes = reminderSettings(context).getInt("minutes", -1)
-    alarms.cancel(reminderIntent(context))
-    if (minutes < 0) return
+    val settings = context.reminderSettings()
+    alarms.cancel(reminderIntent(context, settings.getString("scheduled", null)))
+    val owner = context.todayAccount()?.takeIf { it.id > 0 }
+    val scope = owner?.reminderScope
+    settings.edit().putString("scheduled", scope).apply()
+    val minutes = owner?.let { context.reminderMinutes(it) } ?: return
     val zone = ZoneId.systemDefault()
     var next = LocalDate.now(zone).atTime(LocalTime.of(minutes / 60, minutes % 60)).atZone(zone)
     if (!next.toInstant().isAfter(java.time.Instant.now())) next = next.plusDays(1)
     // An inexact window needs no exact-alarm permission; a few minutes late is fine for a check-in.
-    alarms.setWindow(AlarmManager.RTC_WAKEUP, next.toInstant().toEpochMilli(), 10 * 60_000L, reminderIntent(context))
+    alarms.setWindow(AlarmManager.RTC_WAKEUP, next.toInstant().toEpochMilli(), 10 * 60_000L, reminderIntent(context, scope))
 }
 
-internal fun postNotification(context: Context, id: Int, title: String, body: String) {
+internal fun clearCheckinNotifications(context: Context) {
+    val manager = context.getSystemService(NotificationManager::class.java)
+    manager.cancel(1)
+    manager.cancel(2)
+    scheduleReminder(context)
+}
+
+private fun postNotification(context: Context, owner: TodayAccount, id: Int, title: String, body: String) {
+    if (owner != context.todayAccount()) return
     if (Build.VERSION.SDK_INT >= 33 &&
         context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
     val manager = context.getSystemService(NotificationManager::class.java)
     manager.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.rd_channel), NotificationManager.IMPORTANCE_DEFAULT))
     val open = PendingIntent.getActivity(context, id, Intent(context, MainActivity::class.java)
-        .putExtra("open", "checkin").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        .putExtra("open", "checkin").putExtra(REMINDER_OWNER, owner.reminderScope)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     manager.notify(id, Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_checkin)
-        .setContentTitle(title).setContentText(body).setContentIntent(open).setAutoCancel(true).build())
+        .setContentTitle(title).setContentText(body).setContentIntent(open).setAutoCancel(true)
+        .setVisibility(Notification.VISIBILITY_PRIVATE).build())
 }
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == "jumpscan.app.REMINDER")
-            postNotification(context, 1, context.getString(R.string.rd_notify_title), context.getString(R.string.rd_notify_text))
+        val owner = context.todayAccount()?.takeIf { it.id > 0 }
+        if (intent.action == REMINDER && owner != null && intent.getStringExtra(REMINDER_OWNER) == owner.reminderScope &&
+            context.reminderMinutes(owner) != null)
+            postNotification(context, owner, 1, context.getString(R.string.rd_notify_title), context.getString(R.string.rd_notify_text))
         scheduleReminder(context) // the next day, and after a reboot or an app update
     }
 }
 
 /** Reads the events stream while the app is in the foreground and shows the coach's nudge as a notification. */
-internal class NudgeStream(private val context: Context, private val base: String, private val token: String,
+internal class NudgeStream(private val context: Context, private val owner: TodayAccount,
                            private val changed: (String) -> Unit = {}) {
     @Volatile private var open = true
     @Volatile private var connection: HttpURLConnection? = null
     private val thread = Thread {
         var delay = 5_000L
-        while (open) {
+        while (open && owner == context.todayAccount()) {
             try {
-                val link = URI(serverUrl(base) + "/api/events").toURL().openConnection() as HttpURLConnection
+                val link = URI(serverUrl(owner.server) + "/api/events").toURL().openConnection() as HttpURLConnection
                 connection = link
                 link.connectTimeout = 15_000; link.readTimeout = 60_000 // the server sends a keep-alive every 25 s
-                link.setRequestProperty("Authorization", "Bearer $token")
+                link.setRequestProperty("Authorization", "Bearer ${owner.token}")
                 link.setRequestProperty("Accept", "text/event-stream")
                 if (link.responseCode != 200) throw java.io.IOException()
                 delay = 5_000L
                 link.inputStream.bufferedReader().useLines { lines ->
                     for (line in lines) {
-                        if (!open) break
+                        if (!open || owner != context.todayAccount()) break
                         if (!line.startsWith("data:")) continue
                         val event = runCatching { JSONObject(line.removePrefix("data:").trim()) }.getOrNull() ?: continue
-                        if (event.optString("type") == "nudge") postNotification(context, 2,
+                        if (event.optString("type") == "nudge") postNotification(context, owner, 2,
                             context.getString(R.string.rd_nudge_title), context.getString(R.string.rd_nudge_text))
                         else changed(event.optString("type"))
                     }

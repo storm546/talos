@@ -123,7 +123,10 @@ internal fun yogaChecks(test: Instrumentation) {
             selectPin(host.getString(R.string.yoga_quiet))
             recreate()
             test.runOnMainSync {
-                check(action("guest-practice-start").performClick())
+            val widget = TodayWidget.views(host).apply(host, android.widget.FrameLayout(host))
+            check(widget.findViewById<android.widget.TextView>(R.id.widget_readiness).text == host.getString(R.string.yoga_quiet))
+            check(widget.findViewById<Button>(R.id.widget_check_in).visibility == View.VISIBLE)
+            test.callActivityOnNewIntent(host, Intent().putExtra("open", "guest_practice"))
                 check(host.getString(R.string.yoga_quiet_settle) in texts(host.page))
                 account.edit().putString("server", "http://127.0.0.1:9").putLong("user_id", 407L)
                     .putString("token", "guest-pin-isolation").commit()
@@ -131,6 +134,8 @@ internal fun yogaChecks(test: Instrumentation) {
                 check(host.pinnedGuestPractice() == null)
                 check(host.page.findViewWithTag<View>("guest-practice-start") == null)
                 check(host.page.findViewWithTag<View>("guest-practice-settings") == null)
+            val signedInWidget = TodayWidget.views(host).apply(host, android.widget.FrameLayout(host))
+            check(signedInWidget.findViewById<android.widget.TextView>(R.id.widget_readiness).text != host.getString(R.string.yoga_quiet))
                 account.edit().clear().commit()
                 host.home()
                 check((action("guest-practice-start") as Button).text.toString() ==

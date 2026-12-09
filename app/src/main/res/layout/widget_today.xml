@@ -16,7 +16,7 @@
         android:fontFamily="@font/firasans_regular" />
     <TextView android:id="@+id/widget_kcal" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:textColor="@color/on_hero" android:textSize="13sp" android:fontFamily="@font/jetbrainsmono_bold" />
-    <Button android:id="@+id/widget_check_in" android:layout_width="wrap_content" android:layout_height="40dp"
+    <Button android:id="@+id/widget_check_in" android:layout_width="wrap_content" android:layout_height="48dp"
         android:layout_marginTop="8dp" android:minWidth="48dp" android:paddingStart="14dp" android:paddingEnd="14dp"
         android:background="@drawable/widget_action" android:text="@string/today_check_in" android:textAllCaps="false"
         android:textColor="@color/on_action" android:textSize="14sp" android:fontFamily="@font/firasans_xcond_bold" />

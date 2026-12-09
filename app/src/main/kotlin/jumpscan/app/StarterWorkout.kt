@@ -48,8 +48,9 @@ private fun SharedPreferences.activeSession(options: List<Int>): Int? {
     return active.takeIf { it in options && getInt(STEP, 0) in 0 until stepCount(it) }
 }
 
-internal fun MainActivity.guestCanPinWorkout() =
-    token().isEmpty() && 5 in starterWorkoutOptions(starterProfile(), selectedStarterConditions())
+internal fun android.content.Context.guestCanPinWorkout() =
+    getSharedPreferences("account", android.content.Context.MODE_PRIVATE).getString("token", "").isNullOrEmpty() &&
+        5 in starterWorkoutOptions(starterProfile(), selectedStarterConditions())
 
 internal fun MainActivity.activeStarterWorkout() =
     starterStore().activeSession(starterWorkoutOptions(starterProfile(), selectedStarterConditions()))

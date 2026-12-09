@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workout_rest_edit">Почивка за упражнението</string>
+    <string name="workout_rest_edit_named">Промени почивката за %1$s. Сега е %2$s.</string>
+    <string name="workout_rest_next_sets">Важи след следващите серии. Въведи 0, за да пропуснеш почивката.</string>
+    <string name="workout_rest_seconds">Почивка в секунди</string>
+    <string name="workout_rest_range">Въведи от 0 до 900 секунди.</string>
+    <string name="workout_rest_remember">Използвай и в бъдещи тренировки</string>
+    <string name="workout_rest_prescribed">Ако планът или шаблонът задава почивка, важи неговото време.</string>
+    <string name="workout_rest_save">Запази почивката</string>
+    <string name="workout_rest_enable_notifications">Разреши известията за почивка</string>
+</resources>

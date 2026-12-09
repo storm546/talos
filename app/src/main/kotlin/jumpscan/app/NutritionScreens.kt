@@ -138,20 +138,32 @@ private fun MainActivity.dayStepper(day: String, picked: (String) -> Unit) {
     val date = LocalDate.parse(day)
     val onToday = date == LocalDate.parse(todayLocal())
     val line = row(top = 2, center = true)
-    fun step(label: String, description: Int, days: Long) = button(label, parent = line, look = ActionTone.TEXT) {
-        picked(date.plusDays(days).toString())
-    }.apply { contentDescription = getString(description); textSize = 20f; layoutParams = LinearLayout.LayoutParams(dp(48), dp(44)) }
-    step("‹", R.string.nutr_previous_day, -1)
+    fun step(description: Int, days: Long) {
+        val control = android.widget.ImageButton(this).apply {
+            setImageDrawable(lineIcon("chevron", getColor(R.color.accent)))
+            rotation = if (days < 0) 180f else 0f
+            contentDescription = getString(description)
+            background = android.graphics.drawable.RippleDrawable(
+                ColorStateList.valueOf(getColor(R.color.hover)), null, shape(Color.WHITE, 20)
+            )
+            setOnClickListener { picked(date.plusDays(days).toString()) }
+        }
+        line.addView(control, LinearLayout.LayoutParams(dp(48), dp(48)))
+    }
+    step(R.string.nutr_previous_day, -1)
     // The date is a quiet tappable line (DESIGN.md), not a big button; today is named for the day we are on.
     text(if (onToday) getString(R.string.ui_today) else localDate(day, locale), 15, getColor(R.color.ink), line).apply {
-        gravity = Gravity.CENTER; instrumentType(numeric = true); layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
+        gravity = Gravity.CENTER
+        instrumentType(numeric = true)
+        minimumHeight = dp(48)
+        layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         isClickable = true; isFocusable = true
         setOnClickListener {
             DatePickerDialog(this@dayStepper, { _, year, month, dayOfMonth -> picked(LocalDate.of(year, month + 1, dayOfMonth).toString()) },
                 date.year, date.monthValue - 1, date.dayOfMonth).show()
         }
     }
-    step("›", R.string.nutr_next_day, 1)
+    step(R.string.nutr_next_day, 1)
     // One tap back to today when browsing another day.
     if (!onToday) button(getString(R.string.nutr_back_today), look = ActionTone.TEXT) {
         picked(todayLocal())
@@ -241,13 +253,27 @@ private fun MainActivity.nutritionDay(location: DiaryLocation, message: String?,
     if (snack != null) snack(snack.message, snack.action, snack.onAction)
 }
 
+private fun Context.nutritionSettings() = getSharedPreferences("nutrition", Context.MODE_PRIVATE)
+private val TodayAccount.hideTargetsKey get() = "hide_targets:${bodyScope()}"
+
+internal fun Context.nutritionTargetsHidden(): Boolean {
+    val owner = todayAccount()?.takeIf { it.id > 0 } ?: return false
+    return nutritionSettings().getBoolean(owner.hideTargetsKey, false)
+}
+
+internal fun Context.setNutritionTargetsHidden(hidden: Boolean, owner: TodayAccount? = todayAccount()): Boolean {
+    if (owner == null || owner.id <= 0 || owner != todayAccount()) return false
+    nutritionSettings().edit().putBoolean(owner.hideTargetsKey, hidden).apply()
+    TodayWidget.refresh(this)
+    return true
+}
+
 private fun MainActivity.diarySummary(summary: JSONObject, redraw: () -> Unit) {
     val totals = summary.optJSONObject("totals") ?: return
     val macros = listOf("protein_g" to R.string.macro_protein, "carbs_g" to R.string.macro_carbs, "fat_g" to R.string.macro_fat)
     val target = summary.optJSONObject("target")
-    val prefs = getSharedPreferences("nutrition", Context.MODE_PRIVATE)
-    val hideKey = "hide_targets:${bodyScope()}"
-    val hidden = prefs.getBoolean(hideKey, false)
+    val owner = todayAccount()?.takeIf { it.id > 0 }
+    val hidden = nutritionTargetsHidden()
     fun amount(key: String, format: (Double) -> String): String {
         val value = format(totals.optDouble(key, 0.0))
         val aim = target?.optDouble(key)?.takeIf { !hidden && it > 0 } ?: return value
@@ -263,10 +289,10 @@ private fun MainActivity.diarySummary(summary: JSONObject, redraw: () -> Unit) {
         if (resources.configuration.fontScale > 1.3f) text(getString(R.string.nutr_macro_value, getString(label), value), 15, parent = panel)
         else valueRow(getString(label), value, panel)
     }
-    if (target != null && (listOf("kcal") + macros.map { it.first }).any { target.optDouble(it) > 0 })
+    val hasTarget = target != null && (listOf("kcal") + macros.map { it.first }).any { target.optDouble(it) > 0 }
+    if (owner != null && (hidden || hasTarget))
         button(getString(if (hidden) R.string.nutr_show_targets else R.string.nutr_hide_targets), parent = panel, look = ActionTone.TEXT) {
-            prefs.edit().putBoolean(hideKey, !hidden).apply()
-            redraw()
+            if (setNutritionTargetsHidden(!hidden, owner)) redraw()
         }.tag = "diary-toggle-targets"
 }
 

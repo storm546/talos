@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     private var generation = 0
     private val prefs by lazy { getSharedPreferences("account", MODE_PRIVATE) }
     internal var pendingPhoto: PendingPhoto? = null
+    internal var photoReviewDraft: PhotoReviewDraft? = null
     internal var cookState = CookState()
     private var analysis: Analysis? = null
     private data class FrameEdits(var index: Int, var takeoffMs: Long?, var landingMs: Long?,
@@ -190,8 +191,13 @@ class MainActivity : Activity() {
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
         })
         if (!refreshTodayAfterDateChange()) page.findViewWithTag<LinearLayout>("today-cards")?.let { healthToday(it) }
-        if (token().isNotEmpty() && nudges == null) nudges = NudgeStream(applicationContext, base(), token()) { type ->
-            runOnUiThread { if (!isDestroyed && screen == "home" && type in TODAY_EVENTS) refreshToday() }
+        openNudgeStream()
+    }
+
+    private fun openNudgeStream() {
+        val owner = todayAccount()?.takeIf { resumed && it.id > 0 } ?: return
+        if (nudges == null) nudges = NudgeStream(applicationContext, owner) { type ->
+            runOnUiThread { if (!isDestroyed && owner == todayAccount() && screen == "home" && type in TODAY_EVENTS) refreshToday() }
         }
     }
 
@@ -204,8 +210,16 @@ class MainActivity : Activity() {
     }
 
     private fun openNotification(intent: Intent) {
-        if (intent.getStringExtra("open") == "checkin" && token().isNotEmpty()) { intent.removeExtra("open"); checkin() }
+        if (intent.getStringExtra("open") == "checkin") {
+            intent.removeExtra("open")
+            val owner = todayAccount()?.takeIf { it.id > 0 } ?: return
+            if (intent.getStringExtra(REMINDER_OWNER) == owner.reminderScope) checkin()
+        }
         else if (intent.getStringExtra("open") == "today") { intent.removeExtra("open"); home() }
+        else if (intent.getStringExtra("open") == "guest_practice") {
+            intent.removeExtra("open")
+            openGuestPractice()
+        }
     }
 
     /** talos://tool/<key> from launcher shortcuts and links: the tool with that key, or Today for an unknown key. */
@@ -241,7 +255,17 @@ class MainActivity : Activity() {
             outState.putInt("workout_scroll", (page.parent as ScrollView).scrollY)
         }
         val diary = if (screen == "starter_shopping") shoppingOrigin else page.tag as? DiaryLocation
-        outState.putString("screen", if (screen == "busy" && diary != null) "nutrition" else screen)
+        val foodReview = photoReviewDraft?.takeIf {
+            it.location.scope == diaryScope() && (screen == "food_photo_review" || (screen == "busy" && it.sending))
+        }
+        foodReview?.let {
+            outState.putBundle("food_review_draft", it.bundle(if (it.sending) it.scrollY else (page.parent as ScrollView).scrollY))
+        }
+        outState.putString("screen", when {
+            foodReview != null -> "food_photo_review"
+            screen == "busy" && diary != null -> "nutrition"
+            else -> screen
+        })
         outState.putString("previous_tab", TABS.getOrNull(previousTab))
         diary?.takeIf { it.scope != null }?.let {
             outState.putString("diary_day", it.day)
@@ -300,6 +324,8 @@ class MainActivity : Activity() {
     internal fun stage(height: Int) = LinearLayout.LayoutParams(-1, dp(height)).apply { marginStart = -dp(18); marginEnd = -dp(18) }
 
     internal fun layout(title: String, name: String, headline: Boolean = true, menu: ((View) -> Unit)? = null) {
+        if (name != "food_photo_review" && !(screen == "food_photo_review" && name == "busy" && photoReviewDraft?.sending == true))
+            photoReviewDraft = null
         screen = name
         progress = null
         progressText = null
@@ -327,11 +353,11 @@ class MainActivity : Activity() {
             },
             UiTile(R.string.ui_profile, "profile") { profile() })
         val selected = TABS.indexOf(name)
-        if (selected >= 0) {
-            shell.addView(navigation(tabs, selected, previousTab))
-            previousTab = selected
-        }
-        shell.setOnApplyWindowInsetsListener { view, insets ->
+        val bottom = if (selected >= 0) navigation(tabs, selected, previousTab) else null
+        val rail = if (selected >= 0) navigation(tabs, selected, previousTab, rail = true) else null
+        if (selected >= 0) previousTab = selected
+        val window = adaptiveWindow(shell, bottom, rail)
+        window.setOnApplyWindowInsetsListener { view, insets ->
             if (Build.VERSION.SDK_INT >= 30) {
                 val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
@@ -342,9 +368,9 @@ class MainActivity : Activity() {
             }
             insets
         }
-        setContentView(shell)
+        setContentView(window)
         page.arrive()
-        shell.requestApplyInsets()
+        window.requestApplyInsets()
         val tab = name in TABS
         val backable = !tab && name !in listOf("login", "busy", "frames")
         // Conventional app bar: back arrow and a one-line title on nested screens; tabs get a one-line title.
@@ -384,7 +410,7 @@ class MainActivity : Activity() {
             instrumentType(display = true)
             isAllCaps = true
             setTextColor(ink)
-            maxLines = 1
+            maxLines = if (backable && resources.configuration.fontScale > 1.3f) 3 else 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             if (!backable) setPadding(0, dp(if (tab) 4 else 9), 0, dp(6))
             if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
@@ -500,8 +526,12 @@ class MainActivity : Activity() {
                 prefs.edit().putString("server", address).putString("token", newToken)
                     .putString("name", name).putString("email", emailValue).putLong("user_id", id)
                     .remove("offline_mode").apply()
+                nudges?.close(); nudges = null
+                clearCheckinNotifications(this)
+                openNudgeStream()
                 TodayWidget.refresh(this)
                 if (analysis != null) result() else home()
+                offerGuestShoppingImport()
                 sendPending(automatic = true)
             }, { login(it, showServer = connection.visibility == View.VISIBLE, server = address) })
         }
@@ -660,6 +690,8 @@ class MainActivity : Activity() {
         clearFlightMemory(); showExperimental = false
         gymData = null
         prefs.edit().remove("token").remove("name").remove("email").remove("user_id").remove("starter_club_minor").apply()
+        nudges?.close(); nudges = null
+        clearCheckinNotifications(this)
         clearAccountScreenState()
         TodayWidget.refresh(this)
         selectedSession = null
@@ -1038,16 +1070,20 @@ class MainActivity : Activity() {
 
     private fun expireSession() {
         prefs.edit().remove("token").apply()
+        nudges?.close(); nudges = null
+        clearCheckinNotifications(this)
         clearAccountScreenState()
         TodayWidget.refresh(this)
     }
 
     private fun clearAccountScreenState() {
+        if (TimerState.running && TimerState.kind == "rest") timerCommand(TimerService.STOP)
         clearWorkoutForm()
         pendingReadinessScope = null
         healthSteps = null
         healthResult = null
         pendingPhoto = null
+        photoReviewDraft = null
         cookState = CookState()
         clearTodayCache()
     }
@@ -1627,6 +1663,13 @@ class MainActivity : Activity() {
         work(getString(R.string.loading_history), { JSONArray(api(savedBase, "/api/jumps", token = savedToken)) }, { rows ->
             layout(getString(R.string.ui_jump_history), "history")
             text(getString(R.string.history_summary, rows.length()), 14)
+            fun captureDate(item: JSONObject): String? = when (item.optString("observation_source")) {
+                "camera" -> item.optString("observed_local_day").takeIf { it.isNotBlank() }?.let {
+                    runCatching { getString(R.string.rd_capture_observed, localDate(it, locale)) }.getOrNull()
+                }
+                "unknown" -> getString(R.string.rd_history_date_unknown)
+                else -> null
+            }
             if (KneeCheck.suggestCheckup(rows.objects().map { item -> (item.optJSONObject("metrics") ?: item).let { m ->
                     KneeCheck.Mark(m.optDouble("knee_ankle_ratio").takeIf { !m.isNull("knee_ankle_ratio") && it.isFinite() },
                         m.optJSONArray("warnings")?.let { w -> List(w.length()) { w.getString(it) } }.orEmpty()) } }))
@@ -1661,8 +1704,12 @@ class MainActivity : Activity() {
                 if (i == 0) divider(page, inset = false)
                 val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(14), 0, dp(14)) }; page.addView(panel)
                 val hasFlight = hasFlight(metrics)
-                text(getString(R.string.history_item, item.getLong("id"), localDateTime(item.getString("created_at"), locale)) + "  ·  " +
+                val receipt = localDateTime(item.getString("created_at"), locale)
+                val capture = captureDate(item)
+                val whenSaved = if (capture == null) receipt else getString(R.string.rd_history_synced, receipt)
+                text(getString(R.string.history_item, item.getLong("id"), whenSaved) + "  ·  " +
                     getString(testLabel(metrics.getString("test"))), 13, parent = panel)
+                capture?.let { text(it, 14, parent = panel) }
                 if (!hasFlight) text(getString(R.string.no_flight_detected), 16, parent = panel)
                 else if (!metrics.isNull("jump_height_cm")) {
                     panel.addView(HeightRule(this, metrics, priorHeights[i]).apply { baseline(startingHeights[i]) }, LinearLayout.LayoutParams(-1, dp(138)))
@@ -1671,6 +1718,10 @@ class MainActivity : Activity() {
                 panel.isFocusable = true; panel.pressFeedback()
                 panel.setOnClickListener {
                     layout(getString(R.string.jump_title, item.getLong("id")), "history_detail")
+                    capture?.let {
+                        text(it, 15)
+                        text(whenSaved, 13)
+                    }
                     if (hasFlight) {
                         jumpHighlights(metrics, item.getLong("id"), previous = priorHeights[i])
                         metricWarnings(metrics)
@@ -1692,12 +1743,14 @@ class MainActivity : Activity() {
     private fun uiAccount() = TodayAccount(athleteId(), base(), token())
 
     internal fun <T> work(title: String, action: () -> T, success: (T) -> Unit, failure: (String) -> Unit,
-        phoneTest: Boolean = false, scan: LiveFormPreview? = null) {
+                          phoneTest: Boolean = false, scan: LiveFormPreview? = null, requireSamePage: Boolean = false) {
         task?.cancel(true)
         val currentGeneration = ++generation
         val owner = uiAccount()
-        fun current() = !isDestroyed && currentGeneration == generation && uiAccount() == owner
         layout(title, "busy")
+        val host = page
+        fun current() = !isDestroyed && currentGeneration == generation && uiAccount() == owner &&
+            (!requireSamePage || page === host)
         guiding = phoneTest
         val stage = if (scan != null) page else card()
         if (scan != null) stage.addView(scan, stage(430))
@@ -1761,7 +1814,14 @@ class MainActivity : Activity() {
 
     private fun cancelWork() { generation++; task?.cancel(true) }
 
-    private fun leaveWork() { cancelWork(); if (guiding) diagnostics() else home() }
+    private fun leaveWork() {
+        cancelWork()
+        when {
+            photoReviewDraft?.sending == true -> retryInterruptedFoodReview()
+            guiding -> diagnostics()
+            else -> home()
+        }
+    }
 
     /** After the activity is rebuilt from scratch (process death, a theme or language change), return to the
      *  bottom-nav tab the athlete was on instead of always dropping to Today. The result, frames, form-result,
@@ -1779,7 +1839,9 @@ class MainActivity : Activity() {
         "setup" -> gettingStarted()
         "login" -> login()
         "form" -> formHome()
-        "nutrition" -> if (diaryDate != null && token().isNotEmpty()) nutritionHome(diaryDate) else openTool("nutrition")
+        "food_photo_review" -> restoreFoodReview(savedState)
+        "nutrition", "food_photo_receipt" ->
+            if (diaryDate != null && token().isNotEmpty()) nutritionHome(diaryDate) else openTool("nutrition")
         "gym" -> openTool("workout")
         "workout" -> if (token().isNotEmpty() &&
             WorkoutDraft.load(this)?.clientId?.let { it == savedState.getString("workout_draft_id") } == true)
@@ -1831,6 +1893,7 @@ class MainActivity : Activity() {
             "programs" -> workoutStart()
             "leaderboard", "club" -> profile()
             "food_log" -> if (editingFoodLog) nutritionHome(diaryDay) else foods()
+            "food_photo_review", "food_photo_receipt" -> leaveFoodReview()
             "recipe_edit" -> recipes()
             "goal_form" -> insights()
             "food_search", "quick_add", "food_form", "barcode_manual", "recipes", "ai_entry", "insights" -> nutritionBack()

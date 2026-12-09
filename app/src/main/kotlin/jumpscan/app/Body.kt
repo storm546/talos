@@ -16,8 +16,11 @@ private val GIRTHS = listOf("waist_cm" to R.string.body_waist, "neck_cm" to R.st
 
 /** One folder per athlete on one server (the same id on another server is another person), in app-private storage;
  *  app backup is off, so the photos stay on this phone. */
-internal fun MainActivity.bodyScope() = java.security.MessageDigest.getInstance("SHA-256")
-    .digest("${base()}\n${athleteId()}".toByteArray()).joinToString("") { "%02x".format(it) }.take(32)
+internal fun MainActivity.bodyScope() = bodyScope(base(), athleteId())
+internal fun TodayAccount.bodyScope() = bodyScope(server, id)
+
+private fun bodyScope(server: String, athleteId: Long) = java.security.MessageDigest.getInstance("SHA-256")
+    .digest("$server\n$athleteId".toByteArray()).joinToString("") { "%02x".format(it) }.take(32)
 
 internal fun MainActivity.progressPhotos() = File(filesDir, "progress/" + bodyScope()).apply { mkdirs() }
 

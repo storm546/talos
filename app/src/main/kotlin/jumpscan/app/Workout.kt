@@ -1,7 +1,10 @@
 package jumpscan.app
 
+import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import android.os.SystemClock
+import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -103,8 +106,17 @@ private var restExercise: Long? = null
 
 private fun plain(value: Double) = if (value % 1.0 == 0.0) value.toLong().toString() else value.toString()
 
-private fun MainActivity.defaultRest(exercise: JSONObject?, id: Long) = getSharedPreferences("workout", Context.MODE_PRIVATE)
-    .getInt("rest_$id", when (exercise?.optString("kind")) { "strength" -> 120; "plyometric" -> 90; "mobility" -> 45; else -> 60 })
+private fun TodayAccount.workoutRestKey(id: Long) = "rest:${bodyScope()}:$id"
+
+internal fun Context.workoutRestSeconds(id: Long, kind: String?, prescription: JSONObject? = null): Int {
+    val prescribed = prescription?.optInt("rest_s", -1)
+    if (prescribed != null && prescribed in 0..900) return prescribed
+    val prefs = getSharedPreferences("workout", Context.MODE_PRIVATE)
+    val fallback = when (kind) { "strength" -> 120; "plyometric" -> 90; "mobility" -> 45; else -> 60 }
+    val legacy = prefs.getInt("rest_$id", fallback).coerceIn(0, 900)
+    val owner = todayAccount()?.takeIf { it.id > 0 } ?: return legacy
+    return prefs.getInt(owner.workoutRestKey(id), legacy).coerceIn(0, 900)
+}
 
 /** A new exercise block, pre-filled from a template or plan item, else from the athlete's last session. */
 private fun MainActivity.newExercise(id: Long, fallbackName: String, item: JSONObject? = null,
@@ -120,7 +132,7 @@ private fun MainActivity.newExercise(id: Long, fallbackName: String, item: JSONO
         LiftSet(load?.let(::plain).orEmpty(), (item?.optInt("reps", 0)?.takeIf { it > 0 } ?: before?.getInt("reps"))?.toString().orEmpty(),
             previous = previous)
     }
-    val rest = item?.takeIf { it.has("rest_s") && !it.isNull("rest_s") }?.getInt("rest_s") ?: defaultRest(info, id)
+    val rest = workoutRestSeconds(id, info?.optString("kind"), item)
     val superset = item?.takeIf { it.has("superset") && !it.isNull("superset") }?.getInt("superset")
     return LiftExercise(id, info?.let { catalogueName(it) } ?: fallbackName, rest, superset, gym?.best(id), sets)
 }
@@ -295,6 +307,7 @@ private fun MainActivity.headerCell(value: String, weight: Float, parent: Linear
 /** The running workout: clock, exercise blocks with set rows, add exercise, notes and Finish. */
 internal fun MainActivity.workoutActive(scrollTo: Int = 0, reviewSetId: String? = null) {
     val draft = WorkoutDraft.load(this) ?: return workoutStart()
+    val owner = todayAccount()?.takeIf { it.id > 0 }
     fun save() = WorkoutDraft.save(this, draft)
     layout(draft.title, "workout", headline = false)
     val compact = resources.configuration.screenWidthDp < 400 || resources.configuration.fontScale > 1.3f
@@ -382,7 +395,7 @@ internal fun MainActivity.workoutActive(scrollTo: Int = 0, reviewSetId: String? 
         nextPrevious.visibility = if (before == null) View.GONE else View.VISIBLE
         nextPrevious.text = before?.let { getString(R.string.workout_prev_target, it) }.orEmpty()
         logNext.visibility = if (set == null) View.GONE else View.VISIBLE
-        logNext.contentDescription = if (set == null) null else getString(R.string.workout_log_next_named, title)
+        if (android.os.Build.VERSION.SDK_INT >= 30) logNext.stateDescription = title.takeIf { set != null }
         val camera = spot?.let { guides[it.first]?.let(::catalogueCamera) }
         countWithCamera.visibility = if (camera?.offersWorkoutCount() == true && athleteId() > 0) View.VISIBLE else View.GONE
         finish.isEnabled = done > 0
@@ -408,9 +421,23 @@ internal fun MainActivity.workoutActive(scrollTo: Int = 0, reviewSetId: String? 
             contentDescription = getString(R.string.workout_superset_tag, supersetTag)
         }
         text(ex.name, 18, parent = title).apply { instrumentType(display = true); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
-        statusChip(getString(R.string.workout_rest_chip, clock(ex.rest * 1000L)), R.color.hover, R.color.ink,
-            if (compact) row(block) else title).apply {
-            contentDescription = getString(R.string.workout_rest_default, clock(ex.rest * 1000L))
+        val restParent = if (compact) block else title
+        fun restLabel() = getString(R.string.workout_rest_chip, clock(ex.rest * 1000L))
+        fun restDescription() = getString(R.string.workout_rest_edit_named, ex.name, clock(ex.rest * 1000L))
+        lateinit var rest: android.widget.Button
+        rest = button(restLabel(), parent = restParent, look = ActionTone.TEXT) {
+            workoutRestSheet(draft, ex, owner) {
+                ex.rest = it
+                save()
+                rest.text = restLabel()
+                rest.contentDescription = restDescription()
+            }
+        }.apply {
+            tag = "workout-rest-edit-$index"
+            minHeight = dp(48)
+            contentDescription = restDescription()
+            textSize = 14f
+            layoutParams = LinearLayout.LayoutParams(if (compact) -1 else -2, -2)
         }
         iconButton("more", getString(R.string.workout_remove_exercise), title) {
             confirmSheet(R.string.workout_remove_exercise, R.string.workout_remove_confirm) {
@@ -554,10 +581,54 @@ internal fun MainActivity.workoutActive(scrollTo: Int = 0, reviewSetId: String? 
     if (scrollTo > 0) page.post { (page.parent as ScrollView).scrollTo(0, scrollTo) }
 }
 
+private fun MainActivity.workoutRestSheet(draft: WorkoutDraft, exercise: LiftExercise, owner: TodayAccount?, applyRest: (Int) -> Unit) {
+    val host = page
+    var remember = false
+    lateinit var seconds: EditText
+    bottomSheet(getString(R.string.workout_rest_edit), footer = { dialog, actions ->
+        button(getString(R.string.workout_rest_save), primary = true, parent = actions) {
+            val value = seconds.value().toIntOrNull()
+            if (value == null || value !in 0..900) {
+                seconds.error = getString(R.string.workout_rest_range)
+                seconds.requestFocus()
+                return@button
+            }
+            if (page === host && owner != null && owner == todayAccount() && WorkoutDraft.load(this)?.clientId == draft.clientId) {
+                applyRest(value)
+                if (remember) getSharedPreferences("workout", Context.MODE_PRIVATE)
+                    .edit().putInt(owner.workoutRestKey(exercise.id), value).apply()
+            }
+            dialog.dismiss()
+        }
+    }) { dialog, panel ->
+        text(exercise.name, 16, parent = panel)
+        text(getString(R.string.workout_rest_next_sets), 14, parent = panel)
+        seconds = field(getString(R.string.workout_rest_seconds), exercise.rest.toString(), InputType.TYPE_CLASS_NUMBER, panel)
+        if (owner != null) {
+            panel.addView(android.widget.CheckBox(this).apply {
+                text = getString(R.string.workout_rest_remember)
+                setTextColor(getColor(R.color.ink))
+                minHeight = dp(48)
+                setOnCheckedChangeListener { _, checked -> remember = checked }
+            }, LinearLayout.LayoutParams(-1, -2))
+            text(getString(R.string.workout_rest_prescribed), 13, parent = panel)
+        }
+        if (!getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {
+            button(getString(R.string.workout_rest_enable_notifications), parent = panel, look = ActionTone.TEXT) {
+                dialog.dismiss()
+                startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+            }
+        }
+    }
+}
+
 private fun MainActivity.startRest(ex: LiftExercise) {
     // Logging a set during an EMOM or Tabata must not replace that timer with a rest.
     if (TimerState.running && TimerState.kind != "rest") return
-    askNotifications()
+    if (ex.rest == 0) {
+        if (TimerState.kind == "rest") timerCommand(TimerService.STOP)
+        return
+    }
     restExercise = ex.id
     startTimer("rest", listOf(getString(R.string.rest_title)), listOf(getString(R.string.rest_next, ex.name)),
         intArrayOf(ex.rest), booleanArrayOf(false))

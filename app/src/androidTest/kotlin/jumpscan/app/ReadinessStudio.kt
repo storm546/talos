@@ -166,7 +166,6 @@ internal class ReadinessStudio(private val test: Instrumentation) {
                 .putLong("user_id", user.getLong("id")).commit()
         }
         signIn("athlete1")
-        context.getSharedPreferences("reminder", 0).edit().putInt("minutes", 7 * 60 + 30).commit()
         var host = test.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         val language = host.resources.configuration.locales[0].language
         val state = MainActivity::class.java.getDeclaredField("screen").apply { isAccessible = true }
@@ -242,9 +241,26 @@ internal class ReadinessStudio(private val test: Instrumentation) {
         val context = test.targetContext
         val manager = context.getSystemService(android.app.NotificationManager::class.java)
         manager.cancelAll()
-        ReminderReceiver().onReceive(context, Intent("jumpscan.app.REMINDER"))
+        val owner = checkNotNull(context.todayAccount())
+        context.setReminder(owner, 7 * 60 + 30)
+        val alarm = Intent("jumpscan.app.REMINDER").putExtra(REMINDER_OWNER, owner.reminderScope)
+        ReminderReceiver().onReceive(context, alarm)
+        val reminderDeadline = SystemClock.uptimeMillis() + 3000
+        while (manager.activeNotifications.none { it.id == 1 } && SystemClock.uptimeMillis() < reminderDeadline) SystemClock.sleep(80)
         check(manager.activeNotifications.any { it.id == 1 }) { "Reminder notification missing" }
+        manager.cancel(1)
         signIn("athlete7") // has not checked in today in the seed
+        val other = checkNotNull(context.todayAccount())
+        check(other.reminderScope != owner.reminderScope && context.reminderMinutes(other) == null)
+        ReminderReceiver().onReceive(context, alarm)
+        check(manager.activeNotifications.none { it.id == 1 }) { "An old account's reminder survived the switch" }
+        signIn("athlete2")
+        val returned = checkNotNull(context.todayAccount())
+        check(returned.reminderScope == owner.reminderScope && context.reminderMinutes(returned) == 7 * 60 + 30)
+        context.setReminder(returned, null)
+        ReminderReceiver().onReceive(context, alarm)
+        check(manager.activeNotifications.none { it.id == 1 }) { "A disabled reminder still fired" }
+        signIn("athlete7")
         val host = test.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         opened(host)
         SystemClock.sleep(3000) // the events stream connects in onResume

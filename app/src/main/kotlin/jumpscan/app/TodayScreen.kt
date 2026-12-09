@@ -15,7 +15,7 @@ import java.time.format.DateTimeFormatter
 // Today: the home screen (SPEC 10.2). One request to /api/me/today fills every card; the last good answer is cached
 // on the phone with its time, so the screen works signed out and offline. Card order and hidden cards stay on the phone.
 
-/** Today's stored order; drawn as the readiness panel, the day's rings, then one row per metric (todayDrawOrder). */
+/** Today’s configurable readings. The main action and shortcuts sit outside the card layout. */
 internal val TODAY_CARDS = listOf("readiness", "plan", "checkin", "sleep", "nutrition", "training", "weight", "steps", "body", "form",
     "week", "records", "next_session", "messages")
 /** Server events that change a Today card; the whole aggregate is reloaded and only changed cards are redrawn. */
@@ -23,27 +23,59 @@ internal val TODAY_EVENTS = setOf("checkin", "jump", "form", "comment", "record"
 
 private fun Context.todayPrefs() = getSharedPreferences("today", Context.MODE_PRIVATE)
 
-internal fun Context.todayOrder(): List<String> {
-    val saved = todayPrefs().getString("order", "").orEmpty().split(',').filter { it in TODAY_CARDS }
-    return (saved + TODAY_CARDS).distinct()
+private fun TodayAccount.layoutKey(key: String) = "layout:$id:$server:$key"
+private fun Context.todayLayoutOwner() = todayAccount()?.takeIf { it.id > 0 }
+
+private fun Context.todayLayoutValue(key: String, owner: TodayAccount?) =
+    owner?.let { todayPrefs().getString(it.layoutKey(key), null) }.orEmpty()
+
+private fun Context.todayOrder(owner: TodayAccount?) =
+    (todayLayoutValue("order", owner).split(',').filter { it in TODAY_CARDS } + TODAY_CARDS).distinct()
+
+internal fun Context.todayOrder() = todayOrder(todayLayoutOwner())
+
+private fun Context.hiddenCards(owner: TodayAccount?) =
+    todayLayoutValue("hidden", owner).split(',').filter { it in TODAY_CARDS }.toSet()
+
+internal fun Context.hiddenCards() = hiddenCards(todayLayoutOwner())
+
+private fun Context.saveTodayLayout(owner: TodayAccount, order: List<String>, hidden: Set<String>) {
+    if (owner != todayLayoutOwner()) return
+    todayPrefs().edit().putString(owner.layoutKey("order"), order.joinToString(","))
+        .putString(owner.layoutKey("hidden"), hidden.joinToString(",")).apply()
+    TodayWidget.refresh(this)
 }
 
-internal fun Context.hiddenCards(): Set<String> =
-    todayPrefs().getString("hidden", "").orEmpty().split(',').filter { it in TODAY_CARDS }.toSet()
+private fun fixedTodayCards(figure: Boolean) = if (figure) listOf("readiness", "training", "nutrition", "steps", "week")
+    else listOf("readiness", "nutrition", "training")
 
-/** Swap the card with its visible neighbour (`by` is -1 or 1); hidden cards keep their places. */
+internal fun todayDrawOrder(keys: List<String>, figure: Boolean): List<String> {
+    val fixed = fixedTodayCards(figure)
+    return fixed.filter { it in keys } + keys.filterNot { it in fixed }
+}
+
+private fun Context.movableTodayCards(keys: List<String>) = keys.filterNot { it in fixedTodayCards(figureStyle() != "off") }
+
+/** Move a row within the configurable group. Fixed and hidden cards keep their places. */
 internal fun Context.moveCard(key: String, by: Int) {
-    val order = todayOrder().toMutableList()
-    val visible = order.filter { it !in hiddenCards() }
-    val neighbour = visible.getOrNull(visible.indexOf(key) + by) ?: return
+    val owner = todayLayoutOwner() ?: return
+    val order = todayOrder(owner).toMutableList()
+    val hidden = hiddenCards(owner)
+    val visible = movableTodayCards(order.filterNot { it in hidden })
+    val index = visible.indexOf(key)
+    if (index < 0 || by !in listOf(-1, 1)) return
+    val neighbour = visible.getOrNull(index + by) ?: return
     val (a, b) = order.indexOf(key) to order.indexOf(neighbour)
     order[a] = neighbour; order[b] = key
-    todayPrefs().edit().putString("order", order.joinToString(",")).apply()
+    saveTodayLayout(owner, order, hidden)
 }
 
 internal fun Context.hideCard(key: String, hidden: Boolean) {
-    val next = if (hidden) hiddenCards() + key else hiddenCards() - key
-    todayPrefs().edit().putString("hidden", next.joinToString(",")).apply()
+    if (key !in TODAY_CARDS) return
+    val owner = todayLayoutOwner() ?: return
+    val cards = hiddenCards(owner)
+    val next = if (hidden) cards + key else cards - key
+    saveTodayLayout(owner, todayOrder(owner), next)
 }
 
 internal data class TodayAccount(val id: Long, val server: String, val token: String)
@@ -132,10 +164,11 @@ internal fun MainActivity.home(message: String? = null) {
     healthSteps = null
     val signedIn = token().isNotEmpty()
     val simple = starterProfile().enabled
+    val owner = todayLayoutOwner()
     layout(getString(R.string.ui_today), "home", headline = false, menu = if (!signedIn || simple) null else { anchor ->
         android.widget.PopupMenu(this, anchor).apply {
             menu.add(R.string.today_refresh).setOnMenuItemClickListener { pullRefresh(); true }
-            menu.add(R.string.today_arrange_all).setOnMenuItemClickListener { arrangeAll(); true }
+            if (owner != null) menu.add(R.string.today_arrange_all).setOnMenuItemClickListener { arrangeAll(owner); true }
         }.show()
     })
     val day = todayLocal()
@@ -176,17 +209,19 @@ internal fun MainActivity.home(message: String? = null) {
     }
     val cards = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = "today-cards" }
     page.addView(cards)
-    briefingCard(cards)
+    if (hiddenCards().isEmpty() && !nutritionTargetsHidden()) briefingCard(cards)
     val cached = cachedToday()
     drawToday(cards, cached?.first)
     if (!setupDone()) setupCard(page)
-    val hidden = todayOrder().filter { it in hiddenCards() }
+    val hidden = if (owner == null) emptyList() else todayDrawOrder(todayOrder(), figureStyle() != "off").filter { it in hiddenCards() }
     if (hidden.isNotEmpty()) {
         eyebrow(getString(R.string.today_hidden))
         val group = settingsGroup()
         hidden.forEachIndexed { index, key ->
             if (index > 0) divider(group)
-            settingRow(cardIcon(key), getString(cardTitle(key)), getString(R.string.today_show), group) { hideCard(key, false); home() }
+            settingRow(cardIcon(key), getString(cardTitle(key)), getString(R.string.today_show), group) {
+                if (owner == todayLayoutOwner()) { hideCard(key, false); home() }
+            }
         }
     }
     if (resumed) healthToday(cards)
@@ -268,10 +303,6 @@ private fun sectionOf(key: String, data: JSONObject?): String? = when (key) {
 /** Draw Today again, for phone-only additions such as Health Connect steps. */
 internal fun MainActivity.redrawCard(cards: LinearLayout, @Suppress("UNUSED_PARAMETER") key: String) = drawToday(cards, cachedToday()?.first)
 
-/** Drawing order: the readiness panel, the day's rings (food, load), then one row per metric (SPEC 10.9). */
-internal fun todayDrawOrder(keys: List<String>) = keys.filter { it == "readiness" } + listOf("nutrition", "training").filter { it in keys } +
-    keys.filter { it !in setOf("readiness", "nutrition", "training") }
-
 /** The whole Today, redrawn when the aggregate or the phone's steps change. */
 private fun MainActivity.drawToday(cards: LinearLayout, data: JSONObject?) {
     // A reply or an older cached copy the cards cannot read falls back to the empty cards, never a closed app.
@@ -284,29 +315,45 @@ private fun MainActivity.drawToday(cards: LinearLayout, data: JSONObject?) {
 private fun MainActivity.drawTodayCards(cards: LinearLayout, data: JSONObject?) {
     val hasDraft = WorkoutDraft.load(this) != null
     val hasReflections = workoutReflections().isNotEmpty()
-    val section = TODAY_CARDS.joinToString { sectionOf(it, data).toString() } + healthSteps + data?.opt("figure") + figureStyle() +
-        getSharedPreferences("today", Context.MODE_PRIVATE).getString("figure_sex", "") + hasDraft + hasReflections + todayLocal()
+    val figure = figureStyle() != "off"
+    val hidden = hiddenCards()
+    val hideTargets = nutritionTargetsHidden()
+    val keys = todayOrder().filterNot { it in hidden }
+    val visible = keys.toSet()
+    val section = TODAY_CARDS.joinToString { sectionOf(it, data).toString() } + healthSteps + data?.opt("figure") + figure +
+        todayPrefs().getString("figure_sex", "") + hasDraft + hasReflections + todayLocal() + keys + hideTargets
     if (cards.getTag(R.id.today_sections) == section) return
     cards.setTag(R.id.today_sections, section)
     val briefing = cards.findViewWithTag<View>("today-briefing")
     cards.removeAllViews()
-    val keys = todayOrder().filter { it !in hiddenCards() }
     val current = data?.takeIf { it.optString("day") == todayLocal() }
-    val readiness = if ("readiness" in keys) vitalsPanel(data, findingsFor("readiness", data), cards, { panel ->
-        todayPrimaryAction(panel, current, hasDraft)
-        adjustment(panel, current)
-    }) { openCard("readiness") } else null
-    if (readiness == null) todayPrimaryAction(cards, current, hasDraft)
+    val hiddenFactors = buildSet {
+        if ("checkin" in hidden) add("wellbeing")
+        if ("sleep" in hidden) add("sleep")
+    }
+    val readiness = if ("readiness" !in visible) null else {
+        val notes = findingsFor("readiness", data).takeIf { hiddenFactors.isEmpty() }.orEmpty()
+        vitalsPanel(data, notes, cards, hiddenFactors, { panel ->
+            todayPrimaryAction(panel, current, hasDraft)
+            adjustment(panel, current)
+        }) { openCard("readiness") }
+    }
+    if (readiness == null) {
+        todayPrimaryAction(cards, current, hasDraft)
+        if (current != null) adjustment(cards, current, hero = false)
+    }
     actionChips(UiTile(R.string.today_quick_photo, "camera") { openTool("photo") }, UiTile(R.string.ui_technique, "form") { formHome() },
         UiTile(R.string.today_check_in, "checkin") { checkin() }, UiTile(R.string.today_sleep, "checkin") { sleepDetail() },
         parent = cards, primaryFirst = false)
     if (hasReflections) button(getString(R.string.reflection_history), parent = cards, look = ActionTone.TEXT) {
         workoutReflectionHistory()
     }.tag = "today-workout-reflections"
-    briefing?.let { cards.addView(it) }
-    if (figureStyle() == "off" && data != null) figureHead(cards)
-    if (figureStyle() == "off" || data == null) dayRings(data, { findingsFor(it, data) }, cards) { openCard(it) }
-    else figureCard(data, cards) { openCard(it) }
+    if (hidden.isEmpty() && !hideTargets) briefing?.let { cards.addView(it) }
+    if (!figure && data != null) figureHead(cards)
+    if (!figure || data == null) dayRings(data, visible, { key ->
+        if (key == "nutrition" && hideTargets) emptyList() else findingsFor(key, data)
+    }, cards) { openCard(it) }
+    else if (fixedTodayCards(figure).any { it in visible }) figureCard(data, cards, visible) { openCard(it) }
     metricRows(keys.filter { it !in setOf("readiness", "nutrition", "training") }, data, { findingsFor(it, data) },
         { getString(cardTitle(it)) }, cards) { openCard(it) }
     cards.arrive()
@@ -335,15 +382,21 @@ private fun MainActivity.todayPrimaryAction(panel: LinearLayout, data: JSONObjec
             else -> workoutStart()
         }
     }.tag = "today-primary-action"
+    val load = data?.optJSONObject("training")
+    if (label == R.string.today_view_rest && load?.has("logged_load") == true && load.isNull("logged_load")) {
+        button(getString(R.string.today_log_rest), parent = panel, look = ActionTone.TONAL) {
+            sessionsScreen(prefillRest = true)
+        }.tag = "today-log-rest"
+    }
 }
 
 /** "Not feeling 100%?" and the flag when set: a quiet line at the foot of the readiness panel. */
-private fun MainActivity.adjustment(panel: LinearLayout, data: JSONObject?) {
+private fun MainActivity.adjustment(panel: LinearLayout, data: JSONObject?, hero: Boolean = true) {
     val flag = data?.optJSONObject("adjustment")
     if (flag != null) text(getString(R.string.adj_flag, adjustLabel(flag.getString("reason")).lowercase(locale),
-        adjustLabel(flag.getString("mode")).lowercase(locale)), 13, getColor(R.color.on_hero), panel).setPadding(0, dp(8), 0, 0)
+        adjustLabel(flag.getString("mode")).lowercase(locale)), 13, getColor(if (hero) R.color.on_hero else R.color.ink), panel).setPadding(0, dp(8), 0, 0)
     button(getString(if (flag == null) R.string.adj_question else R.string.adj_change), parent = panel, look = ActionTone.TEXT) { adjustmentSheet(flag) }.apply {
-        setTextColor(getColor(R.color.signal)); gravity = Gravity.START or Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, 0)
+        setTextColor(getColor(if (hero) R.color.signal else R.color.accent)); gravity = Gravity.START or Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, 0)
         (layoutParams as LinearLayout.LayoutParams).topMargin = dp(2)
     }
 }
@@ -485,25 +538,31 @@ private fun MainActivity.phoneTools(showYoga: Boolean = true) {
 }
 
 /** The header menu's "Arrange cards": pick a visible card, then move or hide it in its own sheet. */
-private fun MainActivity.arrangeAll() {
+private fun MainActivity.arrangeAll(owner: TodayAccount) {
+    if (owner != todayLayoutOwner()) return
     bottomSheet(getString(R.string.today_arrange_all)) { dialog, panel ->
-        todayOrder().filter { it !in hiddenCards() }.forEachIndexed { index, key ->
+        todayDrawOrder(todayOrder(), figureStyle() != "off").filterNot { it in hiddenCards() }.forEachIndexed { index, key ->
             if (index > 0) divider(panel, inset = false)
-            settingRow(cardIcon(key), getString(cardTitle(key)), null, panel) { dialog.dismiss(); arrangeSheet(key) }
+            settingRow(cardIcon(key), getString(cardTitle(key)), null, panel) { dialog.dismiss(); arrangeSheet(key, owner) }
                 .contentDescription = getString(R.string.today_arrange, getString(cardTitle(key)))
         }
     }
 }
 
-private fun MainActivity.arrangeSheet(key: String) {
-    val order = todayOrder().filter { it !in hiddenCards() }
+private fun MainActivity.arrangeSheet(key: String, owner: TodayAccount) {
+    if (owner != todayLayoutOwner()) return
+    val order = movableTodayCards(todayOrder().filterNot { it in hiddenCards() })
     val at = order.indexOf(key)
     bottomSheet(getString(cardTitle(key))) { dialog, panel ->
         fun choice(label: Int, enabled: Boolean, action: () -> Unit) = button(getString(label), parent = panel) {
-            dialog.dismiss(); action(); home()
+            dialog.dismiss()
+            if (owner == todayLayoutOwner()) { action(); home() }
         }.apply { isEnabled = enabled }
-        choice(R.string.today_move_up, at > 0) { moveCard(key, -1) }
-        choice(R.string.today_move_down, at < order.lastIndex) { moveCard(key, 1) }
+        if (at < 0) text(getString(R.string.today_card_fixed), 14, parent = panel)
+        else {
+            choice(R.string.today_move_up, at > 0) { moveCard(key, -1) }
+            choice(R.string.today_move_down, at < order.lastIndex) { moveCard(key, 1) }
+        }
         choice(R.string.today_hide, true) { hideCard(key, true) }
     }
 }
