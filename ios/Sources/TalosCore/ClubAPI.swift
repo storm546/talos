@@ -15,6 +15,9 @@ public struct ClubSession: Codable, Equatable, Sendable {
     public let user: ClubUser
     public let token: String
 
+    /// Stored with the local Keychain session. Older sessions default to manual Health review.
+    public var showsHealthSteps: Bool? = nil
+
     public var owner: String { "\(server.absoluteString)#\(user.id)" }
 }
 

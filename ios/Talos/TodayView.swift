@@ -15,6 +15,8 @@ struct TodayView: View {
     @State private var loading = false
     @State private var revision = 0
 
+    @State private var stepsRefresh = 0
+
     private var day: String { talosDay(date) }
     private var language: String { locale.language.languageCode?.identifier == "bg" ? "bg" : "en" }
     private var request: String { "\(day):\(language):\(revision)" }
@@ -42,6 +44,10 @@ struct TodayView: View {
                         }
                         .buttonStyle(SignalButtonStyle())
 
+                        if session.showsHealthSteps == true, scenePhase == .active {
+                            TodaySteps(refresh: stepsRefresh).id(day)
+                        }
+
                         if let summary {
                             measurements(summary)
                             ForEach(Array(summary.findings.enumerated()), id: \.offset) { _, finding in
@@ -59,7 +65,7 @@ struct TodayView: View {
                     .padding(20)
                     .frame(maxWidth: .infinity)
                 }
-                .refreshable { date = Date(); await load(request) }
+                .refreshable { date = Date(); stepsRefresh += 1; await load(request) }
                 .task(id: request) { await load(request) }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { date = Date(); revision += 1 }
@@ -193,6 +199,42 @@ struct TodayView: View {
             guard !Task.isCancelled, account.sessionID == sessionID, request == expected else { return }
             if (error as? ClubError) == .http(401) { try? account.expire(sessionID) }
             self.error = true
+        }
+    }
+}
+
+private struct TodaySteps: View {
+    let refresh: Int
+    @State private var reader = HealthKitReader()
+    @State private var count: Int?
+    @State private var loading = true
+    @State private var failed = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            LabeledContent {
+                if loading { ProgressView() }
+                else if let count { Text(count, format: .number).monospacedDigit() }
+            } label: { Text("health.steps", tableName: "Health") }
+            if !loading && count == nil {
+                Text(failed ? "health.failed" : "health.steps.noReading", tableName: "Health")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .privacySensitive()
+        .task(id: refresh) {
+            loading = true
+            count = nil
+            failed = false
+            do {
+                let value = try await reader.stepsToday()
+                try Task.checkCancellation()
+                count = value
+            } catch {
+                guard !Task.isCancelled else { return }
+                failed = true
+            }
+            loading = false
         }
     }
 }

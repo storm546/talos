@@ -3,6 +3,7 @@ import TalosCore
 
 @main
 struct TalosApp: App {
+    @UIApplicationDelegateAdaptor(CheckInReminderDelegate.self) private var reminderDelegate
     @State private var account = ClubAccount()
     @AppStorage("app.language") private var language = "system"
     @AppStorage("app.appearance") private var appearance = "system"
@@ -12,6 +13,7 @@ struct TalosApp: App {
             TalosTabs()
                 .task { await RunningIntervals.shared.removeOrphanedAlerts() }
                 .id(account.sessionID)
+                .modifier(CheckInReminderLifecycle())
                 .environment(account)
                 .environment(\.locale, language == "system" ? .autoupdatingCurrent : Locale(identifier: language))
                 .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
@@ -150,6 +152,13 @@ private struct ProfileView: View {
                                 .id(account.sessionID)
                         } label: {
                             Label("profile.health", systemImage: "heart.text.square")
+                        }
+                        NavigationLink {
+                            CheckInReminderView()
+                        } label: {
+                            Label {
+                                Text("reminders.title", tableName: "Reminders")
+                            } icon: { Image(systemName: "bell") }
                         }
                     }
                     Button("profile.signOut", role: .destructive) {

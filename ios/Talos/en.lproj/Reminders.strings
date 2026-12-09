@@ -1,0 +1,13 @@
+"reminders.title" = "Daily check-in reminder";
+"reminders.time" = "Reminder time";
+"reminders.save" = "Save reminder";
+"reminders.disable" = "Turn off reminder";
+"reminders.note" = "Talos reminds you at this time each day while this athlete account is signed in.";
+"reminders.off" = "Reminder is off.";
+"reminders.checking" = "Checking notifications";
+"reminders.scheduled" = "Reminder is on.";
+"reminders.blocked" = "Allow Talos notifications in Settings to receive this reminder.";
+"reminders.settings" = "Open notification settings";
+"reminders.failed" = "Could not schedule the reminder. Try saving again.";
+"reminders.notification.title" = "Talos check-in";
+"reminders.notification.body" = "How are you feeling today?";

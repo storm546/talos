@@ -1,0 +1,13 @@
+"reminders.title" = "Дневно напомняне за отчета";
+"reminders.time" = "Час на напомняне";
+"reminders.save" = "Запазете напомнянето";
+"reminders.disable" = "Изключете напомнянето";
+"reminders.note" = "Talos Ви напомня всеки ден по това време, докато сте влезли с този профил на спортист.";
+"reminders.off" = "Напомнянето е изключено.";
+"reminders.checking" = "Проверка на известията";
+"reminders.scheduled" = "Напомнянето е включено.";
+"reminders.blocked" = "Разрешете известията от Talos в „Настройки“, за да получавате напомнянето.";
+"reminders.settings" = "Отворете настройките за известия";
+"reminders.failed" = "Напомнянето не можа да бъде насрочено. Опитайте да го запазите отново.";
+"reminders.notification.title" = "Дневен отчет в Talos";
+"reminders.notification.body" = "Как се чувствате днес?";

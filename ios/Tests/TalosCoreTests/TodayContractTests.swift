@@ -3,6 +3,16 @@ import XCTest
 @testable import TalosCore
 
 final class TodayContractTests: XCTestCase {
+    func testStepPreferenceRequiresOptInAndSurvivesSessionRestore() throws {
+        let saved = Data(#"{"server":"https://club.example","token":"session","user":{"id":4,"name":"Athlete","role":"athlete","clubId":1}}"#.utf8)
+        var session = try JSONDecoder().decode(ClubSession.self, from: saved)
+        XCTAssertNil(session.showsHealthSteps)
+        session.showsHealthSteps = true
+        let restored = try JSONDecoder().decode(ClubSession.self, from: JSONEncoder().encode(session))
+        XCTAssertEqual(restored.showsHealthSteps, true)
+        XCTAssertEqual(restored.owner, session.owner)
+    }
+
     func testTodayReadsAnAdjustmentBesideNumericFactorsAndAnUnloggedDay() throws {
         let response = Data("""
         {
