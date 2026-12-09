@@ -259,7 +259,7 @@ private struct TechniqueView: View {
         NavigationLink {
             ExerciseGuideLibraryView()
         } label: {
-            Label { exerciseGuideText("guide.library") } icon: { Image(systemName: "books.vertical") }
+            Label { exerciseGuideText("guide.title") } icon: { Image(systemName: "books.vertical") }
         }
         .accessibilityIdentifier(id)
     }
@@ -330,7 +330,7 @@ private struct TrainingView: View {
             NavigationLink {
                 ExerciseGuideLibraryView()
             } label: {
-                Label { exerciseGuideText("guide.library") } icon: { Image(systemName: "books.vertical") }
+                Label { exerciseGuideText("guide.title") } icon: { Image(systemName: "books.vertical") }
             }
             .accessibilityIdentifier("training-guide-library-link")
             if account.session?.user.role == "athlete" {

@@ -187,7 +187,7 @@ struct ExerciseGuideDetail: View {
     }
 }
 
-private func exerciseGuideText(_ key: LocalizedStringKey) -> Text {
+func exerciseGuideText(_ key: LocalizedStringKey) -> Text {
     Text(key, tableName: "ExerciseGuide")
 }
 
