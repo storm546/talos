@@ -15,6 +15,8 @@ Run these commands from `ios/`.
 
 GitHub Actions runs the fast checks on Linux before allocating a Mac. The Mac compiles all app and test code before starting the club fixture or running UI tests. It reuses the Kotlin framework when its inputs and Xcode version match. Failed builds and simulator runs attach their Xcode result bundles to the workflow.
 
+A manual workflow run can stop after `preflight` or `compile`. Pushes and pull requests run the full workflow. For an Apple SDK compile check from Linux, use `gh workflow run ios.yml --ref ios/port -f stage=compile`.
+
 To add an authenticated journey, instantiate `AuthenticatedFixture` inside its XCTest method. The fixture automatically checks that the new method ran and passed. Each authenticated test method needs a unique name. To add a route, update the tool enum and its destination. The URL test covers every declared case automatically.
 
 ## Build the app

@@ -25,6 +25,12 @@ on:
       - 'gradlew'
       - '.github/workflows/ios.yml'
   workflow_dispatch:
+    inputs:
+      stage:
+        description: Validation to run
+        type: choice
+        default: full
+        options: [preflight, compile, full]
 
 permissions:
   contents: read
@@ -44,11 +50,13 @@ jobs:
 
   iphone:
     needs: preflight
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.stage != 'preflight' }}
     runs-on: macos-26
     timeout-minutes: 55
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
       HOMEBREW_NO_AUTO_UPDATE: '1'
+      TALOS_RUN_FULL: ${{ github.event_name != 'workflow_dispatch' || inputs.stage == 'full' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -113,19 +121,24 @@ jobs:
           path: ios/build/SourcePackages
           key: ${{ steps.packages.outputs.cache-primary-key }}
       - name: Test the shared movement core
+        if: env.TALOS_RUN_FULL == 'true'
         working-directory: ios
         run: ./test-simulator.sh --movement-tests
       - uses: actions/setup-python@v6
+        if: env.TALOS_RUN_FULL == 'true'
         with:
           python-version: '3.13'
       - name: Install fixture server dependencies
+        if: env.TALOS_RUN_FULL == 'true'
         run: python3 -m pip install -r server/requirements.txt
       - name: Test Talos on iPhone 17
+        if: env.TALOS_RUN_FULL == 'true'
         working-directory: ios
         env:
           TALOS_AUTH_FIXTURE: '1'
         run: ./test-simulator.sh --test-built
       - name: Build unsigned iPhone release
+        if: env.TALOS_RUN_FULL == 'true'
         working-directory: ios
         env:
           TALOS_REUSE_MOVEMENT: '1'
