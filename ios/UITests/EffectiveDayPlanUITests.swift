@@ -1,0 +1,54 @@
+import Foundation
+import XCTest
+
+final class EffectiveDayPlanUITests: XCTestCase {
+    @MainActor
+    func testAthleteAdjustsDailyPlanAndResumesPrescribedWorkout() throws {
+        let fixture = try AuthenticatedFixture(self)
+        let app = fixture.app
+        app.launch()
+        try fixture.signIn(athlete: 3, name: "Иван Николов")
+
+        let today = app.tabBars.buttons["Today"]
+        try fixture.tap(today)
+        let dayPlan = app.buttons["today-day-plan"]
+        for _ in 0..<4 where !dayPlan.isHittable { app.swipeUp() }
+        try fixture.tap(dayPlan)
+        let planTitle = app.staticTexts["Fixture strength plan"]
+        XCTAssertTrue(planTitle.waitForExistence(timeout: 12))
+
+        let adjust = app.buttons["day-plan-adjust"]
+        let restore = app.buttons["day-plan-restore"]
+        let save = app.buttons["day-plan-save"]
+        try fixture.tap(adjust)
+        try fixture.tap(save)
+        XCTAssertTrue(app.staticTexts["Lighter workout"].waitForExistence(timeout: 12))
+        try fixture.tap(adjust)
+        try fixture.tap(app.buttons["day-plan-mode"])
+        try fixture.tap(app.buttons["Rest day"])
+        try fixture.tap(save)
+        XCTAssertTrue(app.staticTexts["Rest day"].waitForExistence(timeout: 12))
+        XCTAssertFalse(planTitle.exists)
+        try fixture.tap(restore)
+        XCTAssertTrue(planTitle.waitForExistence(timeout: 12))
+
+        let start = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "day-plan-start-")).firstMatch
+        try fixture.tap(start)
+        let workoutTitle = app.textFields["strength-title"]
+        XCTAssertTrue(workoutTitle.waitForExistence(timeout: 8))
+        XCTAssertEqual(workoutTitle.value as? String, "Fixture strength plan")
+        let reps = app.textFields["strength-set-reps"].firstMatch
+        XCTAssertTrue(reps.waitForExistence(timeout: 8))
+        XCTAssertEqual(reps.value as? String, "5")
+
+        app.launch()
+        if !workoutTitle.waitForExistence(timeout: 4) {
+            try fixture.tap(today)
+            for _ in 0..<4 where !dayPlan.isHittable { app.swipeUp() }
+            try fixture.tap(dayPlan)
+        }
+        XCTAssertTrue(workoutTitle.waitForExistence(timeout: 8))
+        XCTAssertEqual(workoutTitle.value as? String, "Fixture strength plan")
+        XCTAssertEqual(reps.value as? String, "5")
+    }
+}

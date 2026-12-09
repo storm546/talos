@@ -65,6 +65,7 @@ final class TalosToolUITests: XCTestCase {
         app.launch()
 
         let link = try XCTUnwrap(URL(string: "talos://tool/checkin"))
+        try fixture.ensureGuest()
         app.open(link)
         let server = app.textFields["Club server URL"]
         try fixture.submitSignIn(athlete: 1)
