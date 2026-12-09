@@ -4,7 +4,7 @@ import TalosCore
 import XCTest
 
 final class RecordedJumpPositiveTests: XCTestCase {
-    func testTwenteJumpImportMatchesAndroidReference() async throws {
+    @MainActor func testTwenteJumpImportMatchesAndroidReference() async throws {
         let clip = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "twente-cmj-front", withExtension: "mp4"))
         let timing = DiagnosticTiming()
         let analysis = try await RecordedJumpAnalyzer.analyze(url: clip, test: "cmj", diagnostics: timing)

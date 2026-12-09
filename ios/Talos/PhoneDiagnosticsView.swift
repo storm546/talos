@@ -5,7 +5,7 @@ import UIKit
 
 @MainActor
 struct PhoneDiagnosticsView: View {
-    private struct Capture: Identifiable {
+    @MainActor private struct Capture: Identifiable {
         let id = UUID()
         let trial: PhoneDiagnosticTrial
         let rate: Int?
