@@ -6,7 +6,7 @@ import TalosCore
 @MainActor
 @Observable
 final class ClubAccount {
-    private static let key = [
+    private static let key: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
         kSecAttrService as String: "cloud.stormlabs.talos.club",
         kSecAttrAccount as String: "active"
