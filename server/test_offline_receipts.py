@@ -72,8 +72,12 @@ def test_single_delete_rejects_replay_and_copy_can_retry_partially(api, auth):
     entry_id = client.post("/api/food-logs", json=entry, headers=athlete).json()["id"]
     session_id = client.post("/api/training-sessions", json=session, headers=athlete).json()["id"]
     assert client.post("/api/food-logs", json=food("second-food", source_day), headers=athlete).status_code == 201
+    ordinary = client.post("/api/food-logs", json=food("copy-id:note", day(-1)), headers=athlete)
+    assert ordinary.status_code == 201
     copy = {"from_day": source_day, "to_day": day(-1), "client_id": "copy-id"}
-    copies = client.post("/api/food-logs/copy", json=copy, headers=athlete).json()
+    accepted = client.post("/api/food-logs/copy", json=copy, headers=athlete)
+    assert accepted.status_code == 201
+    copies = accepted.json()
     assert len(copies) >= 2
     assert client.delete(f"/api/food-logs/{entry_id}", headers=athlete).status_code == 204
     assert client.delete(f"/api/training-sessions/{session_id}", headers=athlete).status_code == 204
@@ -84,6 +88,8 @@ def test_single_delete_rejects_replay_and_copy_can_retry_partially(api, auth):
     assert retry.status_code == 200 and retry.json() == copies[1:]
     for row in copies[1:]:
         assert client.delete(f"/api/food-logs/{row['id']}", headers=athlete).status_code == 204
+    assert_erased(client.post("/api/food-logs/copy", json=copy, headers=athlete))
+    assert client.delete(f"/api/food-logs/{ordinary.json()['id']}", headers=athlete).status_code == 204
     assert_erased(client.post("/api/food-logs/copy", json=copy, headers=athlete))
 
 

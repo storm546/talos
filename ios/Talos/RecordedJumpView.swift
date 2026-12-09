@@ -140,20 +140,20 @@ struct RecordedJumpView: View {
                         jumpText("jumpCapture.timingRange \(first) \(last)").monospacedDigit()
                     } label: { jumpText("jumpCapture.timingRangeLabel") }
                 }
+                if let takeoff = analysis.takeoffMs {
+                    LabeledContent {
+                        timestamp(takeoff, times: analysis.timestampsMs, locale: locale)
+                    } label: { jumpText("jumpCapture.takeoff") }
+                }
+                if let landing = analysis.contactMs {
+                    LabeledContent {
+                        timestamp(landing, times: analysis.timestampsMs, locale: locale)
+                    } label: { jumpText("jumpCapture.landing") }
+                }
             } else {
                 jumpTechniqueText("technique.warning.noFlight").font(.headline)
             }
             jumpReading(jumpTechniqueText("technique.rate"), measures.fps, unit: .framesPerSecond)
-            if let takeoff = analysis.takeoffMs {
-                LabeledContent {
-                    timestamp(takeoff, times: analysis.timestampsMs, locale: locale)
-                } label: { jumpText("jumpCapture.takeoff") }
-            }
-            if let landing = analysis.contactMs {
-                LabeledContent {
-                    timestamp(landing, times: analysis.timestampsMs, locale: locale)
-                } label: { jumpText("jumpCapture.landing") }
-            }
         } header: {
             jumpTechniqueText(Test(rawValue: measures.test)?.title ?? "technique.jump")
         }
@@ -166,26 +166,28 @@ struct RecordedJumpView: View {
                 if analysis.truncated { jumpText("jumpCapture.truncated") }
             } header: { jumpText("jumpCapture.warnings") }
         }
-        if measures.kneeFlexionContactL != nil || measures.kneeFlexionContactR != nil ||
-            measures.kneeFlexionPeakL != nil || measures.kneeFlexionPeakR != nil ||
-            measures.fppaPeakL != nil || measures.fppaPeakR != nil {
+        if measures.hasFlight {
+            if measures.kneeFlexionContactL != nil || measures.kneeFlexionContactR != nil ||
+                measures.kneeFlexionPeakL != nil || measures.kneeFlexionPeakR != nil ||
+                measures.fppaPeakL != nil || measures.fppaPeakR != nil {
+                Section {
+                    jumpReading(jumpTechniqueText("technique.contactLeft"), measures.kneeFlexionContactL, unit: .degrees)
+                    jumpReading(jumpTechniqueText("technique.contactRight"), measures.kneeFlexionContactR, unit: .degrees)
+                    jumpReading(jumpTechniqueText("technique.peakLeft"), measures.kneeFlexionPeakL, unit: .degrees)
+                    jumpReading(jumpTechniqueText("technique.peakRight"), measures.kneeFlexionPeakR, unit: .degrees)
+                    jumpReading(jumpTechniqueText("technique.fppaLeft"), measures.fppaPeakL, unit: .degrees)
+                    jumpReading(jumpTechniqueText("technique.fppaRight"), measures.fppaPeakR, unit: .degrees)
+                    if (measures.kneeFlexionContactL ?? 0) >= 30 || (measures.kneeFlexionContactR ?? 0) >= 30 {
+                        jumpText("jumpCapture.bentLanding").foregroundStyle(.secondary)
+                    }
+                } header: { jumpText("jumpCapture.knees") }
+            }
             Section {
-                jumpReading(jumpTechniqueText("technique.contactLeft"), measures.kneeFlexionContactL, unit: .degrees)
-                jumpReading(jumpTechniqueText("technique.contactRight"), measures.kneeFlexionContactR, unit: .degrees)
-                jumpReading(jumpTechniqueText("technique.peakLeft"), measures.kneeFlexionPeakL, unit: .degrees)
-                jumpReading(jumpTechniqueText("technique.peakRight"), measures.kneeFlexionPeakR, unit: .degrees)
-                jumpReading(jumpTechniqueText("technique.fppaLeft"), measures.fppaPeakL, unit: .degrees)
-                jumpReading(jumpTechniqueText("technique.fppaRight"), measures.fppaPeakR, unit: .degrees)
-                if (measures.kneeFlexionContactL ?? 0) >= 30 || (measures.kneeFlexionContactR ?? 0) >= 30 {
-                    jumpText("jumpCapture.bentLanding").foregroundStyle(.secondary)
-                }
-            } header: { jumpText("jumpCapture.knees") }
+                jumpReading(jumpTechniqueText("technique.kneeAnkle"), measures.kneeAnkleRatio, unit: .ratio)
+                jumpReading(jumpTechniqueText("technique.asymmetry"), measures.flexionAsymmetryPct, unit: .percent)
+                jumpReading(jumpText("jumpCapture.quality"), measures.quality * 100, unit: .percent)
+            } header: { jumpText("jumpCapture.tracking") }
         }
-        Section {
-            jumpReading(jumpTechniqueText("technique.kneeAnkle"), measures.kneeAnkleRatio, unit: .ratio)
-            jumpReading(jumpTechniqueText("technique.asymmetry"), measures.flexionAsymmetryPct, unit: .percent)
-            jumpReading(jumpText("jumpCapture.quality"), measures.quality * 100, unit: .percent)
-        } header: { jumpText("jumpCapture.tracking") }
 
         Section {
             if clip != nil, analysis.timestampsMs.count >= 2 {

@@ -42,6 +42,38 @@ final class IntervalTimerTests: XCTestCase {
         XCTAssertEqual(stopwatch.elapsed(at: start + .seconds(40)), .seconds(20))
     }
 
+    func testCheckInOfferUsesActualElapsedTimeAndExcludesStandaloneRest() {
+        let start = ContinuousClock().now
+        var stopwatch = IntervalRun(plan: IntervalPlan(mode: .stopwatch), now: start)
+        stopwatch.togglePause(at: start + .seconds(29))
+        XCTAssertNil(stopwatch.checkInMinutes(at: start + .seconds(300)))
+        stopwatch.togglePause(at: start + .seconds(300))
+        stopwatch.stop(at: start + .seconds(301))
+        XCTAssertEqual(stopwatch.checkInMinutes(at: start + .seconds(301)), 1)
+
+        var amrap = IntervalRun(plan: IntervalPlan(mode: .amrap), now: start)
+        amrap.stop(at: start + .seconds(29) + .milliseconds(999))
+        XCTAssertNil(amrap.checkInMinutes(at: start + .seconds(200)))
+
+        var rest = IntervalRun(plan: IntervalPlan(mode: .rest, rest: 90), now: start)
+        rest.update(at: start + .seconds(90))
+        XCTAssertNil(rest.checkInMinutes(at: start + .seconds(90)))
+    }
+
+    func testAdjustAndPauseCannotReviveAnExpiredRest() {
+        let start = ContinuousClock().now
+        let expiredAt = start + .seconds(30) + .milliseconds(10)
+        var adjusted = IntervalRun(plan: IntervalPlan(mode: .rest, rest: 30), now: start)
+        adjusted.adjustRest(by: 15, at: expiredAt)
+        XCTAssertEqual(adjusted.status, .finished)
+        XCTAssertEqual(adjusted.elapsed(at: expiredAt), .seconds(30))
+
+        var paused = IntervalRun(plan: IntervalPlan(mode: .rest, rest: 30), now: start)
+        paused.togglePause(at: expiredAt)
+        XCTAssertEqual(paused.status, .finished)
+        XCTAssertEqual(paused.elapsed(at: expiredAt), .seconds(30))
+    }
+
     func testCueScheduleTracksFutureDeadlines() {
         let start = ContinuousClock().now
         var timer = IntervalRun(plan: IntervalPlan(mode: .intervals, work: 8, rest: 4, rounds: 2), now: start)

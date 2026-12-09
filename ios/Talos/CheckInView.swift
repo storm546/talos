@@ -3,7 +3,14 @@ import TalosCore
 
 struct CheckInView: View {
     let day: String
+    let additionalTrainingMinutes: Int?
     let didSave: () -> Void
+
+    init(day: String, additionalTrainingMinutes: Int? = nil, didSave: @escaping () -> Void) {
+        self.day = day
+        self.additionalTrainingMinutes = additionalTrainingMinutes
+        self.didSave = didSave
+    }
 
     @Environment(ClubAccount.self) private var account
     @Environment(\.dismiss) private var dismiss
@@ -30,6 +37,9 @@ struct CheckInView: View {
                 Section("checkIn.training") {
                     TextField("checkIn.minutes", value: $fields.trainingMinutes, format: .number)
                         .keyboardType(.numberPad)
+                    if additionalTrainingMinutes != nil, let minutes = fields.trainingMinutes, minutes > 600 {
+                        Text("timers.checkInLimit", tableName: "Timers").foregroundStyle(.secondary)
+                    }
                     Picker("checkIn.effort", selection: $fields.rpe) {
                         Text("checkIn.none").tag(nil as Int?)
                         ForEach(0...10, id: \.self) { score in
@@ -158,6 +168,10 @@ struct CheckInView: View {
             )
             guard !Task.isCancelled, account.sessionID == id else { return }
             fields = response.first ?? CheckInFields()
+            let recordedMinutes = fields.trainingMinutes ?? 0
+            if let additionalTrainingMinutes, (0...600).contains(recordedMinutes) {
+                fields.trainingMinutes = recordedMinutes + additionalTrainingMinutes
+            }
             loaded = true
         } catch {
             guard !Task.isCancelled, account.sessionID == id else { return }

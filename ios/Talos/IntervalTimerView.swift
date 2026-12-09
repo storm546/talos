@@ -16,7 +16,13 @@ struct IntervalTimerView: View {
         let minutes: Int
     }
 
+    private struct CheckInOffer: Hashable {
+        let day: String
+        let minutes: Int
+    }
+
     @Environment(\.locale) private var locale
+    @Environment(ClubAccount.self) private var account
     @AppStorage("timer.mode") private var mode = IntervalPlan.Mode.intervals
     @AppStorage("timer.work") private var work = 40
     @AppStorage("timer.rest") private var rest = 20
@@ -28,6 +34,7 @@ struct IntervalTimerView: View {
     @AppStorage("timer.presets") private var presetData = Data()
     @FocusState private var focusedInput: String?
     @State private var timer = RunningIntervals.shared
+    @State private var checkInOffer: CheckInOffer?
 
     private var minutes: Int { mode == .amrap ? amrapMinutes : emomMinutes }
     private var restSeconds: Int { mode == .rest ? restLength : rest }
@@ -65,6 +72,9 @@ struct IntervalTimerView: View {
             }
         }
         .navigationTitle(Text("timers.title", tableName: "Timers"))
+        .navigationDestination(item: $checkInOffer) { offer in
+            CheckInView(day: offer.day, additionalTrainingMinutes: offer.minutes) { timer.reset() }
+        }
         .toolbar {
             if focusedInput != nil {
                 ToolbarItemGroup(placement: .keyboard) {
@@ -179,6 +189,18 @@ struct IntervalTimerView: View {
                 LabeledContent {
                     Text(run.completedWork, format: .number).monospacedDigit()
                 } label: { title("timers.completed") }
+            }
+        }
+        if account.session?.user.role == "athlete", let minutes = run.checkInMinutes(at: timer.now) {
+            Section {
+                Button {
+                    checkInOffer = CheckInOffer(day: talosDay(), minutes: minutes)
+                } label: {
+                    Text("timers.log \(minutes)", tableName: "Timers").frame(minHeight: 44)
+                }
+                .accessibilityIdentifier("interval-timer-log")
+            } footer: {
+                title("timers.logNote")
             }
         }
         Section {
@@ -332,8 +354,9 @@ private func wholeSeconds(_ duration: Duration, roundedUp: Bool = false) -> Int 
 /// Keeps one timer for the app. A navigation change leaves it running.
 @MainActor
 @Observable
-private final class RunningIntervals {
+final class RunningIntervals {
     static let shared = RunningIntervals()
+    private static let alertPrefix = "talos.timer."
 
     private(set) var run: IntervalRun?
     private(set) var now = ContinuousClock().now
@@ -358,10 +381,16 @@ private final class RunningIntervals {
     }
 
     func togglePause() {
+        let previous = run?.status
         update { $0.togglePause(at: $1) }
         speech.stopSpeaking(at: .immediate)
         lastSecond = nil
-        if run?.status == .running { tick() } else { ticker?.cancel() }
+        if run?.status == .running {
+            tick()
+        } else {
+            ticker?.cancel()
+            if previous == .running, run?.status == .finished { transition() }
+        }
         reschedule()
     }
 
@@ -373,7 +402,13 @@ private final class RunningIntervals {
     }
 
     func adjustRest(by seconds: Int) {
+        let previous = run?.status
         update { $0.adjustRest(by: seconds, at: $1) }
+        if previous == .running, run?.status == .finished {
+            ticker?.cancel()
+            speech.stopSpeaking(at: .immediate)
+            transition()
+        }
         reschedule()
     }
 
@@ -463,6 +498,16 @@ private final class RunningIntervals {
         return bundle.localizedString(forKey: key, value: nil, table: "Timers")
     }
 
+    func removeOrphanedAlerts() async {
+        guard run == nil else { return }
+        let previous = schedule
+        let center = UNUserNotificationCenter.current()
+        let stale = await center.pendingNotificationRequests().map(\.identifier)
+            .filter { $0.hasPrefix(Self.alertPrefix) }
+        guard !Task.isCancelled, run == nil, schedule == previous else { return }
+        center.removePendingNotificationRequests(withIdentifiers: stale)
+    }
+
     private func reschedule() {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: alertIDs)
@@ -476,7 +521,7 @@ private final class RunningIntervals {
             guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true,
                   schedule == current, let run else { return }
             let stale = await center.pendingNotificationRequests()
-                .map(\.identifier).filter { $0.hasPrefix("talos.timer.") }
+                .map(\.identifier).filter { $0.hasPrefix(Self.alertPrefix) }
             guard schedule == current else { return }
             center.removePendingNotificationRequests(withIdentifiers: stale)
             let requestedAt = ContinuousClock().now
@@ -494,7 +539,7 @@ private final class RunningIntervals {
                 guard remaining > .zero else { continue }
                 let seconds = Double(remaining.components.seconds) + Double(remaining.components.attoseconds) / 1e18
                 let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, seconds), repeats: false)
-                let id = "talos.timer." + UUID().uuidString
+                let id = Self.alertPrefix + UUID().uuidString
                 alertIDs.append(id)
                 try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
                 if schedule != current { center.removePendingNotificationRequests(withIdentifiers: [id]) }
