@@ -12,13 +12,13 @@ enum TalosTool: String, CaseIterable, Hashable {
     case jumpHistory = "jump_history"
     case scanFood = "scan_food"
     case mealText = "ai_entry"
-    case weight, leaderboard, sessions, rom, balance, photo, recipes, cook
+    case weight, leaderboard, sessions, rom, balance, photo, recipes, cook, plans
 
     var tab: TalosTab {
         switch self {
         case .today, .readiness, .checkin, .feedback: .today
         case .jump, .form, .formHistory, .jumpHistory, .cardio, .rom, .balance: .technique
-        case .timer, .calculators, .yoga, .workout, .records, .load: .training
+        case .timer, .calculators, .yoga, .workout, .records, .load, .plans: .training
         case .nutrition, .scanFood, .photo, .mealText, .recipes, .cook: .food
         case .body, .weight, .leaderboard, .sessions: .profile
         }
@@ -28,7 +28,7 @@ enum TalosTool: String, CaseIterable, Hashable {
         switch self {
         case .leaderboard, .sessions:
             return role == nil ? .signIn : .open
-        case .feedback, .readiness, .checkin, .formHistory, .jumpHistory, .workout, .scanFood, .body, .records, .load, .weight, .photo, .mealText, .recipes, .cook:
+        case .feedback, .readiness, .checkin, .formHistory, .jumpHistory, .workout, .scanFood, .body, .records, .load, .weight, .photo, .mealText, .recipes, .cook, .plans:
             if role == "athlete" { return .open }
             return role == nil ? .signIn : .athleteRequired
         default:

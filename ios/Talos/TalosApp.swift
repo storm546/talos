@@ -126,6 +126,7 @@ private struct TalosTabs: View {
             case .yoga: YogaPracticeView()
             case .checkin: CheckInView(day: route.day) {}
             case .workout: StrengthWorkoutView()
+            case .plans: WeekOverviewView()
             case .records: AthleteRecordsView()
             case .load: TrainingLoadView()
             case .scanFood: FoodBarcodeView(day: route.day)
