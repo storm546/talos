@@ -18,10 +18,20 @@ struct LocalPhoto: Transferable {
     }
 
     static func jpegForProgressPhoto(_ bytes: Data) throws -> Data {
+        try jpeg(bytes, maxPixels: 1_600, quality: 0.88)
+    }
+
+    static func jpegForMealPhoto(_ bytes: Data) throws -> Data {
+        let image = try jpeg(bytes, maxPixels: 1_600, quality: 0.82)
+        if image.count <= 2 * 1_024 * 1_024 { return image }
+        return try jpeg(bytes, maxPixels: 1_000, quality: 0.75)
+    }
+
+    private static func jpeg(_ bytes: Data, maxPixels: Int, quality: Double) throws -> Data {
         let options: [String: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways as String: true,
             kCGImageSourceCreateThumbnailWithTransform as String: true,
-            kCGImageSourceThumbnailMaxPixelSize as String: 1_600,
+            kCGImageSourceThumbnailMaxPixelSize as String: maxPixels,
             kCGImageSourceShouldCache as String: false
         ]
         let buffer = NSMutableData()
@@ -32,7 +42,7 @@ struct LocalPhoto: Transferable {
             throw Failure.unreadable
         }
         // Encode the transformed pixels only. Source location and other metadata never enter the stored photo.
-        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality as String: 0.88] as CFDictionary)
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality as String: quality] as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { throw Failure.unreadable }
         return buffer as Data
     }

@@ -11,14 +11,14 @@ enum TalosTool: String, Hashable {
     case formHistory = "form_history"
     case jumpHistory = "jump_history"
     case scanFood = "scan_food"
-    case weight, leaderboard, sessions, rom, balance
+    case weight, leaderboard, sessions, rom, balance, photo
 
     var tab: TalosTab {
         switch self {
         case .today, .readiness, .checkin, .feedback: .today
         case .jump, .form, .formHistory, .jumpHistory, .cardio, .rom, .balance: .technique
         case .timer, .calculators, .yoga, .workout, .records, .load: .training
-        case .nutrition, .scanFood: .food
+        case .nutrition, .scanFood, .photo: .food
         case .body, .weight, .leaderboard, .sessions: .profile
         }
     }
@@ -27,7 +27,7 @@ enum TalosTool: String, Hashable {
         switch self {
         case .leaderboard, .sessions:
             return role == nil ? .signIn : .open
-        case .feedback, .readiness, .checkin, .formHistory, .jumpHistory, .workout, .scanFood, .body, .records, .load, .weight:
+        case .feedback, .readiness, .checkin, .formHistory, .jumpHistory, .workout, .scanFood, .body, .records, .load, .weight, .photo:
             if role == "athlete" { return .open }
             return role == nil ? .signIn : .athleteRequired
         default:

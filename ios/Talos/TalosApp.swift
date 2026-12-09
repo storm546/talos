@@ -129,6 +129,7 @@ private struct TalosTabs: View {
             case .records: AthleteRecordsView()
             case .load: TrainingLoadView()
             case .scanFood: FoodBarcodeView(day: route.day)
+            case .photo: MealPhotoView(day: route.day)
             case .feedback: AthleteFeedbackView()
             case .leaderboard: ClubLeaderboardView()
             case .sessions: ClubTestSessionsView()

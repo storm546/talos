@@ -18,6 +18,7 @@ public final class FoodLogQueue {
         public let nameBg: String?
         public let nameEn: String?
         public fileprivate(set) var copyFromDay: String? = nil
+        public fileprivate(set) var photoEntryIDs: [String]? = nil
         public fileprivate(set) var rejection: Int?
         let body: Data
     }
@@ -133,6 +134,19 @@ public final class FoodLogQueue {
                                 nameEn: nil, copyFromDay: meal.day, body: body), for: session)
     }
 
+    public func enqueueMealPhoto(_ draft: ReviewedMealPhoto, for session: ClubSession) throws -> Entry {
+        let picked = draft.rows.filter(\.picked)
+        guard AthleteWeightHistory.date(draft.day) != nil, (1...15).contains(picked.count),
+              Set(picked.map(\.id)).count == picked.count else { throw QueueError.invalidQuickEntry }
+        let id = draft.id.uuidString.lowercased()
+        if let prior = try entries(for: session).first(where: { $0.id == id }) { return prior }
+        let values = try picked.map { try $0.payload(day: draft.day, meal: draft.meal) }
+        let body = try JSONSerialization.data(withJSONObject: ["entries": values], options: .sortedKeys)
+        return try append(Entry(id: id, day: draft.day, meal: draft.meal, grams: nil, kcal: nil, nameBg: nil,
+                                nameEn: nil, photoEntryIDs: picked.map { $0.id.uuidString.lowercased() }, body: body),
+                          for: session)
+    }
+
     public func retryAfterConsent(_ entry: Entry, for session: ClubSession) throws {
         guard !isSending(for: session) else { throw QueueError.sending }
         let url = try file(for: session)
@@ -179,6 +193,15 @@ public final class FoodLogQueue {
 
     private static func submit(_ entry: Entry, _ session: ClubSession) async throws {
         let api = ClubAPI(server: session.server)
+        if let ids = entry.photoEntryIDs {
+            let rows: [NutritionDiary.Entry] = try await api.request("/api/food-logs/batch", method: "POST",
+                                                                     token: session.token, body: entry.body)
+            guard rows.count == ids.count, Set(rows.compactMap(\.submissionID)) == Set(ids),
+                  rows.allSatisfy({ $0.id > 0 && $0.athleteId == session.user.id && $0.day == entry.day && $0.meal == entry.meal }) else {
+                throw ClubError.invalidResponse
+            }
+            return
+        }
         if entry.copyFromDay != nil {
             let rows: [NutritionDiary.Entry] = try await api.request("/api/food-logs/copy", method: "POST",
                                                                      token: session.token, body: entry.body)
