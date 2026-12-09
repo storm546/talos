@@ -173,6 +173,12 @@ private extension RecordedJumpAnalyzer {
         let displayOrientation = try imageOrientation(transform)
         let limit = min(seconds, clipLimit)
         let limitTime = CMTime(seconds: limit, preferredTimescale: 1_000_000_000)
+        if let captureRate = try await androidCaptureRate(asset, url: url) {
+            let playbackRate = try sampleRate(asset: asset, track: track, limit: limitTime)
+            guard abs(captureRate - playbackRate) <= 0.03 * playbackRate else {
+                throw RecordedJumpError.unsupportedTiming
+            }
+        }
 
         let options = PoseLandmarkerOptions()
         options.baseOptions.modelAssetPath = model
@@ -269,6 +275,54 @@ private extension RecordedJumpAnalyzer {
         return RecordedPoseClip(duration: seconds, aspect: converter.aspect, frames: frames)
     }
 
+    static func androidCaptureRate(_ asset: AVURLAsset, url: URL) async throws -> Double? {
+        let key = "com.android.capture.fps"
+        let metadata = try? await asset.loadMetadata(for: .quickTimeMetadata)
+        try Task.checkCancellation()
+        for item in metadata ?? [] where item.key as? String == key || item.identifier?.rawValue == "mdta/" + key {
+            let numeric = (try? await item.load(.numberValue))?.doubleValue
+            let string = try? await item.load(.stringValue)
+            if let value = numeric ?? string.flatMap({ Double($0) }), value.isFinite && value > 0 {
+                return value
+            }
+        }
+        // Some Android MP4s put the IEEE-754 value in moov/meta without exposing it through AVFoundation metadata.
+        return AndroidCaptureMetadata.read(url, key: key)
+    }
+
+    static func sampleRate(asset: AVAsset, track: AVAssetTrack, limit: CMTime) throws -> Double {
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+        output.alwaysCopiesSampleData = false
+        reader.timeRange = CMTimeRange(start: .zero, duration: limit)
+        guard reader.canAdd(output) else { throw RecordedJumpError.invalidClip }
+        reader.add(output)
+        guard reader.startReading() else { throw RecordedJumpError.invalidClip }
+        defer {
+            if reader.status == .reading { reader.cancelReading() }
+        }
+
+        // Compressed frames may arrive in decode order. Use the actual presentation span, including all samples.
+        var times = Set<CMTime>()
+        var first = limit
+        var last = CMTime.zero
+        while let sample = output.copyNextSampleBuffer() {
+            try Task.checkCancellation()
+            let time = CMSampleBufferGetPresentationTimeStamp(sample)
+            guard time.isNumeric else { throw RecordedJumpError.unsupportedTiming }
+            if time >= .zero && time < limit && times.insert(time).inserted {
+                first = min(first, time)
+                last = max(last, time)
+            }
+        }
+        try Task.checkCancellation()
+        let rate = Double(times.count - 1) / (last - first).seconds
+        guard reader.status != .failed, reader.status != .cancelled, times.count >= 2, (10...480).contains(rate) else {
+            throw RecordedJumpError.unsupportedTiming
+        }
+        return rate
+    }
+
     static func imageOrientation(_ transform: CGAffineTransform) throws -> CGImagePropertyOrientation {
         // AVFoundation's display matrix uses a downward screen axis. CIImage applies the equivalent EXIF orientation.
         let candidates: [(CGFloat, CGFloat, CGFloat, CGFloat, CGImagePropertyOrientation)] = [
@@ -329,6 +383,82 @@ private extension RecordedJumpAnalyzer {
         case .auto: auto
         case .front: front
         case .side: side
+        }
+    }
+}
+
+/// Reads the Android float metadata even when AVFoundation doesn't recognize its QuickTime key.
+private enum AndroidCaptureMetadata {
+    static func read(_ url: URL, key: String) -> Double? {
+        guard let file = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? file.close() }
+        guard let length = try? file.seekToEnd(), let moov = box("moov", in: 0..<length, file: file),
+              let meta = box("meta", in: moov, file: file), meta.count >= 4
+        else { return nil }
+        let children = (meta.lowerBound + 4)..<meta.upperBound
+        guard let keys = box("keys", in: children, file: file), keys.count >= 8,
+              let count = read32(at: keys.lowerBound + 4, file: file), count <= 4096,
+              let items = box("ilst", in: children, file: file)
+        else { return nil }
+        var offset = keys.lowerBound + 8
+        for index in 0..<count {
+            guard offset + 8 <= keys.upperBound, let size = read32(at: offset, file: file), size >= 8,
+                  UInt64(size) <= keys.upperBound - offset
+            else { return nil }
+            if Int(size) == key.utf8.count + 8,
+               let name = bytes(Int(size) - 4, at: offset + 4, file: file),
+               name == Data(("mdta" + key).utf8),
+               let item = box(index + 1, in: items, file: file),
+               let value = box("data", in: item, file: file), value.count >= 12,
+               read32(at: value.lowerBound, file: file) == 23,
+               let bits = read32(at: value.lowerBound + 8, file: file) {
+                let rate = Double(Float(bitPattern: bits))
+                return rate.isFinite && rate > 0 ? rate : nil
+            }
+            offset += UInt64(size)
+        }
+        return nil
+    }
+
+    private static func box(_ type: String, in bounds: Range<UInt64>, file: FileHandle) -> Range<UInt64>? {
+        let code = type.utf8.reduce(UInt32.zero) { ($0 << 8) | UInt32($1) }
+        return box(code, in: bounds, file: file)
+    }
+
+    private static func box(_ type: UInt32, in bounds: Range<UInt64>, file: FileHandle) -> Range<UInt64>? {
+        var offset = bounds.lowerBound
+        while bounds.upperBound - offset >= 8 {
+            guard let header = bytes(8, at: offset, file: file) else { return nil }
+            let shortSize = UInt64(header.prefix(4).reduce(UInt32.zero) { ($0 << 8) | UInt32($1) })
+            let code = header.suffix(4).reduce(UInt32.zero) { ($0 << 8) | UInt32($1) }
+            let headerSize: UInt64 = shortSize == 1 ? 16 : 8
+            let remaining = bounds.upperBound - offset
+            let size: UInt64
+            switch shortSize {
+            case 0: size = remaining
+            case 1:
+                guard remaining >= 16, let large = bytes(8, at: offset + 8, file: file) else { return nil }
+                size = large.reduce(UInt64.zero) { ($0 << 8) | UInt64($1) }
+            default: size = shortSize
+            }
+            guard size >= headerSize, size <= remaining else { return nil }
+            if code == type { return (offset + headerSize)..<(offset + size) }
+            offset += size
+        }
+        return nil
+    }
+
+    private static func read32(at offset: UInt64, file: FileHandle) -> UInt32? {
+        bytes(4, at: offset, file: file)?.reduce(UInt32.zero) { ($0 << 8) | UInt32($1) }
+    }
+
+    private static func bytes(_ count: Int, at offset: UInt64, file: FileHandle) -> Data? {
+        do {
+            try file.seek(toOffset: offset)
+            guard let data = try file.read(upToCount: count), data.count == count else { return nil }
+            return data
+        } catch {
+            return nil
         }
     }
 }
