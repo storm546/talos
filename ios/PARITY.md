@@ -68,7 +68,7 @@ References include `GettingStarted.kt`, `StarterConditions.kt`, `Body.kt`, `Assi
 
 ### Workout guides, private exercises and supersets inventory
 
-Status from the source and recent commits. None of it has run on a signed device, and CI run 48428077562 (head `d6520c7`) was still in progress when checked: `preflight` passed, while `iphone` was compiling and had not run the XCTest or UI test steps. Treat the items below as unverified in the simulator until that run completes with a recorded result.
+Status from the source and recent commits. None of it has run on a signed device. CI run 48428077562 completed successfully for the effective day plan journey. The first guest exercise guide search run failed, and the following commit (`30bc9ef`) keeps the library search field always visible. The new guide search result is not recorded yet. CI run 48425297327 passed the workout template tests. The Swift package last reported 151 tests passing before the starter workout model was added. That count has not been refreshed since.
 
 - **Offline guide library.** `ExerciseGuideUITests` searches the bundled library offline. Simulator result pending.
 - **Signed-in workout guides.** Active workout exercises link to their guide only when the cached catalogue verifies the exercise as shared (`80eed8d`), so a private exercise with a colliding name never opens a built-in guide. Programs and recorded form also link guides (`27dab66`). No test selects this check in the workout screen yet.
@@ -77,6 +77,10 @@ Status from the source and recent commits. None of it has run on a signed device
 - **Today widget.** Projection, privacy, language and midnight rules have Swift tests. Rendering, App Group sharing, first-unlock protection and timeline delivery are unverified. The checklist is in the [README](README.md#today-widget).
 
 ### Evidence from the 9 December continuation
+
+- Pending simulator evidence: `StarterWorkoutUITests` opens the guest starter link on Today, starts the 5-minute routine, advances one movement, relaunches through the same Today link and confirms the resumed step, then ends the session and opens the untracked route, which shows no start, done, skip or end controls. It has no simulator result yet.
+- Athlete data export and the sleep history journey have only been exercised against a disposable HTTPS club. Neither has a signed-device result.
+- The Today widget still needs physical validation of rendering, App Group sharing, first-unlock protection and timeline delivery.
 
 - Track strength workout can open a private or club template and reuse its set counts, loads, previous values, rest intervals, and supersets. Completed workouts can be saved as private templates. Athletes can preview club programs in English or Bulgarian and add their workout days to private templates. Both disposable HTTPS club revisions retained the workout’s template ID, kept saved templates private, and added no extra templates when adopting a program twice. The public fixture also reused the original template ID after a simulated lost save acknowledgement. The focused simulator workflow runs both entry points.
 
