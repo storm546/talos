@@ -1,0 +1,7 @@
+"widget.title" = "Talos Today";
+"widget.description" = "Readiness, check-in and nutrition for today.";
+"widget.readiness.none" = "No readiness yet";
+"widget.checkin.done" = "Checked in";
+"widget.checkin.todo" = "Check-in pending";
+"widget.checkin.open" = "Check in";
+"widget.empty" = "Open Talos to update today.";
