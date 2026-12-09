@@ -4,7 +4,7 @@ import XCTest
 final class TrainingLoadSessionUITests: XCTestCase {
     @MainActor
     func testAthleteLogsManualSessionAndConfirmsRestDay() throws {
-        let fixture = try AuthenticatedFixture()
+        let fixture = try AuthenticatedFixture(self)
         let app = fixture.app
         app.launch()
         defer { fixture.restoreGuest() }

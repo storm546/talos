@@ -20,7 +20,7 @@ final class TalosToolUITests: XCTestCase {
 
     @MainActor
     func testCheckInURLContinuesAfterSignIn() throws {
-        let fixture = try AuthenticatedFixture()
+        let fixture = try AuthenticatedFixture(self)
         let app = fixture.app
         app.launch()
         defer { fixture.restoreGuest() }
@@ -28,15 +28,7 @@ final class TalosToolUITests: XCTestCase {
         let link = try XCTUnwrap(URL(string: "talos://tool/checkin"))
         app.open(link)
         let server = app.textFields["Club server URL"]
-        XCTAssertTrue(server.waitForExistence(timeout: 10))
-        let expected = try XCTUnwrap(ProcessInfo.processInfo.environment["TALOS_TEST_SERVER_URL"])
-        _ = try XCTUnwrap(server.value as? String == expected ? expected : nil)
-        let email = app.textFields["Email"]
-        email.tap()
-        email.typeText("athlete1@demo.test")
-        let password = app.secureTextFields["Password"]
-        password.tap()
-        password.typeText("demo1234\n")
+        try fixture.submitSignIn(athlete: 1)
 
         let checkIn = app.navigationBars["Check in"]
         XCTAssertTrue(checkIn.waitForExistence(timeout: 15))
