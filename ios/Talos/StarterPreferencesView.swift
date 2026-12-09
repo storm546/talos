@@ -5,18 +5,19 @@ private func prefsText(_ key: LocalizedStringKey) -> Text { Text(key, tableName:
 
 /// Local Get started form. Nothing leaves the phone; the owner only picks which saved bucket is used.
 struct StarterPreferencesView: View {
-    @Environment(ClubAccount.self) private var account
     @State private var draft = StarterPreferences()
     @State private var query = ""
     @State private var confirmingClear = false
     @State private var saved = false
 
-    /// Set by a future club lane that reports the athlete is a minor; it overrides the chosen age.
+    private let owner: String?
+    /// Overrides the chosen age when the club reports the athlete is a minor.
     private let clubMinor: Bool
 
-    init(clubMinor: Bool = false) { self.clubMinor = clubMinor }
-
-    private var owner: String? { account.session?.owner }
+    init(owner: String?, clubMinor: Bool = false) {
+        self.owner = owner
+        self.clubMinor = clubMinor
+    }
 
     private var shownTopics: [StarterTopic] {
         let term = query.trimmingCharacters(in: .whitespaces)
@@ -72,7 +73,6 @@ struct StarterPreferencesView: View {
             Button(role: .cancel) {} label: { prefsText("prefs.cancel") }
         } message: { prefsText("prefs.clear.message") }
         .onAppear(perform: reload)
-        .onChange(of: owner) { reload() }
         .onChange(of: clubMinor) { applyClub() }
     }
 
