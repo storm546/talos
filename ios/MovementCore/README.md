@@ -4,7 +4,7 @@ The standalone Gradle project compiles the same movement implementation as Andro
 
 ## Build and test
 
-Use JDK 17. On macOS, select Xcode 26.4 for Kotlin/Native 2.4 and install the iOS simulator runtime to run the Apple Silicon simulator test. From the repository root:
+The [iOS build script](../test-simulator.sh) builds and links this framework into the Talos app. Use JDK 17 and Xcode 26.4 or 26.4.1 with an iOS simulator runtime. To test the movement core independently from the repository root:
 
 ```sh
 ./gradlew --no-daemon :core:test
@@ -12,12 +12,12 @@ Use JDK 17. On macOS, select Xcode 26.4 for Kotlin/Native 2.4 and install the iO
 ./gradlew --no-daemon -p ios/MovementCore iosSimulatorArm64Test assembleTalosMovementReleaseXCFramework
 ```
 
-The JVM tests and device arm64 Kotlin library compilation can run on Linux. Simulator tests and framework linking require macOS. The static framework is written to `ios/MovementCore/build/XCFrameworks/release/TalosMovement.xcframework`. It contains device arm64 and simulator arm64 and x86_64 slices. Link the framework to the iOS target without embedding it and import `TalosMovement` in Swift.
+The JVM tests and device arm64 Kotlin library compilation can run on Linux. Simulator tests and framework linking require macOS. The static framework is written to `ios/MovementCore/build/XCFrameworks/release/TalosMovement.xcframework`. It contains device arm64 and simulator arm64 and x86_64 slices. The Xcode target links the correct slice without embedding the library. Xcode app builds refresh the framework through Gradle, and the simulator script assembles it once before launching the app tests. Import `TalosMovement` in Swift.
 
 ## Capture adapter
 
 Use the Android MediaPipe landmark order and handedness. A `Frame` needs 33 image landmarks (normalised with y down) and 33 world landmarks (hip-centred metres) with per-landmark visibility. Give each frame its increasing presentation timestamp in milliseconds. Pass the oriented frame's width divided by its height as the aspect. For a processed frame with no pose, pass 33 zero-visibility landmarks for each array, as Android does. Keep the original timestamps when frames drop so analysis can refuse uncertain edges.
 
-Use `MovementAnalysis.shared` for jump, manual flight review and imported form. The jump core expects `cmj` or `drop_jump`; readiness uses the CMJ calculation and the separate server upload tag. Manual review must send both selected frame timestamps. For live form use one `FormStream` per set, feed frames in timestamp order, then finalise once for the offline recount and warnings. The jump and form entry points report validation errors to Swift with `throws`. Submit only the derived result via the existing server contract. Videos, pose landmarks and GPS fixes stay on the phone.
+The Swift interface is generated from the Kotlin Objective-C exports. `MovementAnalysis.shared` provides `jump(frames:test:aspect:view:)`, `reviewJump(frames:test:aspect:view:takeoffMs:landingMs:)`, and `form(frames:exercise:side:aspect:view:)`. Use `jumpJson(analysis:)` and `formJson(metrics:)` for the derived metric contracts. The jump core expects `cmj` or `drop_jump`; readiness uses the CMJ calculation and the separate server upload tag. Manual review must send both selected frame timestamps. For live form use one `FormStream` per set, feed frames in timestamp order, then finalise once for the offline recount and warnings. The jump and form entry points report validation errors to Swift with `throws`. Submit only the derived result via the existing server contract. Videos, pose landmarks and GPS fixes stay on the phone.
 
 The JVM and simulator smoke tests cover framework-source compilation, embedded assets and an analysed synthetic jump. Comparing the complete Apple camera pipeline and movement outputs against Android still requires the reference clips and devices described in [the parity checklist](../PARITY.md).
