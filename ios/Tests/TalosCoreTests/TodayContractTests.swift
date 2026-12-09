@@ -3,6 +3,31 @@ import XCTest
 @testable import TalosCore
 
 final class TodayContractTests: XCTestCase {
+    func testTodayPrimaryActionFollowsDraftRestPlansAndCheckInPriority() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        func summary(_ fields: String) throws -> TodaySummary {
+            try decoder.decode(TodaySummary.self, from: Data("""
+            {"day":"2026-12-09","findings":[] ,\(fields)}
+            """.utf8))
+        }
+        let rest = try summary(#""adjustment":{"mode":"rest"}"#)
+        XCTAssertEqual(rest.primaryAction(hasDraft: true), .resumeWorkout)
+        XCTAssertEqual(rest.primaryAction(hasDraft: false), .viewRest)
+        let lighter = try summary(#""plan":{"items":[{"plan_id":5}],"adjusted":"lighter","logged":false}"#)
+        XCTAssertEqual(lighter.primaryAction(hasDraft: false), .startLighter)
+        let more = try summary(#""plan":{"items":[{"plan_id":5}],"more":1}"#)
+        XCTAssertEqual(more.primaryAction(hasDraft: false), .choosePlan)
+        let multiple = try summary(#""plan":{"items":[{"plan_id":5},{"plan_id":6}]}"#)
+        XCTAssertEqual(multiple.primaryAction(hasDraft: false), .choosePlan)
+        let scheduled = try summary(#""plan":{"items":[{"plan_id":5},{"plan_id":5}]}"#)
+        XCTAssertEqual(scheduled.primaryAction(hasDraft: false), .startPlan)
+        let logged = try summary(#""plan":{"items":[{"plan_id":5}],"logged":true},"checkin":{"done":true,"out_of":25}"#)
+        XCTAssertEqual(logged.primaryAction(hasDraft: false), .openWorkouts)
+        let empty = try summary(#""plan":null"#)
+        XCTAssertEqual(empty.primaryAction(hasDraft: false), .checkIn)
+    }
+
     func testBriefingValidatesTheDayAndPreservesCurrentAndStaleResults() throws {
         let decoder = JSONDecoder()
         let ready = try decoder.decode(TodayBriefing.self, from: Data("""

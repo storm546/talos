@@ -18,6 +18,7 @@
 "strength.previous %lld" = "Предишен път: %lld повторения";
 "strength.previousLoaded %lld %@" = "Предишен път: %lld повторения с %@ кг";
 "strength.planChanged" = "Планът за днес не е актуален. Отворете тренировката отново, за да го обновите.";
+"strength.offlinePlan" = "Тренировката започна по плана, запазен на устройството.";
 "strength.reps" = "Повторения";
 "strength.load" = "Тежест (кг), по желание";
 "strength.effort" = "Усещане за усилие (RPE), по желание";

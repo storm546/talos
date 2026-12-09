@@ -1,6 +1,21 @@
 import Foundation
 
+public enum TodayPrimaryAction: Hashable, Sendable {
+    case resumeWorkout, viewRest, choosePlan, startLighter, startPlan, checkIn, openWorkouts
+}
+
 public struct TodaySummary: Decodable, Sendable {
+    struct Plan: Decodable, Sendable {
+        struct Item: Decodable, Sendable { let planId: Int }
+        let items: [Item]
+        let more: Int?
+        let logged: Bool?
+        let adjusted: String?
+    }
+
+    struct Adjustment: Decodable, Sendable {
+        let mode: String?
+    }
     public struct Readiness: Decodable, Sendable {
         public struct Factor: Decodable, Identifiable, Sendable {
             public struct Baseline: Decodable, Sendable {
@@ -92,10 +107,23 @@ public struct TodaySummary: Decodable, Sendable {
     public let day: String
     public let readiness: Readiness?
     public let checkin: CheckIn?
+    let plan: Plan?
+    let adjustment: Adjustment?
     public let nutrition: Nutrition?
     public let training: Training?
     public let weight: Weight?
     public let findings: [Finding]
+
+    public func primaryAction(hasDraft: Bool) -> TodayPrimaryAction {
+        if hasDraft { return .resumeWorkout }
+        let mode = adjustment?.mode ?? plan?.adjusted
+        if mode == "rest" { return .viewRest }
+        if let plan, plan.logged != true, !plan.items.isEmpty {
+            if Set(plan.items.map(\.planId)).count > 1 || (plan.more ?? 0) > 0 { return .choosePlan }
+            return mode == "lighter" ? .startLighter : .startPlan
+        }
+        return checkin?.done == true ? .openWorkouts : .checkIn
+    }
 }
 
 public struct CheckInFields: Codable, Equatable, Sendable {

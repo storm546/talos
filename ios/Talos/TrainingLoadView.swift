@@ -4,6 +4,8 @@ import TalosCore
 
 @MainActor
 struct TrainingLoadView: View {
+    var offerRestFor: String? = nil
+
     private struct Request: Equatable {
         let session: UUID
         let day: String
@@ -45,6 +47,7 @@ struct TrainingLoadView: View {
     @State private var confirms = false
     @State private var mutation: Task<Void, Never>?
     @State private var notice: LocalizedStringKey?
+    @State private var offeredRest = false
 
     private var request: Request { Request(session: account.sessionID, day: talosDay(date), revision: revision) }
 
@@ -82,6 +85,12 @@ struct TrainingLoadView: View {
         .task(id: selected) { await fetchSessions(selected) }
         .task(id: account.sessionID) { reloadPending(owner: account.sessionID) }
         .onChange(of: selected.day) { _, _ in notice = nil }
+        .onChange(of: sessions?.0) { _, loaded in
+            guard !offeredRest, offerRestFor == selected.day, loaded == selected,
+                  TrainingLoadSessionWrite.canLog(on: selected.day) else { return }
+            offeredRest = true
+            if !restExists(selected), mutation == nil, !confirms { ask(.rest(selected.day)) }
+        }
         .sheet(isPresented: $editor) {
             TrainingLoadSessionEditor(day: selected.day) { entry in try enqueue(entry, selected: selected) }
         }

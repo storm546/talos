@@ -25,6 +25,7 @@ public final class StrengthWorkoutJournal {
     private let onServerChange: (ClubSession) -> Void
     private var sending = Set<UUID>()
     private var serverRevisions: [String: Int] = [:]
+    private var draftPresence: [String: Bool] = [:]
 
     public init(onServerChange: @escaping (ClubSession) -> Void = { _ in },
                 fileForSession: @escaping (ClubSession) throws -> URL) {
@@ -37,6 +38,11 @@ public final class StrengthWorkoutJournal {
     }
 
     public func isSending(_ id: UUID) -> Bool { sending.contains(id) }
+
+    public func hasDraft(for session: ClubSession) -> Bool {
+        guard session.user.role == "athlete", session.user.id > 0 else { return false }
+        return draftPresence[session.owner] ?? ((try? shelf(for: session).draft) != nil)
+    }
 
     public func shelf(for session: ClubSession) throws -> Shelf {
         do {
@@ -211,5 +217,9 @@ public final class StrengthWorkoutJournal {
         let options: Data.WritingOptions = [.atomic]
         #endif
         try JSONEncoder().encode(shelf).write(to: file(session), options: options)
+        let hasDraft = shelf.draft != nil
+        if draftPresence[session.owner] != hasDraft {
+            draftPresence[session.owner] = hasDraft
+        }
     }
 }

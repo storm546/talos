@@ -64,6 +64,8 @@ References include `GettingStarted.kt`, `StarterConditions.kt`, `Body.kt`, `Assi
 
 ### Evidence from the 9 December continuation
 
+- Today’s primary action follows the Android order for drafts, rest, prescribed training, and check-ins. A single prescription opens directly as a draft. Multiple plans still require a choice. Starting or resuming only occurs after the user taps the action, and logging rest still requires confirmation. Swift tests cover the priority and reloading the draft.
+
 - Today requests the club’s daily briefing separately and expands the full text on demand. The client recognizes stale responses and shows a protected saved copy on connection failure. The server continues to decide when a briefing can be generated. Swift tests cover response validation and invalidation on sign-out.
 
 - The Today workout link opens the current prescription and starts a draft with the plan’s exercises, sets, reps, and loads. An existing draft takes precedence. The Swift package tests cover draft preservation, the plan ID on saved sets, and eviction of a protected offline plan on invalidation or sign-out. Cached plans require the same athlete, server, date, and language. Disposable HTTPS clubs on both the public and stage server revisions passed lighter, rest, restore, and retry checks. The simulator journey uses a synthetic prescription available any weekday.

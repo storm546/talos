@@ -18,6 +18,7 @@
 "strength.previous %lld" = "Last time: %lld reps";
 "strength.previousLoaded %lld %@" = "Last time: %lld reps at %@ kg";
 "strength.planChanged" = "Today’s plan is out of date. Reopen the workout to refresh it.";
+"strength.offlinePlan" = "Started from the plan saved on this device.";
 "strength.reps" = "Reps";
 "strength.load" = "Load (kg), optional";
 "strength.effort" = "Perceived effort (RPE), optional";

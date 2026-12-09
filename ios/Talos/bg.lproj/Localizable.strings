@@ -37,6 +37,13 @@
 "today.weight" = "Последно тегло (кг)";
 "today.checkIn" = "Дневен отчет";
 "today.editCheckIn" = "Редактирайте дневния отчет";
+"today.resumeWorkout" = "Продължете тренировката";
+"today.viewRest" = "Вижте почивния ден";
+"today.chooseWorkout" = "Изберете тренировка за днес";
+"today.startLighter" = "Започнете по-лека тренировка";
+"today.startPlan" = "Започнете тренировката за днес";
+"today.openWorkouts" = "Отворете тренировките";
+"today.logRest" = "Запишете почивния ден";
 "today.error" = "Данните за днес не можаха да се обновят.";
 "today.dashboard" = "Отворете клубното табло";
 "readiness.good" = "Добре";
