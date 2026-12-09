@@ -316,11 +316,11 @@ private struct TechniqueEntryDetail: View {
     }
 }
 
-private func techniqueText(_ key: LocalizedStringKey) -> Text {
+func techniqueText(_ key: LocalizedStringKey) -> Text {
     Text(key, tableName: "Technique")
 }
 
-private func techniqueMeasurement(_ value: Double, unit: String, locale: Locale) -> Text {
+func techniqueMeasurement(_ value: Double, unit: String, locale: Locale) -> Text {
     let number = value.formatted(.number.precision(.fractionLength(0...2)).locale(locale))
     return switch unit {
     case "cm": techniqueText("technique.units.cm \(number)")
@@ -368,7 +368,7 @@ private func localDayLabel(_ day: String, locale: Locale) -> String {
     return (try? iso.parse(day))?.formatted(localized) ?? day
 }
 
-private func warningLabel(_ warning: String) -> LocalizedStringKey {
+func warningLabel(_ warning: String) -> LocalizedStringKey {
     switch warning {
     case "low_fps": "technique.warning.lowRate"
     case "low_visibility": "technique.warning.visibility"
@@ -380,7 +380,7 @@ private func warningLabel(_ warning: String) -> LocalizedStringKey {
     }
 }
 
-private func repStatus(_ status: String) -> LocalizedStringKey {
+func repStatus(_ status: String) -> LocalizedStringKey {
     switch status {
     case "complete": "technique.complete"
     case "partial": "technique.partial"
@@ -388,7 +388,7 @@ private func repStatus(_ status: String) -> LocalizedStringKey {
     }
 }
 
-private func repReason(_ reason: String) -> LocalizedStringKey {
+func repReason(_ reason: String) -> LocalizedStringKey {
     switch reason {
     case "below_min_depth": "technique.reason.depth"
     case "incomplete_start": "technique.reason.start"

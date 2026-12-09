@@ -60,7 +60,7 @@ struct RecordedJumpAnalysis: Sendable {
     var timestampsMs: [Int64] { clip.frames.map(\.milliseconds) }
 }
 
-fileprivate struct RecordedPoseClip: Sendable {
+struct RecordedPoseClip: Sendable {
     struct Point: Sendable {
         let x: Float
         let y: Float
@@ -78,12 +78,26 @@ fileprivate struct RecordedPoseClip: Sendable {
     let duration: Double
     let aspect: Float
     let frames: [PoseFrame]
+
+    #if TALOS_CAMERA
+    func movementFrames() throws -> [TalosMovement.Frame] {
+        func landmark(_ point: Point) -> TalosMovement.Landmark {
+            TalosMovement.Landmark(x: point.x, y: point.y, z: point.z, visibility: point.visibility)
+        }
+
+        return try frames.map { pose in
+            try Task.checkCancellation()
+            return TalosMovement.Frame(tMs: pose.milliseconds, landmarks: pose.image.map(landmark),
+                                       worldLandmarks: pose.world.map(landmark))
+        }
+    }
+    #endif
 }
 
 enum RecordedJumpAnalyzer {
     static var isAvailable: Bool {
         #if TALOS_CAMERA
-        Bundle.main.url(forResource: "pose_landmarker_heavy", withExtension: "task") != nil
+        RecordedPoseVideo.modelPath != nil
         #else
         false
         #endif
@@ -94,16 +108,16 @@ enum RecordedJumpAnalyzer {
         #if TALOS_CAMERA
         try Task.checkCancellation()
         guard test == "cmj" || test == "drop_jump", url.isFileURL else { throw RecordedJumpError.invalidClip }
-        guard let model = Bundle.main.path(forResource: "pose_landmarker_heavy", ofType: "task") else {
+        guard let model = RecordedPoseVideo.modelPath else {
             throw RecordedJumpError.unavailable
         }
         let work = Task.detached(priority: .userInitiated) {
-            let clip = try await readClip(url, model: model, progress: progress)
+            let clip = try await RecordedPoseVideo.readClip(url, model: model, purpose: .jump, progress: progress)
             let result = try measure(clip, test: test, view: view)
             progress(1)
             return result
         }
-        return try await awaitWork(work)
+        return try await RecordedPoseVideo.awaitWork(work)
         #else
         throw RecordedJumpError.unavailable
         #endif
@@ -117,7 +131,7 @@ enum RecordedJumpAnalyzer {
             try measure(recorded.clip, test: recorded.metrics.test, view: recorded.view,
                         edges: (takeoffMs, landingMs))
         }
-        return try await awaitWork(work)
+        return try await RecordedPoseVideo.awaitWork(work)
         #else
         throw RecordedJumpError.unavailable
         #endif
@@ -125,11 +139,17 @@ enum RecordedJumpAnalyzer {
 }
 
 #if TALOS_CAMERA
-private extension RecordedJumpAnalyzer {
-    static var clipLimit: Double { 10 }
-    static var landmarkCount: Int { 33 }
-    typealias Point = RecordedPoseClip.Point
-    typealias PoseFrame = RecordedPoseClip.PoseFrame
+enum RecordedPoseVideo {
+    enum Purpose {
+        case jump, form
+
+        var clipLimit: Double { self == .jump ? 10 : 60 }
+    }
+
+    static var modelPath: String? { Bundle.main.path(forResource: "pose_landmarker_heavy", ofType: "task") }
+    private static let landmarkCount = 33
+    private typealias Point = RecordedPoseClip.Point
+    private typealias PoseFrame = RecordedPoseClip.PoseFrame
 
     static func awaitWork<Value: Sendable>(_ task: Task<Value, Error>) async throws -> Value {
         try await withTaskCancellationHandler {
@@ -141,7 +161,8 @@ private extension RecordedJumpAnalyzer {
         }
     }
 
-    static func readClip(_ url: URL, model: String, progress: @Sendable (Double) -> Void) async throws -> RecordedPoseClip {
+    static func readClip(_ url: URL, model: String, purpose: Purpose,
+                         progress: @Sendable (Double) -> Void) async throws -> RecordedPoseClip {
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         let duration: CMTime
         let track: AVAssetTrack
@@ -163,6 +184,7 @@ private extension RecordedJumpAnalyzer {
 
         let seconds = duration.seconds
         guard duration.isNumeric, seconds.isFinite, seconds > 0 else { throw RecordedJumpError.invalidClip }
+        if purpose == .form && seconds > purpose.clipLimit { throw RecordedFormError.clipTooLong }
         // An edit that changes the time scale changes the measured duration of every motion in that segment.
         let retimed = segments.contains { segment in
             guard !segment.isEmpty else { return false }
@@ -172,7 +194,7 @@ private extension RecordedJumpAnalyzer {
         }
         guard !retimed else { throw RecordedJumpError.unsupportedTiming }
         let displayOrientation = try imageOrientation(transform)
-        let limit = min(seconds, clipLimit)
+        let limit = min(seconds, purpose.clipLimit)
         let limitTime = CMTime(seconds: limit, preferredTimescale: 1_000_000_000)
         if let captureRate = try await androidCaptureRate(asset, url: url) {
             let playbackRate = try sampleRate(asset: asset, track: track, limit: limitTime)
@@ -219,6 +241,7 @@ private extension RecordedJumpAnalyzer {
         let absent = Array(repeating: Point(x: 0, y: 0, z: 0, visibility: 0), count: landmarkCount)
         var converter: OrientedPoseImage?
         var frames: [PoseFrame] = []
+        var foundPose = false
         var visibleLeftLeg = 0
         var visibleRightLeg = 0
         var lastReported = -1.0
@@ -264,8 +287,11 @@ private extension RecordedJumpAnalyzer {
                         Point(x: $0.x, y: $0.y, z: $0.z, visibility: $0.visibility?.floatValue ?? 0)
                     }
                     frames.append(PoseFrame(time: time, milliseconds: milliseconds, image: points, world: worldPoints))
-                    if hasVisibleLeg(points, hip: 23) { visibleLeftLeg += 1 }
-                    if hasVisibleLeg(points, hip: 24) { visibleRightLeg += 1 }
+                    foundPose = true
+                    if purpose == .jump {
+                        if hasVisibleLeg(points, hip: 23) { visibleLeftLeg += 1 }
+                        if hasVisibleLeg(points, hip: 24) { visibleRightLeg += 1 }
+                    }
                 } else {
                     frames.append(PoseFrame(time: time, milliseconds: milliseconds, image: absent, world: absent))
                 }
@@ -284,7 +310,7 @@ private extension RecordedJumpAnalyzer {
         guard frames.count >= 2, (10...480).contains(exactFPS) else { throw RecordedJumpError.unsupportedTiming }
         // The shared core requires ten angle frames with an observed hip, knee and ankle. A lone
         // detector hit on a background pattern cannot meet that minimum even in a one-leg side view.
-        guard max(visibleLeftLeg, visibleRightLeg) >= 10 else {
+        if purpose == .jump && max(visibleLeftLeg, visibleRightLeg) < 10 {
             #if DEBUG && targetEnvironment(simulator)
             Logger(subsystem: "cloud.stormlabs.talos", category: "jump").debug(
                 "Insufficient tracked frames: left \(visibleLeftLeg), right \(visibleRightLeg), total \(frames.count)"
@@ -292,10 +318,11 @@ private extension RecordedJumpAnalyzer {
             #endif
             throw RecordedJumpError.noPerson
         }
+        guard foundPose else { throw RecordedJumpError.noPerson }
         return RecordedPoseClip(duration: seconds, aspect: converter.aspect, frames: frames)
     }
 
-    static func hasVisibleLeg(_ points: [Point], hip: Int) -> Bool {
+    private static func hasVisibleLeg(_ points: [Point], hip: Int) -> Bool {
         [hip, hip + 2, hip + 4].allSatisfy { points[$0].visibility >= 0.5 }
     }
 
@@ -309,7 +336,7 @@ private extension RecordedJumpAnalyzer {
         #endif
     }
 
-    static func androidCaptureRate(_ asset: AVURLAsset, url: URL) async throws -> Double? {
+    private static func androidCaptureRate(_ asset: AVURLAsset, url: URL) async throws -> Double? {
         let key = "com.android.capture.fps"
         let metadata = try? await asset.loadMetadata(for: .quickTimeMetadata)
         try Task.checkCancellation()
@@ -324,7 +351,7 @@ private extension RecordedJumpAnalyzer {
         return AndroidCaptureMetadata.read(url, key: key)
     }
 
-    static func sampleRate(asset: AVAsset, track: AVAssetTrack, limit: CMTime) throws -> Double {
+    private static func sampleRate(asset: AVAsset, track: AVAssetTrack, limit: CMTime) throws -> Double {
         let reader = try AVAssetReader(asset: asset)
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
         output.alwaysCopiesSampleData = false
@@ -357,7 +384,7 @@ private extension RecordedJumpAnalyzer {
         return rate
     }
 
-    static func imageOrientation(_ transform: CGAffineTransform) throws -> CGImagePropertyOrientation {
+    private static func imageOrientation(_ transform: CGAffineTransform) throws -> CGImagePropertyOrientation {
         // AVFoundation's display matrix uses a downward screen axis. CIImage applies the equivalent EXIF orientation.
         let candidates: [(CGFloat, CGFloat, CGFloat, CGFloat, CGImagePropertyOrientation)] = [
             (1, 0, 0, 1, .up), (0, 1, -1, 0, .right), (-1, 0, 0, -1, .down), (0, -1, 1, 0, .left)
@@ -370,19 +397,13 @@ private extension RecordedJumpAnalyzer {
         // A mirrored or non-orthogonal track would invalidate the anatomical side or measurement geometry.
         throw RecordedJumpError.unsupportedOrientation
     }
+}
 
+private extension RecordedJumpAnalyzer {
     static func measure(_ clip: RecordedPoseClip, test: String, view: RecordedJumpViewAngle,
                         edges: (Int64, Int64)? = nil) throws -> RecordedJumpAnalysis {
         try Task.checkCancellation()
-        func landmark(_ point: Point) -> TalosMovement.Landmark {
-            TalosMovement.Landmark(x: point.x, y: point.y, z: point.z, visibility: point.visibility)
-        }
-
-        let frames = try clip.frames.map { pose in
-            try Task.checkCancellation()
-            return TalosMovement.Frame(tMs: pose.milliseconds, landmarks: pose.image.map(landmark),
-                                       worldLandmarks: pose.world.map(landmark))
-        }
+        let frames = try clip.movementFrames()
         let core = MovementAnalysis.shared
         var stage = "resolve camera view"
         do {
@@ -403,7 +424,7 @@ private extension RecordedJumpAnalyzer {
             let metrics = try decoder.decode(RecordedJumpMetrics.self, from: data)
             try Task.checkCancellation()
             return RecordedJumpAnalysis(metrics: metrics, metricsJSON: data, duration: clip.duration,
-                                        truncated: clip.duration > clipLimit, aspect: clip.aspect,
+                                        truncated: clip.duration > RecordedPoseVideo.Purpose.jump.clipLimit, aspect: clip.aspect,
                                         sampleTimes: clip.frames.map(\.time),
                                         takeoffMs: analysis.takeoffMs?.int64Value, contactMs: analysis.contactMs?.int64Value,
                                         flightTimeMinMs: analysis.flightTimeMinMs?.int64Value,
@@ -412,7 +433,7 @@ private extension RecordedJumpAnalyzer {
                                         suggestedLandingMs: analysis.learnedSuggestion?.landingMs, clip: clip, view: view)
         } catch {
             try Task.checkCancellation()
-            diagnostic(error, stage: stage)
+            RecordedPoseVideo.diagnostic(error, stage: stage)
             throw RecordedJumpError.analysisUnavailable
         }
     }

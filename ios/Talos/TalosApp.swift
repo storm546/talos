@@ -52,6 +52,7 @@ private struct TechniqueView: View {
             } else {
                 List {
                     importJump
+                    importForm
                     Text("technique.guest").foregroundStyle(.secondary)
                 }
             }
@@ -59,9 +60,23 @@ private struct TechniqueView: View {
         .navigationTitle("tab.technique")
         .toolbar {
             if account.session?.user.role == "athlete" {
-                ToolbarItem(placement: .topBarLeading) { importJump }
+                ToolbarItemGroup(placement: .topBarLeading) {
+                    importJump.labelStyle(.iconOnly)
+                    importForm.labelStyle(.iconOnly)
+                }
             }
         }
+    }
+
+    private var importForm: some View {
+        NavigationLink {
+            RecordedFormCatalogueView()
+        } label: {
+            Label {
+                Text("recordedForm.title", tableName: "RecordedForm")
+            } icon: { Image(systemName: "figure.strengthtraining.traditional") }
+        }
+        .accessibilityIdentifier("recorded-form-link")
     }
 
     private var importJump: some View {
