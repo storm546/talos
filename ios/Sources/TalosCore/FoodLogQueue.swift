@@ -134,9 +134,9 @@ public final class FoodLogQueue {
                                 nameEn: nil, copyFromDay: meal.day, body: body), for: session)
     }
 
-    public func enqueueMealPhoto(_ draft: ReviewedMealPhoto, for session: ClubSession) throws -> Entry {
+    public func enqueueMealReview(_ draft: ReviewedMeal, for session: ClubSession) throws -> Entry {
         let picked = draft.rows.filter(\.picked)
-        guard AthleteWeightHistory.date(draft.day) != nil, (1...15).contains(picked.count),
+        guard AthleteWeightHistory.date(draft.day) != nil, (1...20).contains(picked.count),
               Set(picked.map(\.id)).count == picked.count else { throw QueueError.invalidQuickEntry }
         let id = draft.id.uuidString.lowercased()
         if let prior = try entries(for: session).first(where: { $0.id == id }) { return prior }

@@ -146,6 +146,28 @@ public struct NutritionDiary: Sendable {
             case lastGrams, lastServingLabel, lastQuantity, servings
         }
 
+        init(recipe: NutritionRecipe) {
+            storedId = recipe.foodId
+            catalogId = nil
+            nameBg = recipe.name
+            nameEn = recipe.name
+            brand = nil
+            barcode = nil
+            source = "recipe"
+            clubId = recipe.clubId
+            ownerId = recipe.ownerId
+            kcal = recipe.per100g.kcal
+            proteinG = recipe.per100g.proteinG
+            carbsG = recipe.per100g.carbsG
+            fatG = recipe.per100g.fatG
+            lastGrams = nil
+            lastServingLabel = nil
+            lastQuantity = nil
+            servings = [Serving(label: "100 g", grams: 100, unit: nil),
+                        Serving(label: "serving", grams: recipe.servingGrams, unit: "serving"),
+                        Serving(label: "recipe", grams: recipe.totalGrams, unit: "recipe")]
+        }
+
         public var id: Reference? {
             if let storedId, storedId > 0 { return .stored(storedId) }
             if let catalogId, !catalogId.isEmpty { return .catalog(catalogId) }

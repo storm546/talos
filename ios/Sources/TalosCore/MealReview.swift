@@ -18,7 +18,7 @@ public struct MealPhotoSuggestion: Decodable, Sendable {
     public let source: Source?
 }
 
-public struct ReviewedMealPhoto: Codable, Equatable, Sendable {
+public struct ReviewedMeal: Codable, Equatable, Sendable {
     public struct Row: Codable, Equatable, Identifiable, Sendable {
         public let id: UUID
         public var name: String
@@ -49,6 +49,21 @@ public struct ReviewedMealPhoto: Codable, Equatable, Sendable {
             picked = foodId != nil || catalogId != nil || (suggestion.kcal ?? 0) > 0
         }
 
+        fileprivate init(_ suggestion: MealTextSuggestion, language: String) {
+            id = UUID()
+            name = suggestion.text
+            grams = String(suggestion.grams)
+            picked = false
+            let estimate = suggestion.estimatePer100g
+            kcalPer100 = String(estimate.calories)
+            proteinPer100 = String(estimate.protein)
+            carbsPer100 = String(estimate.carbs)
+            fatPer100 = String(estimate.fat)
+            source = .estimate
+            confidence = nil
+            if let match = suggestion.match { replace(with: match, language: language) }
+        }
+
         public var matchesFood: Bool { foodId != nil || catalogId != nil }
 
         public mutating func replace(with food: NutritionDiary.Food, language: String) {
@@ -76,7 +91,7 @@ public struct ReviewedMealPhoto: Codable, Equatable, Sendable {
                 Double(string.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: "."))
             }
             var json: [String: Any] = ["day": day, "meal": meal.rawValue, "client_id": id.uuidString.lowercased()]
-            guard let amount = number(grams), (1...5_000).contains(amount) else { throw ClubError.invalidResponse }
+            guard let amount = number(grams), (0.1...5_000).contains(amount) else { throw ClubError.invalidResponse }
             if let foodId, foodId > 0 {
                 json["food_id"] = foodId
                 json["grams"] = amount
@@ -105,14 +120,69 @@ public struct ReviewedMealPhoto: Codable, Equatable, Sendable {
     public var rows: [Row]
 
     public init(day: String, meal: NutritionDiary.Meal, suggestions: [MealPhotoSuggestion], language: String) {
+        self.init(day: day, meal: meal, rows: suggestions.map { Row($0, language: language) })
+    }
+
+    fileprivate init(day: String, meal: NutritionDiary.Meal, rows: [Row]) {
         id = UUID()
         self.day = day
         self.meal = meal
-        rows = suggestions.map { Row($0, language: language) }
+        self.rows = rows
+    }
+}
+
+private struct MealTextSuggestion: Decodable {
+    struct Estimate: Decodable {
+        let calories: Double
+        let protein: Double
+        let carbs: Double
+        let fat: Double
+    }
+
+    struct Entry: Decodable {
+        let day: String
+        let meal: NutritionDiary.Meal
+    }
+
+    let text: String
+    let grams: Double
+    let estimatePer100g: Estimate
+    let match: NutritionDiary.Food?
+    let entry: Entry
+
+    private enum CodingKeys: String, CodingKey {
+        case text, grams, match, entry
+        case estimatePer100g = "estimatePer100G"
+    }
+}
+
+struct MealTextProposal: Decodable {
+    fileprivate let items: [MealTextSuggestion]
+    let estimated: Bool
+
+    func review(day: String, meal: NutritionDiary.Meal, language: String) throws -> ReviewedMeal {
+        guard estimated, items.count <= 20, items.allSatisfy({ item in
+            item.entry.day == day && item.entry.meal == meal && (0.1...5_000).contains(item.grams)
+                && !item.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && (item.match == nil || item.match?.id != nil)
+        }) else { throw ClubError.invalidResponse }
+        return ReviewedMeal(day: day, meal: meal, rows: items.map { ReviewedMeal.Row($0, language: language) })
     }
 }
 
 public extension ClubAPI {
+    func analyseMealText(_ text: String, day: String, meal: NutritionDiary.Meal,
+                         language: String, session: ClubSession) async throws -> ReviewedMeal {
+        struct TextRequest: Encodable { let text: String; let day: String; let meal: NutritionDiary.Meal }
+        let description = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard session.server == server, session.user.role == "athlete", AthleteWeightHistory.date(day) != nil,
+              (1...500).contains(description.unicodeScalars.count) else { throw ClubError.invalidResponse }
+        let body = try JSONEncoder().encode(TextRequest(text: description, day: day, meal: meal))
+        let result: MealTextProposal = try await request("/api/me/nutrition/ai-parse", method: "POST",
+                                                         token: session.token, body: body)
+        return try result.review(day: day, meal: meal, language: language)
+    }
+
     func analyseMealPhoto(_ jpeg: Data, meal: NutritionDiary.Meal, session: ClubSession) async throws -> [MealPhotoSuggestion] {
         struct PhotoRequest: Encodable { let imageJpegBase64: String; let meal: NutritionDiary.Meal }
         struct Response: Decodable { let items: [MealPhotoSuggestion]; let meal: NutritionDiary.Meal; let estimated: Bool }
