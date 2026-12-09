@@ -4,10 +4,12 @@ on:
   push:
     paths:
       - 'ios/**'
+      - 'core/src/main/**'
       - '.github/workflows/ios.yml'
   pull_request:
     paths:
       - 'ios/**'
+      - 'core/src/main/**'
       - '.github/workflows/ios.yml'
   workflow_dispatch:
 
@@ -36,3 +38,19 @@ jobs:
           SIMULATOR_UDID=$(xcrun simctl create Talos-iPhone-17 com.apple.CoreSimulator.SimDeviceType.iPhone-17 com.apple.CoreSimulator.SimRuntime.iOS-26-4)
           export SIMULATOR_UDID
           ./test-simulator.sh
+
+  movement:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test the movement engine on Apple Silicon and link its XCFramework
+        run: |
+          ./gradlew --no-daemon --max-workers=2 -p ios/MovementCore \
+            iosSimulatorArm64Test assembleTalosMovementReleaseXCFramework
