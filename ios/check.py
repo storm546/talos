@@ -23,6 +23,10 @@ TEXT_CALL = re.compile(r'\b(\w+Text)\("([\w.-]+)"\)')
 TABLE_CALL = re.compile(r'\bText\("([\w.-]+)",\s*tableName: "(\w+)"\)')
 PUBLIC_TYPE = re.compile(r"^public (?:(?:final|indirect) )?(?:struct|enum|class|actor|protocol|typealias) ([A-Z]\w+)", re.M)
 SWIFT_IMPORT = re.compile(r"^[^\S\n]*(?:(?:@\w+|public|package|internal|fileprivate|private) +)*import +", re.M)
+TYPE_DECLARATION = re.compile(
+    r"^[^\S\n]*((?:(?:@\w+(?:\([^)\n]*\))?|public|open|internal|fileprivate|private|package|final|indirect)[^\S\n]+)*)"
+    r"(?:struct|enum|class|actor|protocol|typealias)[^\S\n]+([A-Z]\w*)", re.M)
+CONDITIONAL = re.compile(r"^[^\S\n]*#(if|endif)\b", re.M)
 SWIFT_TRIVIA = re.compile(r'//[^\n]*|/\*[\s\S]*?\*/|"""[\s\S]*?"""|' + STRING)
 
 
@@ -168,6 +172,41 @@ def check_core_imports(*, fix=False):
     return errors
 
 
+def top_level_types(source, *, public_only=False):
+    """Yield (name, line) for common single-line, unconditional top-level type declarations."""
+    code = SWIFT_TRIVIA.sub(lambda match: re.sub(r"[^\r\n]", " ", match[0]), source)
+    for match in TYPE_DECLARATION.finditer(code):
+        before = code[:match.start()]
+        if before.count("{") != before.count("}") or re.search(r"\b(?:file)?private\b", match[1]):
+            continue
+        if public_only and not re.search(r"\b(?:public|open)\b", match[1]):
+            continue
+        conditions = [m[1] for m in CONDITIONAL.finditer(before)]
+        if conditions.count("if") != conditions.count("endif"):
+            continue  # conditional declarations are ambiguous; skip them
+        yield match[2], code.count("\n", 0, match.start(2)) + 1
+
+
+def check_duplicate_types():
+    """Report top-level types declared twice in a module or shadowing a public TalosCore type."""
+    core = {name for path in (IOS / "Sources" / "TalosCore").rglob("*.swift")
+            for name, _ in top_level_types(path.read_text(encoding="utf-8-sig"), public_only=True)}
+    modules = [(IOS / folder, True) for folder in ("Talos", "AppTests", "UITests")]
+    modules += [(path, False) for path in sorted((IOS / "Sources").glob("*")) if path.is_dir()]
+    errors = []
+    for folder, is_client in modules:
+        seen = {}
+        for path in sorted(folder.rglob("*.swift")):
+            for name, line in top_level_types(path.read_bytes().decode("utf-8-sig")):
+                if name in seen:
+                    errors.append(f"{path}:{line}: duplicate type {name} (also {seen[name]})")
+                else:
+                    seen[name] = f"{path}:{line}"
+                    if is_client and name in core:
+                        errors.append(f"{path}:{line}: type {name} shadows TalosCore.{name}")
+    return errors
+
+
 def xctests_in(source):
     declarations = XCTEST_CLASS.split(source)
     for name, body in zip(declarations[1::2], declarations[2::2]):
@@ -260,7 +299,7 @@ def main():
                 parser.exit(1, "\n".join(report) + "\n")
             print("Authenticated iOS tests passed.")
             return
-        errors = check_localizations(fix=options.fix) + check_core_imports(fix=options.fix)
+        errors = check_localizations(fix=options.fix) + check_core_imports(fix=options.fix) + check_duplicate_types()
         journeys = authenticated_tests()
         if errors:
             parser.exit(1, "\n".join(errors) + "\n")

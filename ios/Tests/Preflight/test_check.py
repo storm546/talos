@@ -103,6 +103,39 @@ class PreflightTests(unittest.TestCase):
             self.assertEqual(check.check_core_imports(fix=True), [])
             self.assertEqual(source.read_bytes(), expected)
 
+    def test_duplicate_top_level_types_are_reported(self):
+        with tempfile.TemporaryDirectory() as root, patch.object(check, "IOS", Path(root)):
+            core = Path(root) / "Sources" / "TalosCore"
+            other = Path(root) / "Sources" / "Other"
+            app = Path(root) / "Talos"
+            tests = Path(root) / "AppTests"
+            for folder in (core, other, app, tests):
+                folder.mkdir(parents=True)
+            (core / "Starter.swift").write_text(
+                "public struct StarterTopic {}\n"
+                "#if DEBUG\npublic struct CoreFlagged {}\n#endif\n"
+            )
+            (other / "Starter.swift").write_text("struct Shared {}\n")
+            (tests / "Starter.swift").write_text("struct Shared {}\n")
+            (app / "A.swift").write_text(
+                "struct Local {\n    struct Nested {}\n}\n"
+                'let text = "struct Quoted {}" // struct Commented {}\n'
+                "private struct Hidden {}\n"
+                "#if DEBUG\nstruct Flagged {}\n#endif\n"
+                "public struct StarterTopic {}\n"
+            )
+            (app / "B.swift").write_text(
+                "enum Other {\n    struct Local {}\n}\n"
+                "private struct Hidden {}\n"
+                "#if !DEBUG\nstruct Flagged {}\n#endif\n"
+                "final class Local {}\n"
+                "struct CoreFlagged {}\n"
+            )
+            errors = check.check_duplicate_types()
+            self.assertEqual(len(errors), 2, errors)
+            self.assertIn("A.swift:9: type StarterTopic shadows TalosCore.StarterTopic", errors[0])
+            self.assertIn("B.swift:8: duplicate type Local (also", errors[1])
+
     def test_targeted_retry_requires_the_selected_method(self):
         selection = "TalosUITests/ExampleUITests/testFailedJourney"
         test = {"nodeType": "Test Case", "name": "testFailedJourney()", "result": "Passed"}
