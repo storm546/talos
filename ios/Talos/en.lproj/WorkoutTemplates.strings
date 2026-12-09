@@ -12,7 +12,7 @@
 "templates.start" = "Start workout";
 "templates.save" = "Save as template";
 "templates.saved" = "Private workout template saved.";
-"templates.saveFailed" = "Couldn’t confirm the template was saved. Check Workout templates before trying again.";
+"templates.saveFailed" = "Couldn’t confirm the template was saved. Try again.";
 "programs.title" = "Workout programs";
 "programs.empty" = "No workout programs are available.";
 "programs.loadFailed" = "Couldn’t load the workout programs.";
