@@ -74,12 +74,12 @@ struct StrengthWorkoutView: View {
                     if let draft {
                         editor(draft)
                     } else {
+                        Button(action: begin) { strengthText("strength.start") }
+                            .accessibilityIdentifier("strength-start")
                         if let session = account.session {
                             EffectiveDayPlanSection(session: session, start: begin(plan:id:))
                                 .id(account.sessionID)
                         }
-                        Button(action: begin) { strengthText("strength.start") }
-                            .accessibilityIdentifier("strength-start")
                         if let workout = (completed ?? pending.last)?.reflectionWorkout, let session = account.session {
                             WorkoutReflectionAfterSection(workout: workout, session: session, sessionID: account.sessionID)
                                 .id(workout.id)
