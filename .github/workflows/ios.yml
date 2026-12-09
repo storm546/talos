@@ -6,7 +6,7 @@ on:
     paths:
       - 'ios/**'
       - 'core/src/main/**'
-      - 'core/src/test/resources/learned/**'
+      - 'core/src/test/resources/**'
       - 'app/src/main/assets/pose_landmarker_*.task'
       - 'app/src/androidTest/assets/*.mp4'
       - 'server/**'
@@ -17,7 +17,7 @@ on:
     paths:
       - 'ios/**'
       - 'core/src/main/**'
-      - 'core/src/test/resources/learned/**'
+      - 'core/src/test/resources/**'
       - 'app/src/main/assets/pose_landmarker_*.task'
       - 'app/src/androidTest/assets/*.mp4'
       - 'server/**'
