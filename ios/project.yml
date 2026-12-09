@@ -61,7 +61,25 @@ targets:
     scheme:
       gatherCoverageData: false
       testTargets:
+        - TalosAppTests
         - TalosUITests
+  TalosAppTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - AppTests
+      - path: ../app/src/androidTest/assets/reordered.mp4
+        buildPhase: resources
+      - path: ../app/src/androidTest/assets/slowmotion.mp4
+        buildPhase: resources
+    dependencies:
+      - target: Talos
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cloud.stormlabs.talos.ios.apptests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Talos.app/Talos"
+        BUNDLE_LOADER: "$(TEST_HOST)"
   TalosUITests:
     type: bundle.ui-testing
     platform: iOS
