@@ -1,7 +1,10 @@
 import SwiftUI
 import TalosCore
+import UIKit
 
 struct TodayView: View {
+    private struct CheckInDay: Hashable { let day: String }
+
     @Environment(ClubAccount.self) private var account
     @Environment(\.locale) private var locale
     @Environment(\.colorScheme) private var colorScheme
@@ -32,9 +35,7 @@ struct TodayView: View {
                             Button("common.retry") { revision += 1 }
                         }
                         if loading && summary == nil { ProgressView() }
-                        NavigationLink {
-                            CheckInView(day: day) { revision += 1 }
-                        } label: {
+                        NavigationLink(value: CheckInDay(day: day)) {
                             Label(summary?.checkin?.done == true ? "today.editCheckIn" : "today.checkIn",
                                   systemImage: "list.bullet.clipboard")
                                 .padding(.vertical, 6)
@@ -63,6 +64,9 @@ struct TodayView: View {
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { date = Date(); revision += 1 }
                 }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+                    date = Date()
+                }
             } else {
                 List {
                     Section {
@@ -89,6 +93,9 @@ struct TodayView: View {
         .background(colorScheme == .dark ? Color(red: 0.071, green: 0.075, blue: 0.082) :
                         Color(red: 0.906, green: 0.898, blue: 0.878))
         .navigationTitle("tab.today")
+        .navigationDestination(for: CheckInDay.self) { selected in
+            CheckInView(day: selected.day) { revision += 1 }
+        }
     }
 
     private func readinessPanel(_ readiness: TodaySummary.Readiness) -> some View {

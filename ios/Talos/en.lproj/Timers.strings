@@ -40,3 +40,6 @@
 "timers.again" = "New timer";
 "timers.ten" = "Ten seconds left";
 "timers.keyboardDone" = "Done";
+"timers.log %lld" = "Log %lld min as conditioning";
+"timers.logNote" = "This adds the timer’s minutes to your check-in. Review the total and effort before saving.";
+"timers.checkInLimit" = "A check-in accepts a maximum of 600 training minutes. Adjust the total before saving.";

@@ -71,6 +71,20 @@ def test_replay_after_bulk_erasure_for_every_offline_post(api, auth, monkeypatch
         assert all(isinstance(row[0], bytes) and len(row[0]) == 32 for row in erased)
 
 
+def test_copy_retry_ignores_ordinary_food_ids_with_the_same_prefix(api, auth):
+    client, _ = api
+    athlete = auth("athlete1")
+    assert client.post("/api/food-logs", json=food("source-food"), headers=athlete).status_code == 201
+    unrelated = client.post("/api/food-logs", json=food("copy-id:note"), headers=athlete)
+    assert unrelated.status_code == 201
+    copy = {"from_day": day(), "to_day": day(-1), "client_id": "copy-id"}
+    first = client.post("/api/food-logs/copy", json=copy, headers=athlete)
+    assert first.status_code == 201
+    assert all(row["day"] == day(-1) for row in first.json())
+    retry = client.post("/api/food-logs/copy", json=copy, headers=athlete)
+    assert retry.status_code == 200 and retry.json() == first.json()
+
+
 def test_batch_rollback_and_unaccepted_keys_remain_usable(api, auth):
     client, _ = api
     athlete = auth("athlete1")

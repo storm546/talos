@@ -1523,6 +1523,13 @@ def install(app, h):
             audit(db, user["id"], "food_logs_batch", user["id"], {"count": len(rows)})
             return rows
 
+    def copied_food_log_ids(db, athlete_id, copy_id):
+        # The range uses the client ID index. The parser excludes unrelated IDs sharing that prefix.
+        rows = db.execute(
+            "SELECT id, client_id FROM food_logs WHERE athlete_id = ? AND client_id >= ? AND client_id < ? ORDER BY id",
+            (athlete_id, copy_id + ":", copy_id + ";"))
+        return (row["id"] for row in rows if offline_receipts.food_copy_id(row["client_id"]) == copy_id)
+
     @app.post("/api/food-logs/copy", status_code=201, dependencies=[Depends(current_user)])
     def copy_food_logs(body: FoodLogCopy, request: Request, db=Depends(get_db)):
         """Copy a day (or one meal) to another day (or meal); a repeated client_id returns the first copy."""
@@ -1531,9 +1538,7 @@ def install(app, h):
             need_consent(user, "meals")
             if body.client_id is not None:
                 offline_receipts.accept(db, user["id"], "food_copy", body.client_id)
-                done = [r["id"] for r in db.execute(
-                    "SELECT id FROM food_logs WHERE athlete_id = ? AND client_id >= ? AND client_id < ? ORDER BY id",
-                    (user["id"], body.client_id + ":", body.client_id + ";"))]
+                done = list(copied_food_log_ids(db, user["id"], body.client_id))
                 if done:
                     return JSONResponse(status_code=200, content=[log_row(db, user["id"], i) for i in done])
             check_log_day(body.to_day)

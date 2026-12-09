@@ -10,6 +10,7 @@ struct TalosApp: App {
     var body: some Scene {
         WindowGroup {
             TalosTabs()
+                .task { await RunningIntervals.shared.removeOrphanedAlerts() }
                 .id(account.sessionID)
                 .environment(account)
                 .environment(\.locale, language == "system" ? .autoupdatingCurrent : Locale(identifier: language))

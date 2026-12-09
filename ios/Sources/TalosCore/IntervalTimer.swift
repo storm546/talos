@@ -85,6 +85,13 @@ public struct IntervalRun: Sendable {
         max(.zero, start.duration(to: finish ?? pause ?? now))
     }
 
+    /// Matches the Android check-in offer, rounding actual elapsed time to the nearest minute.
+    public func checkInMinutes(at now: ContinuousClock.Instant) -> Int? {
+        guard status == .finished, plan.mode != .rest else { return nil }
+        let minutes = (elapsed(at: now).components.seconds + 30) / 60
+        return (1...600).contains(minutes) ? Int(minutes) : nil
+    }
+
     public func remaining(at now: ContinuousClock.Instant) -> Duration {
         guard status != .finished, phase != nil else { return .zero }
         return max(.zero, (pause ?? now).duration(to: deadline))

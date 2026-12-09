@@ -17,7 +17,7 @@ final class HealthDataTests: XCTestCase {
         let preview = HealthPreview(
             now: now, calendar: calendar,
             restingHeartRate: [sample(65, at: "2026-07-11T07:59:59Z"), sample(59.5, at: "2026-07-12T06:00:00Z")],
-            hrvSDNN: [sample(42.4, at: "2026-07-12T01:00:00Z")],
+            hrvSDNN: [sample(42.4, at: "2026-07-12T01:00:00Z"), sample(0, at: "2026-07-12T07:00:00Z")],
             weight: [sample(72, at: "2026-07-11T20:59:59Z"), sample(73.123, at: "2026-07-11T21:00:00Z")],
             steps: 0
         )

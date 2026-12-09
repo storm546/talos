@@ -18,6 +18,11 @@ def digest(athlete_id, family, client_id):
     return hashlib.sha256(f"{athlete_id}\0{family}\0{client_id}".encode()).digest()
 
 
+def food_copy_id(client_id):
+    match = re.fullmatch(r"([A-Za-z0-9_-]{1,100}):[0-9]+", client_id)
+    return match[1] if match else None
+
+
 def init_schema(db):
     # Take the writer lock before checking the schema so two workers cannot race the one-time backfill.
     if not db.in_transaction:
@@ -39,8 +44,8 @@ def init_schema(db):
             for athlete_id, client_id in db.execute(f"SELECT athlete_id, client_id FROM {family} WHERE client_id IS NOT NULL"):
                 yield athlete_id, digest(athlete_id, family, client_id)
                 # Previously, the only copy receipt was a row with an ID of the form request-id:index.
-                if family == "food_logs" and (match := re.fullmatch(r"([A-Za-z0-9_-]{1,100}):[0-9]+", client_id)):
-                    yield athlete_id, digest(athlete_id, "food_copy", match[1])
+                if family == "food_logs" and (copy_id := food_copy_id(client_id)):
+                    yield athlete_id, digest(athlete_id, "food_copy", copy_id)
 
     db.executemany("INSERT OR IGNORE INTO offline_receipts(athlete_id, digest) VALUES (?, ?)", existing_keys())
 

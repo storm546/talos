@@ -96,7 +96,7 @@ public struct HealthPreview: Sendable {
         }
         self.restingHeartRate = rate ?? estimate
         self.estimatedRestingRate = estimate != nil
-        self.hrvSDNN = Self.latest(hrvSDNN, in: last24Hours...now).flatMap { $0.value > 0 ? $0 : nil }
+        self.hrvSDNN = Self.latest(hrvSDNN.filter { $0.value > 0 }, in: last24Hours...now)
         self.sleep = sleep
         self.weight = bodyMass
         self.steps = steps.flatMap { $0 >= 0 ? $0 : nil }

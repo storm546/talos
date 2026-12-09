@@ -18,6 +18,14 @@ class MovementAnalysisTest {
     }
 
     @Test
+    fun resolvesCameraViewNamesUsedBySwift() {
+        assertEquals(JumpAnalyzer.View.AUTO, MovementAnalysis.cameraView("auto"))
+        assertEquals(JumpAnalyzer.View.FRONT, MovementAnalysis.cameraView("front"))
+        assertEquals(JumpAnalyzer.View.SIDE, MovementAnalysis.cameraView("side"))
+        assertFailsWith<IllegalArgumentException> { MovementAnalysis.cameraView("unknown") }
+    }
+
+    @Test
     fun measuredFramesRetainManualTimingAndValidateCaptureInput() {
         val frames = List(48) { index ->
             val t = index * 1000L / 30
