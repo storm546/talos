@@ -4,7 +4,7 @@ import TalosCore
 @MainActor
 struct FoodLogView: View {
     enum Entry {
-        case search, quickAdd, food(NutritionDiary.Food)
+        case search, quickAdd, food(NutritionDiary.Food), nutritionLabel(FoodNutritionLabel)
     }
 
     private struct Search: Equatable {
@@ -38,6 +38,7 @@ struct FoodLogView: View {
     @State private var queueEntries: [FoodLogQueue.Entry] = []
     @State private var showingQueue = false
     @State private var showingQuickAdd = false
+    @State private var nutritionLabel: FoodNutritionLabel?
     @State private var quickName = ""
     @State private var quickKcal = ""
     @State private var quickProtein = ""
@@ -58,7 +59,7 @@ struct FoodLogView: View {
 
     private var queue: FoodLogQueue { PendingFoodLogs.queue }
     private var ready: Bool { loadedOwner == account.sessionID }
-    private var showingEditor: Bool { food != nil || showingQuickAdd }
+    private var showingEditor: Bool { food != nil || showingQuickAdd || nutritionLabel != nil }
     private var language: String { locale.language.languageCode?.identifier ?? "en" }
     private var search: Search { Search(term: term, meal: meal, offset: offset, revision: revision) }
     private var matchingSearch: Bool {
@@ -81,13 +82,16 @@ struct FoodLogView: View {
                     queueReview
                 } else if showingQuickAdd {
                     quickAddForm
+                } else if let nutritionLabel {
+                    FoodNutritionLabelReview(day: day, reading: nutritionLabel, meal: $meal,
+                                             issue: issue, onSave: saveLabel)
                 } else if let food {
                     foodReview(food)
                 } else {
                     searchPage
                 }
             }
-            .navigationTitle(label(title))
+            .navigationTitle(nutritionLabel == nil ? label(title) : nutritionLabelText("foodNutritionLabel.review"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -95,6 +99,7 @@ struct FoodLogView: View {
                         if showingEditor || showingQueue {
                             food = nil
                             showingQuickAdd = false
+                            nutritionLabel = nil
                             showingQueue = false
                             issue = nil
                         } else {
@@ -495,6 +500,19 @@ struct FoodLogView: View {
         }
     }
 
+    private func saveLabel(name: String, portion: FoodNutritionLabel.Portion) {
+        guard ready, saveTask == nil, let session = account.session else { return }
+        do {
+            let entry = try queue.enqueueQuick(day: day, meal: meal, label: name, kcal: portion.kcal,
+                                               protein: portion.protein, carbs: portion.carbs, fat: portion.fat,
+                                               allowZeroEnergy: true, for: session)
+            nutritionLabel = nil
+            send(newEntry: entry.id)
+        } catch {
+            issue = queueMessage(error)
+        }
+    }
+
     private func quickEntryName() -> String {
         if let path = Bundle.main.path(forResource: language, ofType: "lproj"), let bundle = Bundle(path: path) {
             return bundle.localizedString(forKey: "nutrition.quickEntry", value: "Quick entry", table: "Nutrition")
@@ -564,6 +582,7 @@ struct FoodLogView: View {
                 case .search: break
                 case .quickAdd: showingQuickAdd = true
                 case .food(let food): choose(food)
+                case .nutritionLabel(let reading): nutritionLabel = reading
                 }
             }
         } catch {

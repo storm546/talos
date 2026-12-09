@@ -76,7 +76,8 @@ public final class FoodLogQueue {
 
     @discardableResult
     public func enqueueQuick(day: String, meal: NutritionDiary.Meal, label: String, kcal: Double,
-                             protein: Double, carbs: Double, fat: Double, for session: ClubSession) throws -> Entry {
+                             protein: Double, carbs: Double, fat: Double, allowZeroEnergy: Bool = false,
+                             for session: ClubSession) throws -> Entry {
         struct QuickEntry: Encodable {
             let clientId: String
             let day: String
@@ -89,7 +90,7 @@ public final class FoodLogQueue {
         }
 
         let name = label.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, name.unicodeScalars.count <= 100, kcal.isFinite, kcal > 0, kcal <= 10_000,
+        guard !name.isEmpty, name.unicodeScalars.count <= 100, (0...10_000).contains(kcal), kcal > 0 || allowZeroEnergy,
               [protein, carbs, fat].allSatisfy({ (0...1_000).contains($0) }) else {
             throw QueueError.invalidQuickEntry
         }

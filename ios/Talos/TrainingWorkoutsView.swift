@@ -34,6 +34,14 @@ struct TrainingWorkoutsView: View {
                         } icon: { Image(systemName: "dumbbell") }
                     }
                     .accessibilityIdentifier("strength-tracking-link")
+                    NavigationLink {
+                        WorkoutReflectionHistoryView()
+                    } label: {
+                        Label {
+                            workoutReflectionText("reflection.history")
+                        } icon: { Image(systemName: "text.bubble") }
+                    }
+                    .accessibilityIdentifier("training-reflection-history")
                 }
                 if loaded?.sessionID == current.sessionID {
                     if workouts.isEmpty { trainingWorkoutText("trainingWorkouts.empty") }
