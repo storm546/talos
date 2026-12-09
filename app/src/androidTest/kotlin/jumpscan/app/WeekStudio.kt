@@ -171,7 +171,10 @@ internal fun weekChecks(test: Instrumentation, capture: Boolean = false) {
     val planStatus = AtomicInteger(200)
     val planOffline = AtomicBoolean(false)
     val endpoint = "GET /api/me/day-plan?day=$day&include_recent=true "
+    val historicalMonday = weekStart(day).minusWeeks(2)
+    val historicalWeek = weekFixture().put("from", historicalMonday.toString()).put("to", historicalMonday.plusDays(6).toString())
     val server = Recorder(status = { line -> if (line.startsWith(endpoint)) planStatus.get() else 200 }) { line -> when {
+        line.startsWith("GET /api/me/week?") && "week=${isoWeek(historicalMonday)} " in line -> historicalWeek.toString()
         line.startsWith(endpoint) -> {
             if (planOffline.get()) null
             else {
@@ -193,7 +196,7 @@ internal fun weekChecks(test: Instrumentation, capture: Boolean = false) {
     context.getSharedPreferences("today", 0).edit().clear().commit()
     context.getSharedPreferences("day_plan", 0).edit().clear().commit()
     context.saveToday(todayFixture())
-    val host = test.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+    var host = test.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
     fun snapshot(name: String) {
         if (!capture) return
         test.waitForIdleSync()
@@ -352,6 +355,46 @@ internal fun weekChecks(test: Instrumentation, capture: Boolean = false) {
         } while (duration !in shown && SystemClock.uptimeMillis() < sleepEnd)
         check(duration in shown && host.getString(R.string.sleep_missing) in shown) { "sleep detail: $shown" }
         snapshot("sleep")
+        val reflections = context.getSharedPreferences("workout_reflections", 0)
+        val reflectionKey = "${owner.id}:${owner.server}"
+        val previous = reflections.getString(reflectionKey, null)
+        val reflection = WorkoutReflection("restore-week", 1L, historicalMonday.toString(), "Historical workout",
+            "fixture", null, WorkoutFeeling.EASY)
+        fun recreateWeek() {
+            val monitor = test.addMonitor(MainActivity::class.java.name, null, false)
+            try {
+                test.runOnMainSync { host.recreate() }
+                val next = test.waitForMonitorWithTimeout(monitor, 6000) as? MainActivity
+                check(next != null && next !== host) { "Week activity did not recreate" }
+                host = next
+            } finally { test.removeMonitor(monitor) }
+        }
+        try {
+            reflections.edit().putString(reflectionKey, JSONArray().put(reflection.toJson()).toString()).commit()
+            test.runOnMainSync { host.drawWeek(historicalWeek) }
+            val requestStart = server.requests.size
+            recreateWeek()
+            check(test.screenOf(host, "week") == "week")
+            val deadline = SystemClock.uptimeMillis() + 6000
+            do {
+                test.runOnMainSync { shown = texts(host.page) }
+                if ("A steady week: four training days and six check-ins." in shown) break
+                SystemClock.sleep(50)
+            } while (SystemClock.uptimeMillis() < deadline)
+            check("Historical workout" in shown && "A steady week: four training days and six check-ins." in shown)
+            check(server.requests.drop(requestStart).any { it.startsWith("GET /api/me/week?") && "week=${isoWeek(historicalMonday)} " in it })
+            account.edit().putLong("user_id", owner.id + 1).commit()
+            recreateWeek()
+            check(test.screenOf(host, "home") == "home")
+            account.edit().putLong("user_id", owner.id).commit()
+            test.runOnMainSync { host.drawWeek(historicalWeek) }
+            account.edit().putString("server", "http://localhost:${server.socket.localPort}").commit()
+            recreateWeek()
+            check(test.screenOf(host, "home") == "home")
+        } finally {
+            account.edit().putLong("user_id", owner.id).putString("server", owner.server).commit()
+            reflections.edit().putString(reflectionKey, previous).commit()
+        }
         // Share into the assistant: the text becomes a draft and nothing is sent.
         val before = server.requests.size
         test.runOnMainSync {
@@ -380,6 +423,7 @@ internal fun weekChecks(test: Instrumentation, capture: Boolean = false) {
         val lift = RecordCard.render(context, RecordShare("Back squat", "120 kg × 3", null, "23/11/2026", null))
         check((0 until lift.height step 4).count { y -> near(lift.getPixel(lift.width / 2, y), signal) } == 0) { "arc drawn for a lift" }
         jump.recycle(); lift.recycle()
+
     } finally {
         test.runOnMainSync { WorkoutDraft.clear(host); host.finish() }
         server.socket.close()

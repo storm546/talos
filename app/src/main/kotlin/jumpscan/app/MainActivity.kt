@@ -21,6 +21,7 @@ import jumpscan.core.toJson
 import java.io.IOException
 import java.util.Locale
 import java.util.UUID
+import java.time.LocalDate
 import java.time.Instant
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -277,6 +278,10 @@ class MainActivity : Activity() {
         diary?.takeIf { it.scope != null }?.let {
             outState.putString("diary_day", it.day)
             outState.putString("diary_scope", it.scope)
+        }
+        (page.tag as? WeekLocation)?.let {
+            outState.putString("week_monday", it.monday.toString())
+            outState.putString("week_scope", it.scope)
         }
         pendingPhoto?.save(outState)
         pendingTrial?.let {
@@ -1834,6 +1839,12 @@ class MainActivity : Activity() {
      *  bottom-nav tab the athlete was on instead of always dropping to Today. The result, frames, form-result,
      *  diagnostics and profile screens are restored earlier. Each restored screen reloads its own data. */
     private fun restoreSection(savedState: Bundle?, diaryDate: String?) = when (savedState?.getString("screen")) {
+        "week" -> {
+            val monday = savedState.getString("week_monday")?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            val owner = todayAccount()?.takeIf { it.id > 0 }
+            if (owner != null && monday != null && owner.bodyScope() == savedState.getString("week_scope")) weekScreen(monday)
+            else home()
+        }
         "starter_workout" -> starterWorkout()
         "starter_food" -> starterFood()
         "starter_shopping" -> starterShopping()

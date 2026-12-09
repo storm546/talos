@@ -60,8 +60,11 @@ internal fun MainActivity.weekScreen(week: LocalDate? = null) {
     workInline({ api.obj(path) }, { drawWeek(it) { api.obj(path, readTimeoutMs = 4_000) } }, { progress.text = it })
 }
 
+internal data class WeekLocation(val monday: LocalDate, val scope: String)
+
 private fun MainActivity.weekHeader(from: LocalDate, to: LocalDate) {
     layout(getString(R.string.week_title), "week")
+    page.tag = todayAccount()?.takeIf { it.id > 0 }?.let { WeekLocation(from, it.bodyScope()) }
     text(getString(R.string.week_range, localDate(from.toString(), locale), localDate(to.toString(), locale)), 14)
         .instrumentType(numeric = true)
     val current = mondayOf(LocalDate.parse(todayLocal()))
