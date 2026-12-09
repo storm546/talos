@@ -86,6 +86,12 @@ sys.exit("No available iPhone simulator. Install an iOS runtime and create an iP
 ')
 fi
 destination=(-destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -parallel-testing-enabled NO)
+if [[ -n "${TALOS_ONLY_TESTING:-}" ]]; then
+    if [[ "$mode" == --test-built ]]; then
+        python3 check.py --only-testing "$TALOS_ONLY_TESTING" --selection-only
+    fi
+    destination+=("-only-testing:$TALOS_ONLY_TESTING")
+fi
 
 if [[ "$mode" == --compile || "$mode" == test ]]; then
     build_result=()
@@ -98,7 +104,7 @@ if [[ "$mode" == --compile ]]; then
     exit
 fi
 
-if [[ "$mode" == test ]]; then
+if [[ "$mode" == test && -z "${TALOS_ONLY_TESTING:-}" ]]; then
     swift test --jobs 1
     movement iosSimulatorArm64Test
 fi

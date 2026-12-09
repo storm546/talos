@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Check Talos localization and enforce execution of authenticated UI tests."""
+"""Validate Talos iOS sources and XCTest results."""
 
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -14,6 +15,8 @@ TRIVIA = re.compile(r"\s+|//[^\n]*|/\*[\s\S]*?\*/")
 ASSIGNMENT = re.compile(rf"({STRING})\s*=\s*({STRING})\s*;")
 FORMAT = re.compile(r"%%|%(?:([1-9][0-9]*)\$)?[-+# 0]*\d*(?:\.\d+)?(ll|l|hh|h|z|t|j)?([@diuoxXfFeEgGaAcsp])")
 TEST = re.compile(r"^    func (test\w+)\b(?P<body>.*?)(?=^    (?:@\w+|(?:(?:private|fileprivate|static) )*func )|\Z)", re.M | re.S)
+XCTEST_TARGETS = {"TalosAppTests": "AppTests", "TalosUITests": "UITests"}
+XCTEST_CLASS = re.compile(r"^\s*(?:final )?class (\w+)\s*:\s*XCTestCase\b", re.M)
 TEXT_HELPER = re.compile(r'\bfunc (\w+Text)\(_ key: LocalizedStringKey\) -> Text\s*\{\s*(?:return )?Text\(key, tableName: "(\w+)"\)')
 TEXT_CALL = re.compile(r'\b(\w+Text)\("([\w.-]+)"\)')
 TABLE_CALL = re.compile(r'\bText\("([\w.-]+)",\s*tableName: "(\w+)"\)')
@@ -160,32 +163,64 @@ def authenticated_tests():
     return names
 
 
-def check_authenticated_results(results):
-    passed = set()
+def validate_selection(selection):
+    parts = selection.split("/")
+    if len(parts) != 3 or parts[0] not in XCTEST_TARGETS:
+        raise ValueError(f"{selection!r}: use an XCTest path in the form Target/Class/testMethod")
+    target, test_class, method = parts
+    for path in (IOS / XCTEST_TARGETS[target]).rglob("*.swift"):
+        declarations = XCTEST_CLASS.split(path.read_text())
+        for name, body in zip(declarations[1::2], declarations[2::2]):
+            if name == test_class and any(match[1] == method for match in TEST.finditer(body)):
+                return
+    raise ValueError(f"{selection!r}: no such XCTest in this checkout")
 
-    def visit(node):
-        if isinstance(node, dict):
-            if node.get("result") == "Passed":
-                passed.add(node.get("name", "").partition("(")[0])
-            for child in node.values():
-                visit(child)
-        elif isinstance(node, list):
-            for child in node:
-                visit(child)
 
-    visit(results)
-    return sorted(authenticated_tests() - passed)
+def test_cases(nodes, target="", suite=""):
+    for node in nodes:
+        kind = node.get("nodeType", "")
+        name = node.get("name", "").partition("(")[0]
+        if kind == "Test Case":
+            yield "/".join((target, suite, name)), node.get("result", "Unknown")
+            continue
+        yield from test_cases(
+            node.get("children", ()),
+            name if name in XCTEST_TARGETS else target,
+            name if kind == "Test Suite" else suite,
+        )
+
+
+def check_authenticated_results(cases, only_testing=""):
+    passed = {path for path, result in cases if result == "Passed"}
+    if only_testing:
+        return [] if only_testing in passed else [only_testing]
+    passed_methods = {path.rsplit("/", 1)[1] for path in passed if path.startswith("TalosUITests/")}
+    return sorted(authenticated_tests() - passed_methods)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--authenticated-results", action="store_true", help="read xcresulttool test JSON from stdin")
+    parser.add_argument("--only-testing", default="", help="require the selected XCTest method to have passed")
+    parser.add_argument("--selection-only", action="store_true", help="validate only the selected XCTest path")
     options = parser.parse_args()
     try:
+        if options.only_testing:
+            validate_selection(options.only_testing)
+        if options.selection_only:
+            return
         if options.authenticated_results:
-            missing = check_authenticated_results(json.load(sys.stdin))
+            cases = list(test_cases(json.load(sys.stdin).get("testNodes", ())))
+            missing = check_authenticated_results(cases, options.only_testing)
+            report = [f"{result}: {path}" for path, result in cases if result not in {"Passed", "Skipped"}]
             if missing:
-                parser.exit(1, "Authenticated iOS tests did not pass: " + ", ".join(missing) + "\n")
+                report.append("Required iOS tests did not pass: " + ", ".join(missing))
+            if report:
+                if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+                    with Path(summary).open("a") as stream:
+                        stream.write("### Talos XCTest failures\n\n")
+                        stream.writelines(f"- {line}\n" for line in report)
+                parser.exit(1, "\n".join(report) + "\n")
             print("Authenticated iOS tests passed.")
             return
         errors = check_localizations() + check_core_imports()
