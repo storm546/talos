@@ -1,9 +1,7 @@
-import CoreTransferable
 import PhotosUI
 import SwiftUI
 import TalosCore
 import UIKit
-import UniformTypeIdentifiers
 
 @MainActor
 struct FoodNutritionLabelView: View {
@@ -90,7 +88,11 @@ struct FoodNutritionLabelView: View {
             if let work { await recognize(work) }
         }
         .fullScreenCover(isPresented: $showingCamera, onDismiss: captured) {
-            FoodNutritionLabelCamera { photo in
+            DevicePhotoCamera(title: nutritionLabelText("foodNutritionLabel.camera"),
+                              unavailable: nutritionLabelText("foodNutritionLabel.cameraUnavailable"),
+                              denied: nutritionLabelText("foodNutritionLabel.cameraDenied"),
+                              restricted: nutritionLabelText("foodNutritionLabel.cameraRestricted"),
+                              settings: nutritionLabelText("foodNutritionLabel.settings")) { photo in
                 guard owner == account.sessionID, scenePhase != .background else { return }
                 capturedPhoto = photo
                 failed = photo == nil
@@ -131,7 +133,7 @@ struct FoodNutritionLabelView: View {
             switch item.source {
             case .camera(let data): bytes = data
             case .library(let selection):
-                guard let photo = try await selection.loadTransferable(type: LabelPhoto.self) else {
+                guard let photo = try await selection.loadTransferable(type: LocalPhoto.self) else {
                     throw FoodNutritionLabelReader.Failure.unreadable
                 }
                 bytes = photo.data
@@ -150,20 +152,6 @@ struct FoodNutritionLabelView: View {
 
     private func valid(_ item: ImageWork) -> Bool {
         owner == account.sessionID && work?.id == item.id && scenePhase != .background
-    }
-
-    private struct LabelPhoto: Transferable {
-        let data: Data
-
-        static var transferRepresentation: some TransferRepresentation {
-            FileRepresentation(importedContentType: .image) { photo in
-                let info = try photo.file.resourceValues(forKeys: [.fileSizeKey])
-                guard let size = info.fileSize, size > 0, size <= FoodNutritionLabelReader.maximumImageBytes else {
-                    throw FoodNutritionLabelReader.Failure.unreadable
-                }
-                return LabelPhoto(data: try Data(contentsOf: photo.file))
-            }
-        }
     }
 }
 

@@ -85,6 +85,7 @@ private struct BodyMeasurementHistory: View {
                     bodyMeasurementText("bodyMeasurement.history")
                 }
             }
+            BodyProgressPhotos(session: session, owner: owner)
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

@@ -3,9 +3,14 @@ import SwiftUI
 import UIKit
 
 @MainActor
-struct FoodNutritionLabelCamera: View {
+struct DevicePhotoCamera: View {
     private enum Stage { case preparing, ready, unavailable, denied, restricted }
 
+    let title: Text
+    let unavailable: Text
+    let denied: Text
+    let restricted: Text
+    let settings: Text
     let onPhoto: (Data?) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -23,16 +28,16 @@ struct FoodNutritionLabelCamera: View {
                         switch stage {
                         case .preparing: ProgressView()
                         case .ready: EmptyView()
-                        case .unavailable: nutritionLabelText("foodNutritionLabel.cameraUnavailable")
-                        case .restricted: nutritionLabelText("foodNutritionLabel.cameraRestricted")
+                        case .unavailable: unavailable
+                        case .restricted: restricted
                         case .denied:
-                            nutritionLabelText("foodNutritionLabel.cameraDenied")
+                            denied
                             Button {
                                 if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
-                            } label: { nutritionLabelText("foodNutritionLabel.settings") }
+                            } label: { settings }
                         }
                     }
-                    .navigationTitle(nutritionLabelText("foodNutritionLabel.camera"))
+                    .navigationTitle(title)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) { Button("common.cancel") { dismiss() } }
                     }
