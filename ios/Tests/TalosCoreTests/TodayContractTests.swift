@@ -34,6 +34,25 @@ final class TodayContractTests: XCTestCase {
         XCTAssertEqual(today.findings.first?.text, "Needs more days")
     }
 
+    func testTodayTrainingLoadDistinguishesZeroFromMissingAcrossServerVersions() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+
+        func loggedLoad(_ fields: String) throws -> Int? {
+            let json = Data(#"{"daily":[0,0,0,0,42,0,0],\#(fields)}"#.utf8)
+            return try decoder.decode(TodaySummary.Training.self, from: json).loggedLoad
+        }
+
+        let session = #"[{"id":7,"kind":"gym","minutes":20,"rpe":0,"load":0,"source":"manual"}]"#
+        XCTAssertEqual(try loggedLoad(#""logged_load":0"#), 0)
+        XCTAssertEqual(try loggedLoad(#""logged_load":80,"total_load":100,"sessions":[]"#), 80)
+        XCTAssertNil(try loggedLoad(#""logged_load":null,"total_load":100,"sessions":\#(session)"#))
+        XCTAssertEqual(try loggedLoad(#""total_load":0,"sessions":\#(session)"#), 0)
+        XCTAssertEqual(try loggedLoad(#""total_load":100,"sessions":\#(session)"#), 100)
+        XCTAssertNil(try loggedLoad(#""total_load":0,"sessions":[]"#))
+        XCTAssertNil(try loggedLoad(#""total_load":0"#))
+    }
+
     func testCheckInUsesServerFieldsWithoutHealthKitSDNN() throws {
         var fields = CheckInFields()
         XCTAssertFalse(fields.isValid)

@@ -54,6 +54,20 @@ public struct TodaySummary: Decodable, Sendable {
     public struct Training: Decodable, Sendable {
         public let loggedLoad: Int?
         public let daily: [Int]
+
+        private enum CodingKeys: String, CodingKey { case loggedLoad, daily, sessions, totalLoad }
+
+        public init(from decoder: Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            daily = try fields.decode([Int].self, forKey: .daily)
+            if fields.contains(.loggedLoad) {
+                loggedLoad = try fields.decodeIfPresent(Int.self, forKey: .loggedLoad)
+            } else {
+                // Older servers emitted zero total load even when the day had no sessions.
+                let sessions = try? fields.nestedUnkeyedContainer(forKey: .sessions)
+                loggedLoad = sessions?.isAtEnd == false ? try fields.decodeIfPresent(Int.self, forKey: .totalLoad) : nil
+            }
+        }
     }
 
     public struct Weight: Decodable, Sendable {
