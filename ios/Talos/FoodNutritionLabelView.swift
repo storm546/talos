@@ -91,7 +91,7 @@ struct FoodNutritionLabelView: View {
         }
         .fullScreenCover(isPresented: $showingCamera, onDismiss: captured) {
             FoodNutritionLabelCamera { photo in
-                guard owner == account.sessionID else { return }
+                guard owner == account.sessionID, scenePhase != .background else { return }
                 capturedPhoto = photo
                 failed = photo == nil
                 noValues = false
@@ -106,9 +106,10 @@ struct FoodNutritionLabelView: View {
     }
 
     private func captured() {
-        guard let capturedPhoto, owner == account.sessionID, scenePhase != .background else { return }
-        self.capturedPhoto = nil
-        start(.camera(capturedPhoto))
+        let photo = capturedPhoto
+        capturedPhoto = nil
+        guard let photo, owner == account.sessionID, scenePhase != .background else { return }
+        start(.camera(photo))
     }
 
     private func start(_ source: ImageWork.Source) {
