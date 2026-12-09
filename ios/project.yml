@@ -32,6 +32,8 @@ targets:
       - package: MediaPipeTasks
         product: MediaPipeTasksVision
       - sdk: HealthKit.framework
+      - target: TodayWidget
+        embed: true
       - framework: MovementCore/build/XCFrameworks/release/TalosMovement.xcframework
         embed: true
     info:
@@ -76,6 +78,30 @@ targets:
       testTargets:
         - TalosAppTests
         - TalosUITests
+  TodayWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - TodayWidget
+    dependencies:
+      - package: TalosCore
+        product: TalosCore
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    info:
+      path: build/TodayWidgetInfo.plist
+      properties:
+        CFBundleDisplayName: Talos
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cloud.stormlabs.talos.ios.widget
+        GENERATE_INFOPLIST_FILE: YES
+        MARKETING_VERSION: "1.4.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SKIP_INSTALL: YES
+        CODE_SIGN_ENTITLEMENTS: TodayWidget/TodayWidget.entitlements
   TalosAppTests:
     type: bundle.unit-test
     platform: iOS
