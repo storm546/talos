@@ -396,6 +396,12 @@ private struct ProfileView: View {
                             Label { bodyMeasurementText("bodyMeasurement.title") } icon: { Image(systemName: "ruler") }
                         }
                         .accessibilityIdentifier("profile-body-measurements")
+                        NavigationLink {
+                            AthleteDataExportView()
+                        } label: {
+                            Label { Text("export.title", tableName: "AthleteDataExport") } icon: { Image(systemName: "square.and.arrow.up") }
+                        }
+                        .accessibilityIdentifier("profile-export-data-link")
                         NavigationLink { PendingTechniqueJumpsView() } label: { jumpUploadText("jumpUpload.title") }
                         NavigationLink { PendingFieldMeasurementsView() } label: { fieldText("field.pendingTitle") }
                         NavigationLink {
