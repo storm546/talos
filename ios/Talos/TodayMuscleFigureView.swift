@@ -26,8 +26,17 @@ struct TodayMuscleFigureView: View {
         text("figure.region.\(slug)", fallback: slug.replacingOccurrences(of: "_", with: " ").capitalized)
     }
 
-    private func muscleName(_ id: String) -> String {
-        text("figure.muscle.\(id)", fallback: id.replacingOccurrences(of: "_", with: " ").capitalized)
+    /// Muscle names come from the exercise guide so both screens say the same thing.
+    private func muscleName(_ id: String) -> String { exerciseGuideString("muscle.\(id)") }
+
+    /// Regions the figure can select; the geometry also carries decorative parts (hair, head, hands, feet...).
+    private static let selectable: Set<String> = [
+        "chest", "deltoids", "trapezius", "upper-back", "lower-back", "biceps", "triceps", "forearm",
+        "abs", "obliques", "gluteal", "quadriceps", "hamstring", "adductors", "calves", "neck",
+    ]
+
+    private func selectableRegions(_ geometry: BodyFigureGeometry) -> [String] {
+        geometry.regions.map(\.slug).filter(Self.selectable.contains)
     }
 
     private func levelName(_ level: Int) -> String {
@@ -62,6 +71,7 @@ struct TodayMuscleFigureView: View {
                     .frame(height: 360)
                     .frame(maxWidth: .infinity)
                 legend
+                regionButtons(geometry)
                 if let selected { detail(selected) }
             } else {
                 Text("figure.unavailable", tableName: "TodayMuscleFigure")
@@ -97,29 +107,26 @@ struct TodayMuscleFigureView: View {
             }
             .contentShape(Rectangle())
             .gesture(SpatialTapGesture().onEnded { tap in
-                let hit = geometry.regions.last { $0.path.applying(transform).contains(tap.location) }?.slug
+                let hit = geometry.regions.last { Self.selectable.contains($0.slug) && $0.path.applying(transform).contains(tap.location) }?.slug
                 selected = hit == selected ? nil : hit
             })
         }
         .accessibilityHidden(true)
-        .overlay(alignment: .bottom) { regionButtons(geometry) }
     }
 
-    /// Semantic route for VoiceOver and Switch Control: one button per region, listed after the picture.
+    /// Visible native buttons, one per selectable region: the route for VoiceOver, Switch Control and keyboards.
     private func regionButtons(_ geometry: BodyFigureGeometry) -> some View {
-        Color.clear.frame(height: 0)
-            .accessibilityRepresentation {
-                VStack {
-                    ForEach(geometry.regions, id: \.slug) { region in
-                        let level = figure.level(region: region.slug, back: back)
-                        Button { selected = selected == region.slug ? nil : region.slug } label: {
-                            Text(verbatim: regionName(region.slug))
-                        }
-                        .accessibilityValue(Text(verbatim: levelName(level)))
-                        .accessibilityAddTraits(selected == region.slug ? .isSelected : [])
-                    }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 6)], alignment: .leading, spacing: 6) {
+            ForEach(selectableRegions(geometry), id: \.self) { slug in
+                Button { selected = selected == slug ? nil : slug } label: {
+                    Text(verbatim: regionName(slug)).font(.footnote).frame(maxWidth: .infinity)
                 }
+                .buttonStyle(.bordered)
+                .tint(selected == slug ? accent : .secondary)
+                .accessibilityValue(Text(verbatim: levelName(figure.level(region: slug, back: back))))
+                .accessibilityAddTraits(selected == slug ? .isSelected : [])
             }
+        }
     }
 
     private var legend: some View {

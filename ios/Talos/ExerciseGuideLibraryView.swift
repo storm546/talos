@@ -228,7 +228,7 @@ func exerciseGuideText(_ key: LocalizedStringKey) -> Text {
     Text(key, tableName: "ExerciseGuide")
 }
 
-private func exerciseGuideString(_ key: String) -> String {
+func exerciseGuideString(_ key: String) -> String {
     Bundle.main.localizedString(forKey: key, value: key, table: "ExerciseGuide")
 }
 
