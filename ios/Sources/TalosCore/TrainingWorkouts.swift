@@ -11,6 +11,7 @@ public struct TrainingWorkout: Decodable, Identifiable, Sendable {
     public let sets: Int
     public let exercises: Int
     public let volumeKg: Double
+    public let clientId: String?
 }
 
 public struct TrainingWorkoutDetail: Decodable, Sendable {
@@ -58,10 +59,20 @@ public struct TrainingWorkoutDetail: Decodable, Sendable {
     }
 }
 
-public struct TrainingExerciseName: Decodable, Identifiable, Sendable {
+public struct TrainingExerciseName: Codable, Equatable, Identifiable, Sendable {
     public let id: Int
     public let name: String
     public let nameEn: String?
+    public let kind: String?
+
+    public var defaultRestSeconds: Int {
+        switch kind {
+        case "strength": 120
+        case "plyometric": 90
+        case "mobility": 45
+        default: 60
+        }
+    }
 
     public func title(language: String) -> String {
         if language != "bg", let english = nameEn?.trimmingCharacters(in: .whitespacesAndNewlines), !english.isEmpty {
@@ -93,7 +104,40 @@ public extension ClubAPI {
 
     func trainingExerciseNames(session: ClubSession) async throws -> [TrainingExerciseName] {
         try validateTrainingSession(session)
-        return try await request("/api/exercises", token: session.token)
+        let items: [TrainingExerciseName] = try await request("/api/exercises", token: session.token)
+        var seen = Set<Int>()
+        return items.filter { $0.id > 0 && !$0.name.isEmpty && seen.insert($0.id).inserted }
+    }
+
+    func submitStrengthWorkout(_ pending: StrengthWorkoutSubmission, session: ClubSession) async throws -> Int {
+        try validateTrainingSession(session)
+        let result: TrainingWorkout = try await request("/api/workouts", method: "POST", token: session.token,
+                                                        body: pending.body)
+        guard pending.matches(result, athleteID: session.user.id) else { throw ClubError.invalidResponse }
+        return result.id
+    }
+
+    func submitStrengthSet(_ set: StrengthWorkoutSubmission.SetRequest, workoutID: Int,
+                           session: ClubSession) async throws {
+        struct Receipt: Decodable {
+            let id: Int
+            let athleteId: Int
+            let clientId: String
+            let workoutId: Int
+            let exerciseId: Int
+            let day: String
+            let setNo: Int
+            let reps: Int
+            let loadKg: Double?
+            let rpe: Double?
+        }
+        try validateTrainingSession(session)
+        let result: Receipt = try await request("/api/set-logs", method: "POST", token: session.token, body: set.body)
+        guard result.id > 0, result.athleteId == session.user.id, result.clientId == set.id.uuidString.lowercased(),
+              result.workoutId == workoutID, result.exerciseId == set.exerciseID, result.day == set.day,
+              result.setNo == set.ordinal, result.reps == set.reps, result.loadKg == set.loadKg, result.rpe == set.rpe else {
+            throw ClubError.invalidResponse
+        }
     }
 
     private func validateTrainingSession(_ session: ClubSession) throws {

@@ -25,6 +25,16 @@ struct TrainingWorkoutsView: View {
         let current = request
         List {
             if athlete {
+                Section {
+                    NavigationLink {
+                        StrengthWorkoutView()
+                    } label: {
+                        Label {
+                            Text("strength.title", tableName: "StrengthWorkout")
+                        } icon: { Image(systemName: "dumbbell") }
+                    }
+                    .accessibilityIdentifier("strength-tracking-link")
+                }
                 if loaded?.sessionID == current.sessionID {
                     if workouts.isEmpty { trainingWorkoutText("trainingWorkouts.empty") }
                     ForEach(workouts) { workout in
@@ -68,6 +78,10 @@ struct TrainingWorkoutsView: View {
             loaded = nil
             failed = nil
             hasOlder = false
+        }
+        .onChange(of: StrengthWorkoutStore.journal.serverRevision(for: account.session)) { _, _ in
+            offset = 0
+            revision += 1
         }
         .task(id: current) { await load(current) }
     }

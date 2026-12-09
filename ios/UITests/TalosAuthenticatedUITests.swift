@@ -1,42 +1,17 @@
+import CoreGraphics
 import Foundation
 import XCTest
 
 final class TalosAuthenticatedUITests: XCTestCase {
     @MainActor
     func testAthleteSignInCheckInHealthAndSignOut() throws {
-        guard let server = ProcessInfo.processInfo.environment["TALOS_TEST_SERVER_URL"] else {
-            throw XCTSkip("Requires the disposable loopback TLS fixture used by the iOS simulator workflow.")
-        }
-        let url = try XCTUnwrap(URL(string: server))
-        XCTAssertEqual(url.scheme, "https")
-        XCTAssertEqual(url.host(), "127.0.0.1")
-        _ = try XCTUnwrap(url.port)
-        guard url.scheme == "https", url.host() == "127.0.0.1" else { return }
-
-        let app = XCUIApplication()
-        // Prefill the same editable server preference as the normal UI. Use the actual credential fields to sign in.
-        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-app.language", "en",
-                               "-club.server", server]
+        let fixture = try AuthenticatedFixture()
+        let app = fixture.app
         app.launch()
-        defer { restoreGuest(app) }
+        defer { fixture.restoreGuest() }
+        try fixture.signIn()
 
         let profile = app.tabBars.buttons["Profile"]
-        XCTAssertTrue(profile.waitForExistence(timeout: 10))
-        profile.tap()
-        let signIn = app.buttons["Sign in"].firstMatch
-        XCTAssertTrue(signIn.waitForExistence(timeout: 8))
-        signIn.tap()
-
-        let serverField = app.textFields["Club server URL"]
-        XCTAssertTrue(serverField.waitForExistence(timeout: 8))
-        XCTAssertEqual(serverField.value as? String, server)
-        let email = app.textFields["Email"]
-        email.tap()
-        email.typeText("athlete1@demo.test")
-        let password = app.secureTextFields["Password"]
-        password.tap()
-        password.typeText("demo1234\n")
-
         let today = app.tabBars.buttons["Today"]
         XCTAssertTrue(today.waitForExistence(timeout: 15))
         today.tap()
@@ -77,19 +52,75 @@ final class TalosAuthenticatedUITests: XCTestCase {
     }
 
     @MainActor
-    private func restoreGuest(_ app: XCUIApplication) {
+    func testAthleteQuickFoodPersistsAfterRelaunchAndCanBeDeleted() throws {
+        let fixture = try AuthenticatedFixture()
+        let app = fixture.app
+        app.launch()
+        defer { fixture.restoreGuest() }
+        // This fixture athlete has no seeded diary entries.
+        try fixture.signIn(athlete: 3, name: "Иван Николов")
+
+        let food = app.tabBars.buttons["Food"]
+        food.tap()
+        let emptyDiary = app.staticTexts["No food logged for this day."]
+        XCTAssertTrue(emptyDiary.waitForExistence(timeout: 12))
+
+        let name = "Fixture food \(UUID().uuidString.prefix(8).lowercased())"
+        app.buttons["Log food"].firstMatch.tap()
+        let quickAdd = app.buttons["Quick add"]
+        XCTAssertTrue(quickAdd.waitForExistence(timeout: 8))
+        quickAdd.tap()
+        let foodLabel = app.textFields["Food label (optional)"]
+        XCTAssertTrue(foodLabel.waitForExistence(timeout: 8))
+        foodLabel.tap()
+        foodLabel.typeText(name)
+        let energy = app.textFields["Energy"]
+        energy.tap()
+        energy.typeText("237")
+        let save = app.buttons["Save to diary"]
+        try reveal(save, in: app)
+        save.tap()
+
+        let deleteRow = app.buttons.matching(NSPredicate(format: "label == %@", "Delete \(name)")).firstMatch
+        XCTAssertTrue(app.navigationBars["Log food"].waitForNonExistence(timeout: 15))
+        let totals = app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Logged totals")).firstMatch
+        XCTAssertTrue(totals.waitForExistence(timeout: 12))
+        try reveal(deleteRow, in: app)
+        let savedIdentifier = deleteRow.identifier
+
         app.terminate()
         app.launch()
-        let profile = app.tabBars.buttons["Profile"]
-        if profile.waitForExistence(timeout: 5) {
-            profile.tap()
-            let signOut = app.buttons["Sign out"]
-            if signOut.exists {
-                signOut.tap()
-                profile.tap()
-                XCTAssertTrue(app.buttons["Sign in"].waitForExistence(timeout: 5))
-            }
+        XCTAssertTrue(food.waitForExistence(timeout: 8))
+        food.tap()
+        XCTAssertTrue(totals.waitForExistence(timeout: 12), "Fetch the diary again after relaunch.")
+        try reveal(deleteRow, in: app)
+        XCTAssertEqual(deleteRow.identifier, savedIdentifier)
+        deleteRow.tap()
+
+        let confirmation = app.alerts["Delete diary entry?"]
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 8))
+        let message = confirmation.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                                   name, "237 kcal")).firstMatch
+        XCTAssertTrue(message.exists)
+        confirmation.buttons["Delete entry"].tap()
+        XCTAssertTrue(confirmation.waitForNonExistence(timeout: 8))
+        app.swipeDown()
+        XCTAssertTrue(app.staticTexts["Diary entry deleted."].waitForExistence(timeout: 12))
+        XCTAssertTrue(emptyDiary.waitForExistence(timeout: 12), "The refreshed diary must be empty after deletion.")
+        XCTAssertFalse(deleteRow.exists)
+    }
+
+    @MainActor
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication, file: StaticString = #filePath,
+                        line: UInt = #line) throws {
+        // Start above the decimal keypad when the quick add form is open.
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.58))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.32))
+        for _ in 0..<4 {
+            if element.exists && element.isHittable { return }
+            start.press(forDuration: 0.05, thenDragTo: end)
         }
-        app.terminate()
+        _ = try XCTUnwrap(element.exists && element.isHittable ? element : nil,
+                          "Could not reach \(element)", file: file, line: line)
     }
 }
