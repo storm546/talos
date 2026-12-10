@@ -710,8 +710,10 @@ def test_optional_local_model_smoke(api, auth):
     assert body["reply"] and body["conversation_id"] and body["proposal"] is None
 
 
-def test_prompt_has_today_and_text_tool_calls_run_like_rest(api, auth, fake_model):
+def test_prompt_has_today_and_text_tool_calls_run_like_rest(api, auth, fake_model, monkeypatch):
     client, path = api
+    # The prompt uses the club's local day, which can differ from today's UTC fixture date.
+    monkeypatch.setattr(assistant_api, "local_today", lambda: date(2026, 12, 11))
     athlete = auth("athlete1")
     athlete_id = user_id(path, "athlete1")
     text_call = (f"<tool_call>\n<function=readiness>\n<parameter=athlete_id>\n{athlete_id}\n</parameter>\n"
@@ -722,7 +724,7 @@ def test_prompt_has_today_and_text_tool_calls_run_like_rest(api, auth, fake_mode
     response = chat(client, athlete, "Как съм днес?")
     assert response.status_code == 200, response.text
     assert response.json()["reply"] == "Готово."
-    assert f"Today is {today()}" in observed[0][0][0]["content"]
+    assert "Today is 2026-12-11" in observed[0][0][0]["content"]
     readiness, = results(observed, 1)
     assert readiness["data"] == client.get(f"/api/athletes/{athlete_id}/readiness?days=3", headers=athlete).json()
     load, records, balance = (result["data"] for result in results(observed, 2)[1:])
