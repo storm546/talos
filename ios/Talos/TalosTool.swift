@@ -7,7 +7,7 @@ enum TalosTab: Hashable {
 enum TalosTool: String, CaseIterable, Hashable {
     enum Access: Equatable { case open, signIn, athleteRequired }
 
-    case today, jump, form, readiness, timer, calculators, yoga, checkin, workout, nutrition, cardio, body, records, load, feedback
+    case today, technique, jump, form, readiness, timer, calculators, yoga, checkin, workout, nutrition, cardio, body, records, load, feedback
     case formHistory = "form_history"
     case jumpHistory = "jump_history"
     case scanFood = "scan_food"
@@ -17,10 +17,20 @@ enum TalosTool: String, CaseIterable, Hashable {
     var tab: TalosTab {
         switch self {
         case .today, .readiness, .checkin, .feedback: .today
-        case .jump, .form, .formHistory, .jumpHistory, .cardio, .rom, .balance, .speed: .technique
+        case .technique, .jump, .form, .formHistory, .jumpHistory, .cardio, .rom, .balance, .speed: .technique
         case .timer, .calculators, .yoga, .workout, .records, .load, .plans: .training
         case .nutrition, .scanFood, .photo, .mealText, .recipes, .cook: .food
         case .body, .weight, .leaderboard, .sessions, .assistant, .diagnostics: .profile
+        }
+    }
+
+    func route(signedIn: Bool) -> (tab: TalosTab, path: [TalosTool]) {
+        if !signedIn && tab == .technique {
+            return (.training, self == .technique ? [.technique] : [.technique, self])
+        }
+        switch self {
+        case .today, .nutrition, .technique: return (tab, [])
+        default: return (tab, [self])
         }
     }
 

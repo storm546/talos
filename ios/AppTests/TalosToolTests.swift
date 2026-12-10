@@ -56,4 +56,17 @@ final class TalosToolTests: XCTestCase {
         }
         XCTAssertNil(TalosTool.shortcut("cloud.stormlabs.talos.tool.jump"))
     }
+
+    func testTechniqueRoutesKeepTheHubOnTheGuestBackStack() {
+        for tool in TalosTool.allCases where tool.tab == .technique {
+            let guest = tool.route(signedIn: false)
+            XCTAssertEqual(guest.tab, .training)
+            XCTAssertEqual(guest.path, tool == .technique ? [.technique] : [.technique, tool])
+            let signedIn = tool.route(signedIn: true)
+            XCTAssertEqual(signedIn.tab, .technique)
+            XCTAssertEqual(signedIn.path, tool == .technique ? [] : [tool])
+        }
+        XCTAssertEqual(TalosTool.nutrition.route(signedIn: false).path, [])
+        XCTAssertEqual(TalosTool.timer.route(signedIn: false).path, [.timer])
+    }
 }

@@ -48,6 +48,14 @@ final class TalosToolUITests: XCTestCase {
         app.open(try XCTUnwrap(URL(string: "talos://tool/rom")))
         XCTAssertTrue(app.navigationBars["Range of motion"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.descendants(matching: .any)["field-joint"].firstMatch.exists)
+        XCTAssertTrue(app.tabBars.buttons["Move"].isSelected)
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["recorded-form-link"].waitForExistence(timeout: 8))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["training-technique-link"].waitForExistence(timeout: 8))
+        app.open(try XCTUnwrap(URL(string: "talos://tool/technique")))
+        XCTAssertTrue(app.navigationBars["Technique"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.tabBars.buttons["Move"].isSelected)
         app.open(try XCTUnwrap(URL(string: "talos://tool/balance")))
         XCTAssertTrue(app.navigationBars["Single-leg balance"].waitForExistence(timeout: 10))
         app.open(try XCTUnwrap(URL(string: "talos://tool/speed")))
@@ -75,6 +83,9 @@ final class TalosToolUITests: XCTestCase {
         let rating = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", "Sleep", "Sleep,")).firstMatch
         XCTAssertTrue(rating.waitForExistence(timeout: 12))
+        app.open(try XCTUnwrap(URL(string: "talos://tool/technique")))
+        XCTAssertTrue(app.tabBars.buttons["Technique"].wait(for: \.isSelected, toEqual: true, timeout: 10))
+        XCTAssertEqual(app.tabBars.buttons.allElementsBoundByIndex.map(\.label), ["Today", "Move", "Food", "Technique", "Profile"])
 
         let profile = app.tabBars.buttons["Profile"]
         XCTAssertTrue(profile.wait(for: \.isHittable, toEqual: true, timeout: 10))
@@ -84,6 +95,7 @@ final class TalosToolUITests: XCTestCase {
         XCTAssertTrue(signOut.waitForExistence(timeout: 10))
         signOut.tap()
         XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.tabBars.buttons["Technique"].exists)
 
         app.open(link)
         XCTAssertTrue(server.waitForExistence(timeout: 10))

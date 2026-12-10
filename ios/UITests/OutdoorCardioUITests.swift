@@ -6,8 +6,12 @@ final class OutdoorCardioUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-app.language", "en"]
         app.launch()
-        let technique = app.tabBars.buttons["Technique"]
-        XCTAssertTrue(technique.waitForExistence(timeout: 10))
+        let move = app.tabBars.buttons["Move"]
+        XCTAssertTrue(move.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.tabBars.buttons.allElementsBoundByIndex.map(\.label), ["Today", "Move", "Food", "Profile"])
+        move.tap()
+        let technique = app.buttons["training-technique-link"]
+        XCTAssertTrue(technique.waitForExistence(timeout: 8))
         technique.tap()
         let cardio = app.buttons["outdoor-cardio-link"]
         XCTAssertTrue(cardio.waitForExistence(timeout: 8))

@@ -9,7 +9,8 @@ final class LiveFormUITests: XCTestCase {
         app.launch()
         defer { app.terminate() }
 
-        app.tabBars.buttons["Technique"].tap()
+        app.tabBars.buttons["Move"].tap()
+        app.buttons["training-technique-link"].tap()
         let form = app.buttons["recorded-form-link"]
         XCTAssertTrue(form.waitForExistence(timeout: 10))
         form.tap()

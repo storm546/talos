@@ -53,9 +53,11 @@ private struct TalosTabs: View {
     var body: some View {
         TabView(selection: $selection) {
             tab(.today, "tab.today", "gauge.with.dots.needle.67percent") { TodayView(requestSignIn: presentSignIn) }
-            tab(.training, "tab.training", "figure.walk") { TrainingView() }
+            tab(.training, "tab.training", "figure.walk") { TrainingView(requestSignIn: presentSignIn) }
             tab(.food, "tab.food", "fork.knife") { FoodView() }
-            tab(.technique, "tab.technique", "viewfinder") { TechniqueView(requestSignIn: presentSignIn) }
+            if account.session != nil {
+                tab(.technique, "tab.technique", "viewfinder") { TechniqueView(requestSignIn: presentSignIn) }
+            }
             tab(.profile, "tab.profile", "person.crop.circle") { ProfileView(requestSignIn: presentSignIn) }
         }
         .tint(scheme == .dark ? Color(red: 1, green: 0.83, blue: 0) : Color(red: 0.48, green: 0.35, blue: 0))
@@ -117,6 +119,7 @@ private struct TalosTabs: View {
         let tool = route.tool
         if tool.access(role: account.session?.user.role) == .open {
             switch tool {
+            case .technique: TechniqueView(requestSignIn: presentSignIn)
             case .jump: RecordedJumpView()
             case .form: RecordedFormCatalogueView()
             case .cardio: OutdoorCardioView()
@@ -187,9 +190,10 @@ private struct TalosTabs: View {
     }
 
     private func show(_ tool: TalosTool) {
+        let (tab, tools) = tool.route(signedIn: account.session != nil)
         var path = NavigationPath()
-        if tool != .today && tool != .nutrition { path.append(Destination(tool: tool, day: talosDay())) }
-        let tab = tool.tab
+        let day = talosDay()
+        for item in tools { path.append(Destination(tool: item, day: day)) }
         paths[tab] = path
         // Reset view-based links before opening the external destination.
         revisions[tab] = UUID()
@@ -311,6 +315,7 @@ private struct FoodView: View {
 }
 
 private struct TrainingView: View {
+    let requestSignIn: () -> Void
     @Environment(ClubAccount.self) private var account
 
     var body: some View {
@@ -319,6 +324,10 @@ private struct TrainingView: View {
                 NavigationLink {
                     StarterWorkoutView(owner: nil, sessionID: account.sessionID, preferences: StarterPreferencesStore.load(owner: nil))
                 } label: { Label("everyday.moveBreak", systemImage: "figure.walk") }
+                NavigationLink {
+                    TechniqueView(requestSignIn: requestSignIn)
+                } label: { Label("tab.technique", systemImage: "viewfinder") }
+                .accessibilityIdentifier("training-technique-link")
             }
             NavigationLink {
                 ToolkitView()
