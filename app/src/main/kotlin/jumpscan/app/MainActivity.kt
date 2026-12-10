@@ -188,9 +188,18 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        if (code == PHONE_WALK_PERMISSION) {
+            getSharedPreferences("permissions", MODE_PRIVATE).edit().putBoolean("phone_walk_denied", !canCountPhoneSteps()).apply()
+            if (screen == "phone_walk") phoneWalkHome()
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         resumed = true
+        if (screen == "phone_walk") phoneWalkHome()
         if (screen in setOf("setup", "starter_food", "starter_workout")) refreshStarterClubAge()
         registerReceiver(dateChanged, android.content.IntentFilter(Intent.ACTION_DATE_CHANGED).apply {
             addAction(Intent.ACTION_TIME_CHANGED)
@@ -694,6 +703,7 @@ class MainActivity : Activity() {
     }
 
     private fun releaseCardio() {
+        PhoneWalkSession.cancel(this, starterStore())
         if (CardioState.running) {
             CardioState.stop(this)
             stopService(Intent(this, CardioService::class.java))
@@ -1869,6 +1879,7 @@ class MainActivity : Activity() {
         "interval_timer" -> intervalTimer()
         "calculators" -> calculators()
         "cardio" -> cardioHome()
+        "phone_walk" -> phoneWalkHome()
         "yoga" -> yogaHome()
         "yoga_practice" -> restoreYogaPractice(savedState)
         "sleep", "sleep_checkin" -> sleepDetail()
@@ -1920,6 +1931,7 @@ class MainActivity : Activity() {
             "exercise_library" -> workoutStart()
             "technique_library" -> formHome()
             "workout" -> workoutHome()
+            "phone_walk" -> if (PhoneWalkSession.current?.owner === starterStore()) home() else cardioHome()
             "calculators", "interval_timer", "cardio" -> when {
                 token().isNotEmpty() -> workoutStart()
                 TABS.getOrNull(previousTab) == "gym" -> guestTraining()

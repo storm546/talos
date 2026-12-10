@@ -221,9 +221,12 @@ private val ACTIVITIES = listOf("run", "walk", "cycle")
 /** Setup, live readout while the service records, and the summary when it stops. */
 internal fun MainActivity.cardioHome() {
     if (CardioState.running) return cardioLive()
+    if (PhoneWalkSession.current?.owner === starterStore()) return phoneWalkHome()
     val prefs = getSharedPreferences("field", 0)
     val activity = prefs.getString("activity", "run")!!
     layout(getString(R.string.ft_cardio), "cardio")
+    button(getString(R.string.phone_walk_entry), look = ActionTone.TONAL) { phoneWalkHome() }.tag = "phone-walk-open"
+    text(getString(R.string.phone_walk_gps), 18)
     segments(ACTIVITIES.map { getString(activityLabel(it)) }, ACTIVITIES.indexOf(activity)) {
         prefs.edit().putString("activity", ACTIVITIES[it]).apply(); cardioHome()
     }

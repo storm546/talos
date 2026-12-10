@@ -1,0 +1,30 @@
+<resources>
+    <string name="phone_walk_title">Разходка с крачкомер</string>
+    <string name="phone_walk_entry">Разходка с крачкомера на телефона</string>
+    <string name="phone_walk_gps">Запис на открито с GPS</string>
+    <string name="phone_walk_intro">Носи телефона по време на разходката. Той брои крачките и при заключен екран. Данните остават на телефона. Не са нужни GPS или часовник.</string>
+    <string name="phone_walk_no_sensor">Този телефон няма поддържан сензор за крачки. Можеш да отбележиш разходката като изпълнена в „Днес“.</string>
+    <string name="phone_walk_permission">Разреши достъпа до физическата активност, за да използваш крачкомера. Ти решаваш кога да започне записът.</string>
+    <string name="phone_walk_allow">Разреши физическата активност</string>
+    <string name="phone_walk_denied">Достъпът до физическата активност е изключен. Можеш да го разрешиш за броене на крачки или да отбележиш разходката в „Днес“.</string>
+    <string name="phone_walk_settings">Отвори настройките на приложението</string>
+    <string name="phone_walk_start">Започни разходката</string>
+    <string name="phone_walk_recording">Броене на крачките по време на разходката</string>
+    <string name="phone_walk_waiting">Изчакване на данни от крачкомера…</string>
+    <string name="phone_walk_live_hint">Данните за крачките може да се появят с няколко секунди закъснение.</string>
+    <string name="phone_walk_count">Крачки · %1$d</string>
+    <string name="phone_walk_finish">Завърши и прегледай</string>
+    <string name="phone_walk_cancel">Откажи разходката</string>
+    <string name="phone_walk_notifications">Разреши известието за записа</string>
+    <string name="phone_walk_interrupted">Записът беше прекъснат преди края. Можеш да започнеш нова разходка.</string>
+    <string name="phone_walk_failed">Крачкомерът не успя да стартира. Провери достъпа до физическата активност и опитай отново.</string>
+    <string name="phone_walk_review">Преглед на разходката</string>
+    <string name="phone_walk_when">%1$s · %2$s</string>
+    <string name="phone_walk_no_count">Няма достатъчно данни за броя на крачките</string>
+    <string name="phone_walk_partial">Крачкомерът се нулира по време на разходката. Показани са само отчетените крачки.</string>
+    <string name="phone_walk_save">Запази разходката на телефона</string>
+    <string name="phone_walk_replace">Замени последната запазена разходка</string>
+    <string name="phone_walk_discard">Изтрий тази разходка</string>
+    <string name="phone_walk_last">Последна запазена разходка</string>
+    <string name="phone_walk_mark">Отбележи днешната разходка като изпълнена</string>
+</resources>

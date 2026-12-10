@@ -101,6 +101,7 @@ class AppChecks : Instrumentation() {
             else if (only == "today-plan") { todayChecks(this); weekChecks(this, capture = true); yogaChecks(this) }
             else if (only == "council-diary") diaryRestoreChecks(this)
             else if (only == "council-erasure") erasedReplayChecks(this, requireNotNull(fixtureServer))
+            else if (only == "phone-walk") phoneWalkChecks(this)
             else if (only == "everyday") everydayChecks(this)
             else if (only == "adaptive-layout") adaptiveLayoutChecks(this)
             else if (only == "guest-shopping-import") shoppingImportChecks(this)
