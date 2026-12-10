@@ -16,6 +16,8 @@ struct StarterPreferencesView: View {
     private let owner: String?
     /// nil until a verified club response for the current session arrives; gates the suggestion UI.
     @State private var clubVerified: StarterVerifiedAge?
+    /// Session ID for which the server confirmed condition matching; nil keeps the note child hidden.
+    @State private var conditionAvailableSessionID: UUID?
 
     /// Set only from a verified club response for the current session; true overrides the chosen age.
     private var clubMinor: Bool { clubVerified?.minor == true }
@@ -73,7 +75,7 @@ struct StarterPreferencesView: View {
                         .accessibilityIdentifier("starter-preferences-topic-\(topic.rawValue)")
                 }
             } header: { prefsText("prefs.topics") }
-            if let owner {
+            if let owner, conditionAvailableSessionID == account.sessionID, account.session?.owner == owner {
                 StarterConditionMatchingView(draft: $draft, clubVerified: $clubVerified, owner: owner, canWrite: canWrite)
                     .id(account.sessionID)
                     .disabled(!canWrite)
@@ -105,6 +107,7 @@ struct StarterPreferencesView: View {
         } message: { prefsText("prefs.clear.message") }
         .onAppear(perform: reload)
         .task(id: account.sessionID) { await loadClubAge() }
+        .task(id: account.sessionID) { await loadConditionAvailability() }
         .onChange(of: clubMinor) { applyClub() }
         .onChange(of: draft) { status = nil }
     }
@@ -135,6 +138,17 @@ struct StarterPreferencesView: View {
         // Apply only to the session that asked, while its owner is still current and the task was not cancelled.
         guard !Task.isCancelled, sessionID == account.sessionID, account.session?.owner == session.owner else { return }
         clubVerified = verified.map { StarterVerifiedAge(sessionID: sessionID, minor: $0) }
+    }
+
+    /// Discovery only: a GET on the athlete-scoped route. The note is never sent here.
+    private func loadConditionAvailability() async {
+        conditionAvailableSessionID = nil
+        guard let session = account.session, owner == session.owner else { return }
+        let sessionID = account.sessionID
+        let available = await ClubAPI(server: session.server).supportsStarterConditionMatching(session: session)
+        guard available, !Task.isCancelled, sessionID == account.sessionID,
+              account.session?.owner == session.owner else { return }
+        conditionAvailableSessionID = sessionID
     }
 
     private func reload() {
