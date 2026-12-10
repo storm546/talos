@@ -80,8 +80,6 @@ private struct AthleteWeightScreen: View {
             }
 
             Section {
-                Button { openManual(selectedDate ?? today) } label: { athleteWeightText("athleteWeight.add") }
-                    .accessibilityIdentifier("athlete-weight-add")
                 if reader.isAvailable {
                     Button { confirmsHealthRead = true } label: { athleteWeightText("athleteWeight.reviewHealth") }
                         .disabled(healthRequest != nil)
@@ -105,6 +103,12 @@ private struct AthleteWeightScreen: View {
                 }
             } else if failed != expected {
                 ProgressView { athleteWeightText("athleteWeight.loading") }
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { openManual(selectedDate ?? today) } label: { athleteWeightText("athleteWeight.add") }
+                    .accessibilityIdentifier("athlete-weight-add")
             }
         }
         .task(id: expected) { await load(expected) }

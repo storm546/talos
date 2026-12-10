@@ -16,6 +16,7 @@ final class AthleteWeightUITests: XCTestCase {
         let addWeight = app.buttons["athlete-weight-add"]
         XCTAssertTrue(addWeight.waitForExistence(timeout: 8))
         tap(addWeight, in: app)
+        XCTAssertTrue(app.sheets.firstMatch.waitForExistence(timeout: 8), "The manual weigh-in editor must present as a sheet.")
         let field = app.textFields["athlete-weight-kg"]
         XCTAssertTrue(field.waitForExistence(timeout: 8),
                       "athlete-weight-kg not found after tapping add; hierarchy: \(app.debugDescription)")
