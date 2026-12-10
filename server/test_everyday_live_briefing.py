@@ -1,5 +1,6 @@
 """Opt-in synthetic end-to-end checks for the configured OpenAI-compatible briefing provider."""
 import os
+from datetime import date, timedelta
 
 import pytest
 
@@ -27,3 +28,18 @@ def test_model_ranks_only_verifiable_daily_observations(language, mode, choices)
     assert source in ("external_model", "local_model")
     if mode == "rest":
         assert text.startswith(sentences[0])
+
+
+@pytest.mark.skipif(os.environ.get("TALOS_BACKTEST_LIVE_MODEL") != "1", reason="requires configured model")
+@pytest.mark.parametrize("language", ["en", "bg"])
+def test_synthetic_diary_through_configured_briefing(language):
+    today = date(2026, 6, 2)
+    diary = {}
+    for offset in range(42):
+        day = (today - timedelta(days=offset)).isoformat()
+        diary[day] = {"sleep": 2 if offset % 2 else 4, "mood": 2 if offset % 2 else 4}
+    finding = insights.patterns(insights.Text(language), diary, {}, None, today)
+    assert finding is not None
+    briefing = insights.selected_briefing({"findings": [finding]}, language, local_only=False)
+    assert briefing is not None
+    assert briefing[0] == finding["text"]
