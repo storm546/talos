@@ -22,6 +22,12 @@ struct PrivateExerciseEditor: View {
                 TextField(text: $exercise.nameEn) { exerciseText("privateExercise.nameEn") }
                     .accessibilityIdentifier("private-exercise-name-en")
             }
+            if let issue {
+                Section {
+                    Text(issue, tableName: "PrivateExercise").foregroundStyle(.red)
+                        .accessibilityIdentifier("private-exercise-issue")
+                }
+            }
             Section {
                 Picker(selection: $exercise.kind) {
                     ForEach(PrivateExercise.Kind.allCases, id: \.self) { kind in
@@ -51,12 +57,6 @@ struct PrivateExerciseEditor: View {
                 TextField(text: $cuesEn, axis: .vertical) { exerciseText("privateExercise.cuesEn") }
                     .accessibilityIdentifier("private-exercise-cues-en")
             } footer: { exerciseText("privateExercise.cuesNote") }
-            if let issue {
-                Section {
-                    Text(issue, tableName: "PrivateExercise").foregroundStyle(.red)
-                        .accessibilityIdentifier("private-exercise-issue")
-                }
-            }
         }
         .navigationTitle(exerciseText("privateExercise.title"))
         .navigationBarTitleDisplayMode(.inline)
