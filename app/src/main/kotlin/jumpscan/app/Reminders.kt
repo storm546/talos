@@ -29,6 +29,42 @@ private fun Context.reminderSettings() = getSharedPreferences("reminder", Contex
 internal fun Context.reminderMinutes(owner: TodayAccount) =
     reminderSettings().getInt(owner.reminderScope, -1).takeIf { it in 0..1439 }
 
+// Keep only the first manually saved check-in hour per local day. Retries and edits add no votes.
+internal fun Context.reminderLearning(owner: TodayAccount) =
+    reminderSettings().getBoolean("learn:" + owner.reminderScope, false)
+
+internal fun Context.setReminderLearning(owner: TodayAccount, enabled: Boolean) {
+    if (owner != todayAccount()) return
+    reminderSettings().edit().apply {
+        putBoolean("learn:" + owner.reminderScope, enabled)
+        if (!enabled) remove("hours:" + owner.reminderScope)
+    }.apply()
+}
+
+private fun Context.recentCheckinHours(owner: TodayAccount, today: LocalDate): Map<LocalDate, Int> {
+    val oldest = today.minusDays(13)
+    return reminderSettings().getStringSet("hours:" + owner.reminderScope, emptySet()).orEmpty()
+        .mapNotNull { row ->
+            val day = runCatching { LocalDate.parse(row.substringBefore('=')) }.getOrNull()
+            val hour = row.substringAfter('=').toIntOrNull()
+            if (day != null && day in oldest..today && hour != null && hour in 0..23) day to hour else null
+        }.toMap()
+}
+
+internal fun Context.recordReminderHour(owner: TodayAccount, day: String, now: java.time.LocalDateTime) {
+    if (owner != todayAccount() || !reminderLearning(owner) || day != now.toLocalDate().toString()) return
+    val rows = recentCheckinHours(owner, now.toLocalDate()).toMutableMap()
+    if (rows.putIfAbsent(now.toLocalDate(), now.hour) != null) return
+    reminderSettings().edit().putStringSet("hours:" + owner.reminderScope,
+        rows.map { (date, hour) -> "$date=$hour" }.toSet()).apply()
+}
+
+internal fun Context.suggestedReminder(owner: TodayAccount, today: LocalDate = LocalDate.now()): Int? {
+    if (owner != todayAccount() || !reminderLearning(owner)) return null
+    val latest = recentCheckinHours(owner, today).toSortedMap().values.toList().takeLast(3)
+    return latest.firstOrNull()?.takeIf { hour -> latest.size == 3 && latest.all { it == hour } }?.times(60)
+}
+
 internal fun Context.setReminder(owner: TodayAccount, minutes: Int?) {
     if (owner.id <= 0 || owner != todayAccount()) return
     reminderSettings().edit().apply {

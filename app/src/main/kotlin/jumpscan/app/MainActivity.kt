@@ -865,6 +865,8 @@ class MainActivity : Activity() {
                 showValidation(errorMessage(e)); return@button
             }
             val queue = pending(); val savedToken = token(); val savedBase = base()
+            val checkinOwner = todayAccount()
+            val checkinSavedAt = java.time.LocalDateTime.now()
             work(getString(R.string.checkin_saving), {
                 synchronized(uploadLock) {
                     if (Thread.currentThread().isInterrupted) throw InterruptedException()
@@ -876,6 +878,7 @@ class MainActivity : Activity() {
                     }
                 }
             }, {
+                checkinOwner?.let { recordReminderHour(it, day, checkinSavedAt) }
                 if (fromSleep) sleepDetail() else home()
                 snack(getString(R.string.checkin_saved))
             }, { checkinForm(day, body, getString(R.string.checkin_queued) + "\n" + it, fromSleep = fromSleep) })

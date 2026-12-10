@@ -1,0 +1,5 @@
+<resources>
+    <string name="adaptive_reminder_learn">Предлагай час за напомняне</string>
+    <string name="adaptive_reminder_offer">Използвай %1$s според последните ми три отчета</string>
+    <string name="adaptive_reminder_note">Talos запомня часа на дневния ти отчет на това устройство. Потвърди часа, за да промениш напомнянето. При изключване запомнените часове се изтриват.</string>
+</resources>

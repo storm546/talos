@@ -217,8 +217,7 @@ internal fun MainActivity.reminderControl(parent: LinearLayout = page) {
     val minutes = reminderMinutes(owner) ?: -1
     val group = settingsGroup(parent)
     val value = if (minutes < 0) getString(R.string.rd_reminder_off) else getString(R.string.rd_reminder_at, "%02d:%02d".format(minutes / 60, minutes % 60))
-    settingRow("checkin", getString(R.string.rd_reminder), value, group) {
-        val start = if (minutes < 0) 7 * 60 + 30 else minutes
+    fun pick(start: Int) {
         TimePickerDialog(this, { _, hour, minute ->
             if (owner != todayAccount()) return@TimePickerDialog
             setReminder(owner, hour * 60 + minute)
@@ -228,6 +227,28 @@ internal fun MainActivity.reminderControl(parent: LinearLayout = page) {
             checkin()
         }, start / 60, start % 60, true).show()
     }
+    settingRow("checkin", getString(R.string.rd_reminder), value, group) {
+        pick(if (minutes < 0) 7 * 60 + 30 else minutes)
+    }
+    val timing = LinearLayout(this).also { it.orientation = LinearLayout.VERTICAL; group.addView(it) }
+    val offer = LinearLayout(this).also { it.orientation = LinearLayout.VERTICAL; timing.addView(it) }
+    fun showOffer() {
+        offer.removeAllViews()
+        val suggested = suggestedReminder(owner) ?: return
+        if (suggested != minutes) button(getString(R.string.adaptive_reminder_offer,
+            "%02d:00".format(suggested / 60)), parent = offer) { pick(suggested) }
+    }
+    val toggle = android.widget.CheckBox(this).apply {
+        text = getString(R.string.adaptive_reminder_learn)
+        isChecked = reminderLearning(owner)
+        setOnCheckedChangeListener { _, checked ->
+            setReminderLearning(owner, checked)
+            showOffer()
+        }
+    }
+    timing.addView(toggle, 0)
+    text(getString(R.string.adaptive_reminder_note), 14, parent = timing)
+    showOffer()
     if (minutes >= 0) {
         divider(group)
         settingRow("signout", getString(R.string.rd_reminder_stop), null, group, subtle = true) {

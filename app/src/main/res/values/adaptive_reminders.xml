@@ -1,0 +1,5 @@
+<resources>
+    <string name="adaptive_reminder_learn">Suggest a reminder time</string>
+    <string name="adaptive_reminder_offer">Use %1$s from my last three check-ins</string>
+    <string name="adaptive_reminder_note">Talos remembers your check-in hour on this device. Confirm a time to change your reminder. Turning this off clears the remembered hours.</string>
+</resources>
