@@ -238,7 +238,9 @@ def check_xctest_name_properties():
             source = path.read_text(encoding="utf-8-sig")
             code = SWIFT_TRIVIA.sub(lambda match: re.sub(r"[^\r\n]", " ", match[0]), source)
             for test_class in XCTEST_CLASS.finditer(code):
-                opening = code.index("{", test_class.end())
+                opening = code.find("{", test_class.end())
+                if opening == -1:
+                    continue  # malformed declaration: leave it for Swift syntax diagnostics
                 depth = 0
                 for closing, character in enumerate(code[opening:], opening):
                     depth += (character == "{") - (character == "}")
