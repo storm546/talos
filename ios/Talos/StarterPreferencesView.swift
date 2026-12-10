@@ -13,7 +13,7 @@ struct StarterPreferencesView: View {
     @State private var status: LocalizedStringKey?
 
     private let owner: String?
-    /// Set only from a verified club response; overrides the chosen age when true.
+    /// Set only from a verified club response for the current athlete; true overrides the chosen age.
     @State private var clubMinor = false
 
     init(owner: String?) {
@@ -94,8 +94,16 @@ struct StarterPreferencesView: View {
     private func applyClub() { if clubMinor { draft.age = .minor } }
 
     private func loadClubAge() async {
+        clubMinor = false
         guard let session = account.session else { return }
-        clubMinor = await ClubAPI(server: session.server).verifiedClubMinor(session: session) == true
+        let sessionID = account.sessionID
+        let verified = await ClubAPI(server: session.server).verifiedClubMinor(session: session) == true
+        // Apply only if the same athlete and owner are still current and the task was not cancelled.
+        guard !Task.isCancelled, sessionID == account.sessionID, account.session?.owner == session.owner else {
+            clubMinor = false
+            return
+        }
+        clubMinor = verified
     }
 
     private func reload() {

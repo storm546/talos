@@ -53,4 +53,18 @@ final class StarterPreferencesTests: XCTestCase {
         XCTAssertEqual(p.topics, [.asthma, .celiac])
         XCTAssertEqual(try decode(#"{"condition_topics":"asthma","age":"minor"}"#).age, .minor)
     }
+
+    /// Mirrors ClubAPI.request decoding (convertFromSnakeCase) for the age-band response.
+    private func decodeAgeBand(_ json: String) throws -> StarterClubAgeBand {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(StarterClubAgeBand.self, from: Data(json.utf8))
+    }
+
+    func testClubAgeBandDecodesUnder18TrueFalseAndAbsent() throws {
+        XCTAssertEqual(try decodeAgeBand(#"{"id":7,"under_18":true}"#).under18, true)
+        XCTAssertEqual(try decodeAgeBand(#"{"id":7,"under_18":false}"#).under18, false)
+        XCTAssertNil(try decodeAgeBand(#"{"id":7}"#).under18)
+        XCTAssertNil(try decodeAgeBand(#"{"id":7,"under_18":null}"#).under18)
+    }
 }
