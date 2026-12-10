@@ -45,7 +45,9 @@ struct HealthWeightView: View {
     }
 
     var body: some View {
-        Group {
+        // ZStack, not Group: an empty Group has no view to attach the title, toolbar, and task to,
+        // so the pushed destination stayed blank when the session guard was false on first render.
+        ZStack {
             if scenePhase == .active, sessionID == account.sessionID, let session = account.session,
                session.user.role == "athlete" {
                 form(session)

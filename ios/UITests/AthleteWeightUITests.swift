@@ -18,10 +18,10 @@ final class AthleteWeightUITests: XCTestCase {
         guard require(addWeight, "athlete-weight-add", in: app) else { return }
         addWeight.tap()
 
-        let editorBar = app.navigationBars["Log weigh-in"]
-        guard require(editorBar, "weigh-in-editor-title", in: app, hittable: false) else { return }
         let field = app.textFields["athlete-weight-kg"]
         guard require(field, "athlete-weight-kg", in: app) else { return }
+        let editorBar = app.navigationBars["Log weigh-in"]
+        guard require(editorBar, "weigh-in-editor-title", in: app, hittable: false) else { return }
         field.tap()
         field.typeText("87.3")
         let save = app.buttons["athlete-weight-save"]
