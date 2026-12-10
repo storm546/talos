@@ -64,6 +64,24 @@ A free Apple Account creates a Personal Team. A Personal Team can sign a build f
 
 The default club supports the core authenticated routes and manual starter setup. The optional starter suggestion depends on the club's feature availability check, so it appears only when that check enables it. This section covers the app build only. It does not deploy or change the server.
 
+### Personal Team beta IPA
+
+Run `gh workflow run ios.yml --ref ios/beta-artifact -f stage=device -f personal_team_beta=true` after the Linux preflight passes. The Mac job builds a Release app with the `TALOS_PERSONAL_TEAM_BETA` condition, removes the widget extension from the staged copy, and uploads the `Talos-personal-team-beta-ipa` artifact. The artifact contains `Talos-personal-team.ipa` and `Talos-personal-team.ipa.sha256`. From the directory that holds both files, run `shasum -a 256 -c Talos-personal-team.ipa.sha256` before you install the IPA.
+
+This variant omits the Today widget. HealthKit entry points are hidden, so testers enter health values manually. Testers need iOS 17 or later.
+
+The setup below uses one computer, either a Mac or a Windows PC, and one iPhone:
+
+1. Sign in with an Apple Account. A free account creates the Personal Team, and this build needs no paid membership.
+2. Install AltServer on the computer. For Windows, follow [AltStore Classic setup for Windows](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows). For Mac, follow [AltStore Classic setup for macOS](https://faq.altstore.io/altstore-classic/how-to-install-altstore-macos). Connect the iPhone, trust the computer, and use AltServer to install AltStore on the phone.
+3. On the iPhone, turn on Developer Mode under Privacy & Security, restart, and confirm the prompt. See [Enabling Developer Mode on a device](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device).
+4. Open the IPA with AltStore on the phone and sign it with your Apple Account. Then open Settings, go to General, then VPN & Device Management, and trust the developer app profile.
+5. Keep AltServer running on the computer, and keep the phone on the same network, so AltStore can refresh the app. A Personal Team profile expires after seven days. Refresh the app or install it again before that date, or the app stops launching.
+
+After the app installs, join the beta through the one-use live beta signup and use the invite assigned to you. Use that invite to create a Talos login inside the app.
+
+Keep the two sets of credentials separate. The Talos login is the account you create in the app with your assigned invite. The Apple Account only signs the app on your computer and in AltStore. Do not enter Apple Account credentials in Talos, and do not enter the Talos login in AltServer or AltStore.
+
 The app’s pose models are bundled directly from the Android asset files. See the [movement core guide](MovementCore/README.md) for framework and capture details.
 
 ## Today widget
