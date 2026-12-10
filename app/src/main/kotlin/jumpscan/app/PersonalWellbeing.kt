@@ -89,7 +89,7 @@ internal fun android.content.Context.removeWellbeing(day: LocalDate, today: Loca
 
 internal fun android.content.Context.clearWellbeing() = starterStore().edit().remove(WELLBEING_KEY).apply()
 
-internal fun MainActivity.personalWellbeingCard(parent: LinearLayout) {
+internal fun MainActivity.personalWellbeingCard(parent: LinearLayout, onEnergyChanged: ((Int?) -> Unit)?) {
     val owner = todayAccount()
     val locale = resources.configuration.locales[0] ?: Locale.getDefault()
     val panel = card(parent).apply { tag = "wellbeing-card" }
@@ -126,8 +126,9 @@ internal fun MainActivity.personalWellbeingCard(parent: LinearLayout) {
     val energy = scale(getString(R.string.wb_energy), "wellbeing-energy", R.string.wb_energy_low, R.string.wb_energy_high)
     fun value(group: RadioGroup, tag: String) = (1..5).firstOrNull { group.findViewWithTag<RadioButton>("$tag-$it")?.isChecked == true } ?: 0
     fun selected() = days[picker.selectedItemPosition.coerceIn(0, 6)]
-    fun refresh() {
+    fun refresh(edited: Boolean = true) {
         val data = wellbeingDays()
+        if (edited) onEnergyChanged?.invoke(data[today()]?.energy)
         val s = summarizeWellbeing(data, today())
         summary.text = if (s.energyMean == null) getString(R.string.wb_unknown)
             else getString(R.string.wb_mean, String.format(locale, "%.1f", s.energyMean), s.energyDays)
@@ -162,5 +163,5 @@ internal fun MainActivity.personalWellbeingCard(parent: LinearLayout) {
                 if (live()) { clearWellbeing(); load(); refresh() }
             }.show()
     }.tag = "wellbeing-clear"
-    load(); refresh()
+    load(); refresh(edited = false)
 }

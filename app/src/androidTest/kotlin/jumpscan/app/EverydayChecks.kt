@@ -42,6 +42,7 @@ internal fun everydayChecks(test: Instrumentation) {
         fun screen(name: String) = check(test.screenOf(host, name) == name) { "Expected $name" }
         try {
             screen("home")
+            checkEverydaySuggestions(test, host)
             tap("everyday-choose")
             val deadline = SystemClock.uptimeMillis() + 5000
             var picked = false

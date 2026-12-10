@@ -1,7 +1,9 @@
 package jumpscan.app
 
 import android.content.SharedPreferences
+import android.view.View
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import java.time.LocalDate
 
 /** One optional intention per local day. Storage belongs to the current personal or club profile. */
@@ -11,6 +13,17 @@ internal enum class EverydayAction(val title: Int) {
 }
 
 internal data class EverydayChoice(val action: EverydayAction, val done: Boolean)
+internal data class EverydaySuggestion(val action: EverydayAction, val completedDays: Int = 0)
+
+internal fun SharedPreferences.everydaySuggestion(day: LocalDate, energy: Int?): EverydaySuggestion? {
+    if (getBoolean("pause_everyday_suggestions", false) || everydayChoice(day) != null) return null
+    if (energy == 1 || energy == 2) return EverydaySuggestion(EverydayAction.REST)
+    val counts = (1L..6L).mapNotNull { everydayChoice(day.minusDays(it))?.takeIf { choice -> choice.done }?.action }
+        .groupingBy { it }.eachCount()
+    val highest = counts.values.maxOrNull() ?: return null
+    val winner = counts.entries.singleOrNull { it.value == highest && highest >= 2 } ?: return null
+    return EverydaySuggestion(winner.key, highest)
+}
 
 internal fun SharedPreferences.everydayChoice(day: LocalDate): EverydayChoice? {
     val value = getString("everyday.$day", null) ?: return null
@@ -27,7 +40,7 @@ internal fun SharedPreferences.setEverydayChoice(day: LocalDate, choice: Everyda
     }.apply()
 }
 
-internal fun MainActivity.everydayToday(parent: LinearLayout) {
+internal fun MainActivity.everydayToday(parent: LinearLayout): ((Int?) -> Unit)? {
     val store = starterStore()
     val day = LocalDate.now()
     val choice = store.everydayChoice(day)
@@ -51,9 +64,44 @@ internal fun MainActivity.everydayToday(parent: LinearLayout) {
         }
     }
     text(getString(R.string.everyday_for_today), 18, parent = panel).instrumentType(display = true)
+    var onEnergyChanged: ((Int?) -> Unit)? = null
     if (choice == null) {
-        text(getString(R.string.everyday_prompt), 15, parent = panel)
+        var energy = wellbeingDays(day)[day]?.energy
+        var suggestion: EverydaySuggestion? = null
+        val prompt = text("", 15, parent = panel).apply { tag = "everyday-prompt" }
+        val accept = button("", parent = panel, look = ActionTone.TONAL) {
+            if (store.everydayChoice(day) == null) suggestion?.let { save(EverydayChoice(it.action, false)) }
+        }.apply { tag = "everyday-suggestion" }
         button(getString(R.string.everyday_choose), primary = true, parent = panel) { choose() }.tag = "everyday-choose"
+        val pause = button("", parent = panel, look = ActionTone.TEXT) {
+            if (starterStore() === store && LocalDate.now() == day) {
+                store.edit().putBoolean("pause_everyday_suggestions", !store.getBoolean("pause_everyday_suggestions", false)).apply()
+                onEnergyChanged?.invoke(energy)
+            }
+        }.apply { tag = "everyday-suggestions-pause" }
+        onEnergyChanged = { rating ->
+            energy = rating
+            suggestion = store.everydaySuggestion(day, rating)
+            val offer = suggestion
+            prompt.text = when {
+                offer == null -> getString(R.string.everyday_prompt)
+                offer.completedDays == 0 -> getString(R.string.everyday_energy_reason, rating)
+                else -> getString(R.string.everyday_repeat_reason, offer.completedDays)
+            }
+            if (offer != null) accept.text = getString(offer.action.title)
+            accept.visibility = if (offer == null) View.GONE else View.VISIBLE
+            val paused = store.getBoolean("pause_everyday_suggestions", false)
+            pause.text = getString(if (paused) R.string.everyday_resume else R.string.everyday_pause)
+            pause.visibility = if (paused || offer != null) View.VISIBLE else View.GONE
+        }
+        onEnergyChanged(energy)
+        // Keep a check-in below this card in place when its suggestion appears or disappears.
+        val scroll = parent.parent as? ScrollView
+        panel.addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, oldBottom ->
+            if (scroll != null && oldBottom > 0 && scroll.scrollY >= oldBottom && bottom != oldBottom) {
+                scroll.scrollBy(0, bottom - oldBottom)
+            }
+        }
     } else {
         text(getString(choice.action.title), 17, parent = panel).tag = "everyday-selected"
         if (!choice.done) {
@@ -71,4 +119,5 @@ internal fun MainActivity.everydayToday(parent: LinearLayout) {
     }
     val count = (0L..6L).count { store.everydayChoice(day.minusDays(it))?.done == true }
     if (count > 0) text(getString(R.string.everyday_week, count), 14, parent = panel).tag = "everyday-week"
+    return onEnergyChanged
 }

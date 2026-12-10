@@ -5,6 +5,10 @@
     <string name="everyday_rest">Време за почивка</string>
     <string name="everyday_for_today">Моят ден</string>
     <string name="everyday_prompt">Какво би ти се отразило добре днес?</string>
+    <string name="everyday_energy_reason">Днес оцени енергията си с %1$d от 5. Искаш ли да отделиш време за почивка?</string>
+    <string name="everyday_repeat_reason">През последната седмица избра и изпълни това в %1$d дни. Искаш ли да го повториш?</string>
+    <string name="everyday_pause">Спри предложенията за деня</string>
+    <string name="everyday_resume">Включи предложенията за деня</string>
     <string name="everyday_choose">Избери нещо за днес</string>
     <string name="everyday_change">Промени избора</string>
     <string name="everyday_clear">Изчисти днешния избор</string>

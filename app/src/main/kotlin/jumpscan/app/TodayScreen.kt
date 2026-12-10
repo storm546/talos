@@ -206,13 +206,13 @@ internal fun MainActivity.home(message: String? = null) {
     text(localDate(day, locale), 12).apply { tag = "today-status"; instrumentType(numeric = true); setPadding(0, dp(2), 0, 0) }
     if (message != null) notice(message, caution = true)
     if (!signedIn || simple) {
-        if ("eating_disorder" !in selectedStarterConditions()) everydayToday(page)
+        val updateSuggestion = if ("eating_disorder" !in selectedStarterConditions()) everydayToday(page) else null
         val pin = if (signedIn) null else pinnedGuestPractice()
         val availablePin = pin?.takeIf { it.available(this) }
         if (availablePin != null) guestPracticeCard(availablePin, page) else starterWorkoutCard(page)
         if (!signedIn && availablePin == null) guestPracticeControl(pin)
         starterFoodCard()
-        personalWellbeingCard(page)
+        personalWellbeingCard(page, updateSuggestion)
         if (!simple) phoneTools(showYoga = availablePin?.yoga == null)
         else if (availablePin?.yoga == null) button(getString(R.string.yoga_title), look = ActionTone.TONAL) {
             yogaHome()
