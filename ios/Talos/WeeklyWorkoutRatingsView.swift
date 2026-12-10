@@ -34,7 +34,7 @@ struct WeeklyWorkoutRatingsView<Header: View>: View {
             header
             if request.enabled, let displayed, displayed.request == request {
                 let ratings = displayed.ratings
-                Text("week.ratings \(ratings.easy) \(ratings.manageable) \(ratings.tooHard)", tableName: "WeekOverview")
+                Text("week.ratings \(ratings.total) \(ratings.easy) \(ratings.manageable) \(ratings.tooHard)", tableName: "WeekOverview")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("week-private-workout-ratings")

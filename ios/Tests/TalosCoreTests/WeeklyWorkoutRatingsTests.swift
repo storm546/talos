@@ -12,6 +12,7 @@ final class WeeklyWorkoutRatingsTests: XCTestCase {
         XCTAssertNil(WeeklyWorkoutRatings(in: week, from: [earlier, later]))
 
         let counts = try XCTUnwrap(WeeklyWorkoutRatings(in: week, from: [later, sunday, earlier, monday]))
+        XCTAssertEqual(counts.total, 2)
         XCTAssertEqual(counts.easy, 1)
         XCTAssertEqual(counts.manageable, 1)
         XCTAssertEqual(counts.tooHard, 0)

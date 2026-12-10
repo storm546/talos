@@ -6,6 +6,8 @@ public struct WeeklyWorkoutRatings: Equatable, Sendable {
     public private(set) var manageable = 0
     public private(set) var tooHard = 0
 
+    public var total: Int { easy + manageable + tooHard }
+
     public init?(in range: WeekRange, from reflections: [WorkoutReflection]) {
         let days = range.firstDay...range.lastDay
         for reflection in reflections where days.contains(reflection.workout.day) {
@@ -15,6 +17,6 @@ public struct WeeklyWorkoutRatings: Equatable, Sendable {
             case .tooHard: tooHard += 1
             }
         }
-        guard easy + manageable + tooHard > 0 else { return nil }
+        guard total > 0 else { return nil }
     }
 }

@@ -59,4 +59,4 @@
 "week.amountOf %@ %@ %@" = "%1$@ of %2$@ %3$@";
 "week.kcal" = "kcal";
 "week.grams" = "g";
-"week.ratings %lld %lld %lld" = "Your ratings this week · Easy: %1$lld · Manageable: %2$lld · Too hard: %3$lld";
+"week.ratings %lld %lld %lld %lld" = "Saved ratings: %1$lld · Easy: %2$lld · Manageable: %3$lld · Too hard: %4$lld";
