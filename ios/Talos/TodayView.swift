@@ -146,7 +146,7 @@ struct TodayView: View {
                     }
                 }
                 .sheet(isPresented: $customizing, onDismiss: commitLayout) {
-                    TodayLayoutSettingsView(layout: $layout)
+                    TodayLayoutSettingsView(layout: $layout, session: session, sessionID: account.sessionID, date: date)
                 }
                 .task(id: request) { await load(request) }
                 .onChange(of: scenePhase) { _, phase in

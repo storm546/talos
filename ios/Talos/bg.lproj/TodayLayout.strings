@@ -21,3 +21,5 @@
 "layout.card.records" = "Рекорди";
 "layout.card.nextSession" = "Следваща сесия";
 "layout.card.messages" = "Съобщения";
+"layout.ratingsReason %lld %@" = "Оцени тренировките си в %1$lld от последните седем дни: %2$@.";
+"layout.moveWeekFirst" = "Премести „Седмица“ най-горе в „Днес“";

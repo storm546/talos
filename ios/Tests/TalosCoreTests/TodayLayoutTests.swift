@@ -56,6 +56,27 @@ final class TodayLayoutTests: XCTestCase {
         XCTAssertEqual(Set(layout.ordered).count, TodayCard.allCases.count)
     }
 
+    func testWeekPlacementUsesDistinctLocalDaysAndHonorsVisibleOrder() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "Europe/Sofia"))
+        // March 30 locally, on the week of the spring clock change.
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-03-29T22:30:00Z"))
+        let ratings = ["2026-03-23", "2026-03-24", "2026-03-24", "2026-03-29", "2026-03-30", "2026-03-31"]
+        var layout = TodayLayout()
+        layout.setHidden(true, card: .readiness)
+        let dates = layout.weekPlacementEvidence(ratedDays: Set(ratings), through: now, timeZone: zone)
+        XCTAssertEqual(dates.map { talosDay($0, timeZone: zone) }, ["2026-03-24", "2026-03-29", "2026-03-30"])
+        XCTAssertTrue(layout.weekPlacementEvidence(ratedDays: Set(ratings.filter { $0 != "2026-03-29" }),
+                                                   through: now, timeZone: zone).isEmpty)
+        layout.setHidden(true, card: .week)
+        XCTAssertTrue(layout.weekPlacementEvidence(ratedDays: Set(ratings), through: now, timeZone: zone).isEmpty)
+        layout.setHidden(false, card: .week)
+        layout.move(IndexSet(integer: try XCTUnwrap(layout.visible.firstIndex(of: .week))), to: 0)
+        XCTAssertEqual(layout.visible.first, .week)
+        XCTAssertEqual(layout.ordered.first, .readiness, "A hidden card keeps its original slot.")
+        XCTAssertTrue(layout.weekPlacementEvidence(ratedDays: Set(ratings), through: now, timeZone: zone).isEmpty)
+        XCTAssertEqual(try JSONDecoder().decode(TodayLayout.self, from: JSONEncoder().encode(layout)), layout)
+    }
+
     func testMoveDownToEndAndInvalidInput() {
         var layout = TodayLayout()
         layout.move(IndexSet(integer: 3), to: 0)
