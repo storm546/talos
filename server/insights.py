@@ -1,8 +1,7 @@
-"""Findings for the Today screen (SPEC 10.9): each card's numbers come with a short conclusion in plain words.
+"""Build daily findings from recorded data and render model-ranked observations in the person's language.
 
-Rules only: every sentence is computed here from the same route functions the cards use, in the athlete's language,
-so the numbers in a finding are always the ones on the card. The language model never decides anything; it may only
-rephrase these findings into the daily briefing (`briefing`). A finding that cannot be computed is left out.
+The briefing model selects existing findings. Values, sample counts, observations and wording come
+from the same deterministic rules as the cards. Missing evidence leaves the corresponding finding out.
 """
 
 import hashlib
@@ -373,8 +372,8 @@ def patterns(t, checkins, jumps, error):
          "After poor sleep your jump is {gap} cm lower on average than after good sleep"),
         (lambda d: (checkins.get(d) or {}).get("sleep"), lambda v: v <= 2, lambda v: v >= 4,
          lambda d: (checkins.get(d) or {}).get("mood"), .75,
-         "След лош сън настроението Ви е средно с {gap} точки от 5 по-ниско, отколкото след добър сън",
-         "After poor sleep your mood is {gap} points of 5 lower on average than after good sleep"),
+         "В дните с по-ниска оценка на съня оценявате и настроението си средно с {gap} точки от 5 по-ниско",
+         "On days you rated your sleep lower, you also rated your mood {gap} points lower on average on a five-point scale"),
         (load, lambda v: high is not None and v >= high, lambda v: low is not None and v <= low, jumps.get, error or 1.0,
          "След дни с по-високо записано натоварване скокът Ви е средно с {gap} см по-нисък, отколкото след дни с по-ниско",
          "After days with higher recorded load your jump was {gap} cm lower on average than after days with lower load"),

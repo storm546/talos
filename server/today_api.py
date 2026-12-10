@@ -270,7 +270,7 @@ def install(app, h):
     @app.get("/api/me/briefing")
     def briefing(day: Annotated[str | None, Query(max_length=10)] = None, language: Literal["bg", "en"] = "bg",
                  user=Depends(h.current_user), db=Depends(h.get_db)):
-        """Today's findings phrased by the language model (SPEC 10.9); text is null when there is no model."""
+        """Today's evidence ranked by the configured model. Text is null when no valid selection is available."""
         result, (text, phrased_by, stale) = collect(day, language, user, db, wait=True)
         return {"day": result["day"], "text": text, "phrased_by": phrased_by, "stale": stale, "findings": result["findings"]}
 
