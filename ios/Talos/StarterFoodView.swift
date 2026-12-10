@@ -17,8 +17,8 @@ struct StarterFoodView: View {
     @State private var snapshot: Snapshot?
     @State private var day = talosDay()
     @State private var storageError = false
-    /// Verified club flag for this screen; nil keeps the stored setup age.
-    @State private var clubMinor: Bool?
+    /// Set only from a verified club response for the current athlete; true overrides the stored age.
+    @State private var clubMinor = false
 
     private let owner: String?
 
@@ -42,7 +42,7 @@ struct StarterFoodView: View {
                         starterFoodText("starter.food.familiar")
                             .accessibilityIdentifier("starter-food-general")
                     }
-                    if clubMinor ?? (preferences.age == .minor) {
+                    if clubMinor || preferences.age == .minor {
                         starterFoodText("starter.food.young")
                             .accessibilityIdentifier("starter-food-minor")
                     }
@@ -103,8 +103,16 @@ struct StarterFoodView: View {
     }
 
     private func loadClubAge() async {
-        guard let session = account.session else { clubMinor = nil; return }
-        clubMinor = await ClubAPI(server: session.server).verifiedClubMinor(session: session)
+        clubMinor = false
+        guard let session = account.session else { return }
+        let sessionID = account.sessionID
+        let verified = await ClubAPI(server: session.server).verifiedClubMinor(session: session) == true
+        // Apply only if the same athlete and owner are still current and the task was not cancelled.
+        guard !Task.isCancelled, owns(sessionID), account.session?.owner == session.owner else {
+            clubMinor = false
+            return
+        }
+        clubMinor = verified
     }
 
     private func reload() {
