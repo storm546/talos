@@ -32,6 +32,44 @@ public enum GymEquipment {
         draft.union(labels.flatMap { $0 }).intersection(known)
     }
 
+    /// Whole-word phrases printed on gym machines and signs (English and Bulgarian). Generic words such as
+    /// "machine", "bar" or "weights" are deliberately absent so "rowing machine" never means "machine".
+    static let aliases: [String: [String]] = [
+        "dumbbell": ["dumbbell", "dumbbells", "dumb bell", "dumb bells", "дъмбел", "дъмбели", "гира дъмбел"],
+        "pullup_bar": ["pull up bar", "pullup bar", "chin up bar", "лост за набиране"],
+        "barbell": ["barbell", "barbells", "olympic barbell", "щанга", "щанги"],
+        "rack": ["squat rack", "power rack", "half rack", "стойка за клекове", "стойка за щанга"],
+        "bench": ["weight bench", "bench press", "flat bench", "incline bench", "adjustable bench", "лежанка", "пейка за лежанка"],
+        "cable": ["cable crossover", "cable machine", "cable station", "lat pulldown", "скрипец", "кабелен кросоувър"],
+        "dip_bars": ["dip bars", "dip station", "parallel bars", "успоредка", "успоредки"],
+        "kettlebell": ["kettlebell", "kettlebells", "kettle bell", "пудовка", "пудовки"],
+        "smith": ["smith machine", "смит машина"],
+        "band": ["resistance band", "resistance bands", "ластик", "ластици"],
+        "trap_bar": ["trap bar", "hex bar", "трап лост"],
+        "ez_bar": ["ez bar", "curl bar", "крив лост"],
+        "jump_rope": ["jump rope", "skipping rope", "въже за скачане"],
+        "rower": ["rowing machine", "rower", "row ergometer", "гребен ергометър", "гребна машина", "гребен тренажор"],
+        "assisted_station": ["assisted pull up", "assisted dip", "асистирани набирания"],
+        "back_extension": ["back extension", "hyperextension", "roman chair", "гръбни разгъвания", "хиперекстензия"],
+        "treadmill": ["treadmill", "treadmills", "бягаща пътека", "пътека за бягане"],
+        "exercise_bike": ["exercise bike", "stationary bike", "spin bike", "spinning bike", "upright bike", "recumbent bike", "велоергометър", "велотренажор", "колело за трениране"],
+        "elliptical": ["elliptical", "cross trainer", "кростренажор", "елиптичен тренажор"],
+    ]
+
+    /// Lowercase, strip accents, and turn every non letter/digit run into one space.
+    static func normalized(_ text: String) -> String {
+        let folded = text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en"))
+        let words = folded.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? Character($0) : " " }
+        return String(words).split(separator: " ").joined(separator: " ")
+    }
+
+    /// Kit ids named in recognised text lines. Only whole words match; no text means no equipment.
+    public static func detect(inText lines: [String]) -> [String] {
+        let text = " " + normalized(lines.joined(separator: " ")) + " "
+        let hits = aliases.filter { $0.value.contains { text.contains(" " + normalized($0) + " ") } }
+        return canonical(Array(hits.keys))
+    }
+
     private static func key(owner: String?) -> String { "gymEquipment.\(owner ?? "guest")" }
 
     /// nil when this owner has never saved a list.

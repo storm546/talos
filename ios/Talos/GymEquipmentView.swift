@@ -17,6 +17,7 @@ struct GymEquipmentView: View {
     @State private var work: Task<Void, Never>?
     @State private var status: LocalizedStringKey?
     @State private var saved = false
+    @State private var confirmSend = false
 
     private var owner: String? { account.session?.owner }
     private var canAnalyse: Bool { account.session?.user.role == "athlete" }
@@ -27,6 +28,23 @@ struct GymEquipmentView: View {
             if let status { gymText(status).foregroundStyle(.secondary) }
             if work != nil { ProgressView() }
             Section {
+                if !photos.isEmpty {
+                    gymText("gym.photoCount \(photos.count)")
+                    Button(role: .destructive) { photos = [] } label: { gymText("gym.clearPhotos") }
+                    Button { analyse(cloud: false) } label: { gymText("gym.readLocal") }
+                    if canAnalyse {
+                        Button { confirmSend = true } label: { gymText("gym.analyse") }
+                    }
+                }
+                Button { camera = true } label: { gymText("gym.camera") }.disabled(room == 0)
+                PhotosPicker(selection: $selection, maxSelectionCount: max(room, 1), matching: .images,
+                             preferredItemEncoding: .current) { gymText("gym.library") }
+                    .disabled(room == 0)
+                if room == 0 { gymText("gym.full").foregroundStyle(.secondary) }
+                if !canAnalyse { gymText("gym.signIn").foregroundStyle(.secondary) }
+            } header: { gymText("gym.photos") } footer: { gymText("gym.localPrivacy") }
+            .disabled(work != nil)
+            Section {
                 ForEach(GymEquipment.known, id: \.self) { id in
                     Toggle(isOn: Binding(get: { draft.contains(id) }, set: { on in
                         if on { draft.insert(id) } else { draft.remove(id) }
@@ -35,30 +53,22 @@ struct GymEquipmentView: View {
                 }
             } header: { gymText("gym.manual") }
             Section {
-                if canAnalyse {
-                    if !photos.isEmpty {
-                        gymText("gym.photoCount \(photos.count)")
-                        Button(role: .destructive) { photos = [] } label: { gymText("gym.clearPhotos") }
-                        Button(action: analyse) { gymText("gym.analyse") }
-                    }
-                    Button { camera = true } label: { gymText("gym.camera") }.disabled(room == 0)
-                    PhotosPicker(selection: $selection, maxSelectionCount: max(room, 1), matching: .images,
-                                 preferredItemEncoding: .current) { gymText("gym.library") }
-                        .disabled(room == 0)
-                    if room == 0 { gymText("gym.full").foregroundStyle(.secondary) }
-                } else {
-                    gymText("gym.signIn").foregroundStyle(.secondary)
-                }
-            } header: { gymText("gym.photos") } footer: { if canAnalyse { gymText("gym.privacy") } }
-            .disabled(work != nil)
-            Section {
                 Button(action: save) { gymText("gym.save") }
                 gymText(saved ? "gym.saved" : "gym.unsaved").foregroundStyle(.secondary)
             }
         }
         .navigationTitle(gymText("gym.title"))
         .privacySensitive()
+        .confirmationDialog(gymText("gym.sendTitle"), isPresented: $confirmSend, titleVisibility: .visible) {
+            Button { analyse(cloud: true) } label: { gymText("gym.sendConfirm") }
+            Button(role: .cancel) {} label: { gymText("gym.sendCancel") }
+        } message: { gymText("gym.privacy") }
         .onAppear(perform: loadOwner)
+        .onChange(of: account.sessionID) { _, _ in
+            work?.cancel()
+            photos = []
+            status = nil
+        }
         .onChange(of: owner) { _, _ in
             work?.cancel()
             photos = []
@@ -114,34 +124,40 @@ struct GymEquipmentView: View {
         }
     }
 
-    private func analyse() {
-        guard work == nil, let session = account.session, session.user.role == "athlete", !photos.isEmpty else { return }
+    private func analyse(cloud: Bool) {
+        let session = account.session
+        guard work == nil, !photos.isEmpty, !cloud || session?.user.role == "athlete" else { return }
         let who = owner
+        let sid = account.sessionID
         let batch = photos
         status = nil
         work = Task {
             defer { work = nil }
-            let api = ClubAPI(server: session.server)
             var found: [[String]] = []
             var failures = 0
             for jpeg in batch {
                 do {
-                    let labels = try await api.analyseEquipmentPhoto(jpeg, session: session)
-                    guard !Task.isCancelled, who == owner else { return }
+                    let labels: [String]
+                    if cloud, let session {
+                        labels = try await ClubAPI(server: session.server).analyseEquipmentPhoto(jpeg, session: session)
+                    } else {
+                        labels = try await GymLabelReader.read(jpeg)
+                    }
+                    guard !Task.isCancelled, who == owner, sid == account.sessionID else { return }
                     found.append(labels)
                 } catch {
-                    guard !Task.isCancelled, who == owner else { return }
-                    if error as? ClubError == .http(401) { try? account.expire(account.sessionID); return }
+                    guard !Task.isCancelled, who == owner, sid == account.sessionID else { return }
+                    if cloud, error as? ClubError == .http(401) { try? account.expire(sid); return }
                     failures += 1
                 }
             }
-            guard !Task.isCancelled, who == owner else { return }
+            guard !Task.isCancelled, who == owner, sid == account.sessionID else { return }
             let before = draft
             draft = GymEquipment.merge(draft: draft, labels: found)
             let added = draft.subtracting(before).count
             if draft != before { saved = false }
             photos = []
-            if found.isEmpty { status = "gym.failed" }
+            if found.isEmpty { status = cloud ? "gym.failed" : "gym.localFailed" }
             else if failures > 0 { status = "gym.partial \(failures) \(batch.count)" }
             else if added == 0 && found.allSatisfy(\.isEmpty) { status = "gym.none" }
             else { status = "gym.found \(added)" }

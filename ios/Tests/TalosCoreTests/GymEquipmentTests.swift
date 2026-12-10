@@ -38,4 +38,27 @@ final class GymEquipmentTests: XCTestCase {
         XCTAssertEqual(GymEquipment.saved(owner: nil, defaults: store), [])
         XCTAssertNil(GymEquipment.saved(owner: "https://a#3", defaults: store))
     }
+
+    func testDetectsEnglishAndBulgarianLabels() {
+        XCTAssertEqual(GymEquipment.detect(inText: ["TREADMILL", "Dumbbells 2-30 kg"]), ["dumbbell", "treadmill"])
+        XCTAssertEqual(GymEquipment.detect(inText: ["EXERCISE", "BIKE"]), ["exercise_bike"])
+        XCTAssertEqual(GymEquipment.detect(inText: ["ПЪТЕКА ЗА БЯГАНЕ", "ДЪМБЕЛИ"]), ["dumbbell", "treadmill"])
+        XCTAssertEqual(GymEquipment.detect(inText: ["Бягаща  пътека!"]), ["treadmill"])
+    }
+
+    func testRowingMachineIsRowerNotGenericMachine() {
+        XCTAssertEqual(GymEquipment.detect(inText: ["Rowing Machine"]), ["rower"])
+        XCTAssertEqual(GymEquipment.detect(inText: ["Smith Machine"]), ["smith"])
+    }
+
+    func testAmbiguousAndPartialWordsDoNotMatch() {
+        XCTAssertEqual(GymEquipment.detect(inText: ["MACHINE", "BAR", "WEIGHTS", "ПЪТЕКА", "BENCHMARK", "TREADMILLS2", "BIKE", "ROW"]), [])
+        XCTAssertEqual(GymEquipment.detect(inText: ["Barbells"]), ["barbell"])
+        XCTAssertEqual(GymEquipment.detect(inText: ["Xdumbbell", "dumbbellx"]), [])
+    }
+
+    func testEmptyTextFindsNothing() {
+        XCTAssertEqual(GymEquipment.detect(inText: []), [])
+        XCTAssertEqual(GymEquipment.detect(inText: ["", "  "]), [])
+    }
 }
