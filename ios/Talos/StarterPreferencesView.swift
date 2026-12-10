@@ -94,15 +94,17 @@ struct StarterPreferencesView: View {
     private func applyClub() { if clubMinor { draft.age = .minor } }
 
     private func loadClubAge() async {
-        clubMinor = false
-        guard let session = account.session else { return }
-        let sessionID = account.sessionID
-        let verified = await ClubAPI(server: session.server).verifiedClubMinor(session: session) == true
-        // Apply only if the same athlete and owner are still current and the task was not cancelled.
-        guard !Task.isCancelled, sessionID == account.sessionID, account.session?.owner == session.owner else {
+        guard let session = account.session else {
             clubMinor = false
             return
         }
+        // Stale view for another owner: no request and no state change.
+        guard owner == session.owner else { return }
+        clubMinor = false
+        let sessionID = account.sessionID
+        let verified = await ClubAPI(server: session.server).verifiedClubMinor(session: session) == true
+        // Apply only if the same athlete and owner are still current and the task was not cancelled.
+        guard !Task.isCancelled, sessionID == account.sessionID, account.session?.owner == session.owner else { return }
         clubMinor = verified
     }
 
