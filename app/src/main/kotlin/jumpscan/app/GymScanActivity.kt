@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
 import android.util.Base64
+import android.view.View
 import android.view.Gravity
 import android.widget.Button
 import android.widget.CheckBox
@@ -31,6 +32,7 @@ import java.io.InputStream
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 
 internal const val GYM_SCAN_REQUEST = 114
 private const val CAMERA = 1
@@ -60,6 +62,12 @@ class GymScanActivity : Activity() {
     private val analyzed = mutableSetOf<String>()
     private val checked = mutableSetOf<String>()
     private val proposed = mutableSetOf<String>()
+    private val deselected = mutableSetOf<String>()
+    private var reviewing = false
+    private var picking = false
+    private var sessionAccount: TodayAccount? = null
+    @Volatile private var generation = 0
+    private var job: Future<*>? = null
     private var busy = false
     private val labelsOnly get() = intent.getBooleanExtra("labels_only", false)
     private var message = 0
@@ -69,6 +77,7 @@ class GymScanActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         owner = intent.getStringExtra("owner").orEmpty()
+        sessionAccount = todayAccount()
         if (!isOwner()) { finish(); return }
         val parent = File(cacheDir, "food-photo/gym").apply { mkdirs() }
         val session = state?.getString("session")?.let { runCatching { UUID.fromString(it) }.getOrNull() }
@@ -79,6 +88,10 @@ class GymScanActivity : Activity() {
         state?.getStringArrayList("done")?.filter { it in photos }?.let(analyzed::addAll)
         checked += state?.getStringArrayList("checked") ?: exerciseKit().orEmpty().toList()
         proposed += state?.getStringArrayList("proposed").orEmpty()
+        deselected += state?.getStringArrayList("deselected").orEmpty()
+        reviewing = state?.getBoolean("reviewing") == true || analyzed.isNotEmpty()
+        picking = state?.getBoolean("picking") == true
+        message = state?.getInt("message") ?: 0
         val language = intent.getStringExtra("language") ?: Locale.getDefault().language
         val config = Configuration(resources.configuration).apply { setLocale(Locale.forLanguageTag(language)) }
         val ui = createConfigurationContext(config)
@@ -91,7 +104,7 @@ class GymScanActivity : Activity() {
         render()
     }
 
-    private fun isOwner() = owner == equipmentOwner() && (labelsOnly || todayAccount()?.id?.let { it > 0 } == true)
+    private fun isOwner() = owner == equipmentOwner() && todayAccount() == sessionAccount && (labelsOnly || (sessionAccount?.id ?: 0) > 0)
 
     override fun onResume() {
         super.onResume()
@@ -106,16 +119,40 @@ class GymScanActivity : Activity() {
         out.putStringArrayList("done", ArrayList(analyzed))
         out.putStringArrayList("checked", ArrayList(checked))
         out.putStringArrayList("proposed", ArrayList(proposed))
+        out.putStringArrayList("deselected", ArrayList(deselected))
+        out.putBoolean("reviewing", reviewing)
+        out.putBoolean("picking", picking)
+        out.putInt("message", message)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (::panel.isInitialized && !picking && !isChangingConfigurations) clearPhotos()
+    }
+
+    private fun clearPhotos() {
+        generation++
+        job?.cancel(true)
+        photos.clear()
+        analyzed.clear()
+        folder.listFiles()?.forEach { it.delete() }
+        busy = false
+        notice(0)
     }
 
     override fun onDestroy() {
+        generation++
         worker.shutdownNow()
         if (isFinishing && ::folder.isInitialized) folder.deleteRecursively()
         super.onDestroy()
     }
 
-    private fun line(text: String, size: Float = 16f) {
-        panel.addView(TextView(panel.context).apply { this.text = text; textSize = size })
+    private fun line(text: String, size: Float = 16f, announce: Boolean = false) {
+        panel.addView(TextView(panel.context).apply {
+            if (announce) accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            this.text = text
+            textSize = size
+        })
     }
 
     private fun button(label: Int, action: () -> Unit) {
@@ -145,11 +182,16 @@ class GymScanActivity : Activity() {
                 row.addView(Button(ui).apply {
                     text = ui.getString(R.string.gym_scan_remove, index + 1)
                     isEnabled = !busy
-                    setOnClickListener { photos.remove(name); File(folder, name).delete(); render() }
+                    setOnClickListener {
+                        photos.remove(name)
+                        File(folder, name).delete()
+                        notice(0)
+                    }
                 })
             } else row.addView(TextView(ui).apply { setText(R.string.gym_scan_read) })
             panel.addView(row)
         }
+        if (photos.isNotEmpty()) button(R.string.gym_scan_clear) { clearPhotos() }
         if (photos.size < MAX_PHOTOS) {
             button(R.string.food_photo_camera) {
                 if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) camera()
@@ -158,13 +200,19 @@ class GymScanActivity : Activity() {
             button(R.string.food_photo_gallery) {
                 val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
                     .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                runCatching { startActivityForResult(pick, GALLERY) }.onFailure { notice(R.string.food_no_app) }
+                openPhotoSource(pick, GALLERY)
             }
         }
-        if (photos.any { it !in analyzed }) button(if (labelsOnly) R.string.gym_scan_read_labels else R.string.gym_scan_analyze) { analyze() }
-        if (busy) line(ui.getString(R.string.gym_scan_working))
-        if (message != 0) line(ui.getString(message))
-        if (analyzed.isNotEmpty() || message == R.string.gym_scan_failed) {
+        val remaining = photos.size - analyzed.size
+        if (remaining > 0) {
+            if (!labelsOnly) button(R.string.gym_scan_analyze) { analyze(onDevice = false) }
+            button(R.string.gym_scan_read_labels) { analyze(onDevice = true) }
+        }
+        if (busy) line(ui.getString(R.string.gym_scan_working), announce = true)
+        if (message == R.string.gym_scan_failed && remaining > 0) {
+            line(ui.getString(message, remaining, photos.size), announce = true)
+        } else if (message != 0 && message != R.string.gym_scan_failed) line(ui.getString(message), announce = true)
+        if (reviewing) {
             if (analyzed.isNotEmpty()) line(ui.getString(if (proposed.isEmpty()) R.string.gym_scan_empty else R.string.gym_scan_review), 18f)
             kitKeys.sortedByDescending { it in proposed }.forEach { key ->
                 val label = ui.resources.getIdentifier("cat_equipment_$key", "string", packageName)
@@ -172,7 +220,15 @@ class GymScanActivity : Activity() {
                     text = if (label != 0) ui.getString(label) else key
                     isChecked = key in checked
                     isEnabled = !busy
-                    setOnCheckedChangeListener { _, selected -> if (selected) checked.add(key) else checked.remove(key) }
+                    setOnCheckedChangeListener { _, selected ->
+                        if (selected) {
+                            checked.add(key)
+                            deselected.remove(key)
+                        } else {
+                            checked.remove(key)
+                            deselected.add(key)
+                        }
+                    }
                 })
             }
             button(R.string.guide_save_kit) {
@@ -192,7 +248,15 @@ class GymScanActivity : Activity() {
         val take = Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         take.clipData = ClipData.newRawUri("gym", uri)
-        runCatching { startActivityForResult(take, CAMERA) }.onFailure { notice(R.string.food_no_app) }
+        openPhotoSource(take, CAMERA)
+    }
+
+    private fun openPhotoSource(intent: Intent, code: Int) {
+        picking = true
+        runCatching { startActivityForResult(intent, code) }.onFailure {
+            picking = false
+            notice(R.string.food_no_app)
+        }
     }
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
@@ -203,8 +267,14 @@ class GymScanActivity : Activity() {
 
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
         super.onActivityResult(code, result, data)
-        if (result != RESULT_OK || !isOwner() || code !in listOf(CAMERA, GALLERY)) return
+        if (code != CAMERA && code != GALLERY) return
+        picking = false
+        if (!isOwner()) { finish(); return }
         val raw = File(folder, "capture.jpg")
+        if (result != RESULT_OK) {
+            if (code == CAMERA) raw.delete()
+            return
+        }
         val sources = if (code == CAMERA) listOf(Uri.fromFile(raw)) else buildList {
             data?.data?.let(::add)
             data?.clipData?.let { clip -> for (i in 0 until clip.itemCount) add(clip.getItemAt(i).uri) }
@@ -213,11 +283,12 @@ class GymScanActivity : Activity() {
         busy = true
         message = 0
         render()
-        worker.execute {
+        val version = generation
+        job = worker.submit {
             val names = mutableListOf<String>()
             var problem = if (sources.size > remaining) R.string.gym_scan_max else 0
             for (uri in sources.take(remaining)) {
-                if (Thread.currentThread().isInterrupted) break
+                if (version != generation || Thread.currentThread().isInterrupted || !isOwner()) break
                 try {
                     val bytes = (if (code == CAMERA) raw.inputStream() else contentResolver.openInputStream(uri))
                         ?.use { foodJpeg(it.boundedBytes()) } ?: throw AppError(R.string.food_photo_unreadable)
@@ -228,51 +299,63 @@ class GymScanActivity : Activity() {
             }
             if (code == CAMERA) raw.delete()
             runOnUiThread {
-                if (!isDestroyed && !isFinishing && isOwner()) {
+                if (version == generation && !isDestroyed && !isFinishing && isOwner()) {
                     photos += names
                     busy = false
                     notice(problem)
-                } else names.forEach { File(folder, it).delete() }
+                } else {
+                    names.forEach { File(folder, it).delete() }
+                    if (!isDestroyed && !isFinishing && !isOwner()) finish()
+                }
             }
         }
     }
 
-    private fun analyze() {
-        val account = todayAccount()
-        if (!labelsOnly && account == null) return
+    private fun analyze(onDevice: Boolean) {
+        val account = sessionAccount
+        if (!onDevice && (labelsOnly || account == null)) return
+        val version = generation
         val todo = photos.filterNot { it in analyzed }
         busy = true
         message = 0
         render()
-        worker.execute {
+        job = worker.submit {
             val found = linkedMapOf<String, Set<String>>()
-            val recognizer = if (labelsOnly) TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) else null
+            val recognizer = if (onDevice) runCatching { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }.getOrNull() else null
             try {
                 for (name in todo) {
-                    if (Thread.currentThread().isInterrupted || !isOwner() || (!labelsOnly && todayAccount() != account)) break
+                    if (version != generation || Thread.currentThread().isInterrupted || !isOwner()) break
                     val file = File(folder, name)
-                    found[name] = if (recognizer != null) {
-                        val image = InputImage.fromFilePath(applicationContext, Uri.fromFile(file))
-                        gymLabels(Tasks.await(recognizer.process(image), 30, java.util.concurrent.TimeUnit.SECONDS).text)
-                    } else {
-                        val signedIn = requireNotNull(account)
-                        val request = JSONObject().put("image_jpeg_base64", Base64.encodeToString(file.readBytes(), Base64.NO_WRAP))
-                        val reply = JSONObject(api(signedIn.server, "/api/me/equipment/photo", "POST", signedIn.token, request, 120_000))
-                        val keys = reply.getJSONArray("equipment")
-                        (0 until keys.length()).map { keys.getString(it) }.filter { it in kitKeys }.toSet()
+                    try {
+                        found[name] = if (onDevice) {
+                            if (recognizer == null) break
+                            val image = InputImage.fromFilePath(applicationContext, Uri.fromFile(file))
+                            gymLabels(Tasks.await(recognizer.process(image), 30, java.util.concurrent.TimeUnit.SECONDS).text)
+                        } else {
+                            val signedIn = requireNotNull(account)
+                            val request = JSONObject().put("image_jpeg_base64", Base64.encodeToString(file.readBytes(), Base64.NO_WRAP))
+                            val reply = JSONObject(api(signedIn.server, "/api/me/equipment/photo", "POST", signedIn.token, request, 120_000))
+                            val keys = reply.getJSONArray("equipment")
+                            (0 until keys.length()).map { keys.getString(it) }.filter { it in kitKeys }.toSet()
+                        }
+                    } catch (_: InterruptedException) {
+                        break
+                    } catch (error: Exception) {
+                        // Each unread photo stays available for an explicit cloud or local retry.
+                        if (error is ApiError && error.status == 401) break
                     }
                 }
-            } catch (_: Exception) {
-                // Earlier photos remain reviewable. The user can retry or choose equipment manually.
             } finally { recognizer?.close() }
             runOnUiThread {
-                if (isDestroyed || isFinishing || !isOwner()) return@runOnUiThread
+                if (version != generation || isDestroyed || isFinishing) return@runOnUiThread
+                if (!isOwner()) { finish(); return@runOnUiThread }
                 for ((name, keys) in found) {
                     analyzed += name
-                    checked += keys - proposed
+                    checked += keys - deselected
                     proposed += keys
                 }
                 busy = false
+                reviewing = true
                 notice(if (found.size != todo.size) R.string.gym_scan_failed else 0)
             }
         }

@@ -1,16 +1,17 @@
 <resources>
     <string name="gym_scan_title">Сканирай оборудването</string>
-    <string name="gym_scan_note">Направи или избери до четири снимки на уредите, без хора в кадър. При анализ избраните снимки се изпращат към настроената услуга за разпознаване. Провери предложенията, преди да запазиш списъка.</string>
-    <string name="gym_scan_analyze">Анализирай избраните снимки</string>
+    <string name="gym_scan_note">Направи или избери до четири снимки на уредите, без хора в кадър. Разчети надписите на английски на телефона или изпрати непрочетените снимки към настроената услуга за разпознаване. Провери предложенията, преди да запазиш списъка.</string>
+    <string name="gym_scan_analyze">Изпрати непрочетените снимки за анализ</string>
     <string name="gym_scan_working">Обработване на снимките…</string>
     <string name="gym_scan_review">Провери разпознатите уреди и добави пропуснатите.</string>
     <string name="gym_scan_empty">Няма разпознати уреди. Избери наличното оборудване от списъка.</string>
-    <string name="gym_scan_failed">Някои снимки не бяха анализирани. Опитай отново с останалите или избери оборудването ръчно.</string>
+    <string name="gym_scan_failed">%1$d от %2$d снимки още чакат преглед. Опитай отново с тях или избери оборудването по-долу.</string>
     <string name="gym_scan_read">Анализирана</string>
     <string name="gym_scan_photo">Снимка на оборудване %1$d</string>
     <string name="gym_scan_remove">Премахни снимка %1$d</string>
     <string name="gym_scan_max">Могат да се изберат до четири снимки. Премахни снимка, за да добавиш друга.</string>
     <string name="gym_scan_labels">Разчети надписите на уредите</string>
     <string name="gym_scan_labels_note">Снимай или избери надписи с имената на уредите на английски. Talos ги разчита на телефона. Провери съвпаденията и добави ръчно уредите без надпис.</string>
-    <string name="gym_scan_read_labels">Разчети избраните надписи</string>
+    <string name="gym_scan_read_labels">Разчети надписите от останалите снимки на телефона</string>
+    <string name="gym_scan_clear">Премахни всички снимки</string>
 </resources>
