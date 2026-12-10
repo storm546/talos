@@ -102,8 +102,8 @@ final class WorkoutReflectionTests: XCTestCase, @unchecked Sendable {
                                        paused: paused, hasAdjustment: adjusted, hasActiveDraft: drafting)
         }
         XCTAssertEqual(ask([hard])?.evidenceDay, hard.workout.day)
-        XCTAssertNil(ask([hard], day: "1970-02-08"), "29 days old is outside the window")
-        XCTAssertNotNil(ask([hard], day: "1970-02-07"))
+        XCTAssertNil(ask([hard], day: "1970-02-09"), "29 days old is outside the window")
+        XCTAssertNotNil(ask([hard], day: "1970-02-08"), "28 days old is inside the window")
         XCTAssertNil(ask([hard], day: hard.workout.day), "Same day is not prior")
         XCTAssertNil(ask([hard, try entry(15, .manageable)]), "A newer calmer response supersedes")
         XCTAssertNil(ask([hard, try entry(15, .easy)]))
