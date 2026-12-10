@@ -12,7 +12,7 @@ struct HealthReviewView: View {
     }
 
     var body: some View {
-        HealthReviewContent(sessionID: account.sessionID, useInCheckIn: useInCheckIn)
+        HealthReviewContent(sessionID: account.sessionID, owner: account.session?.owner, useInCheckIn: useInCheckIn)
             .id(account.sessionID)
     }
 }
@@ -20,6 +20,10 @@ struct HealthReviewView: View {
 @MainActor
 private struct HealthReviewContent: View {
     private enum Action: Equatable { case requestAccess, refresh, changePublisher }
+    private struct ReadRequest: Equatable {
+        let action: Action
+        let id = UUID()
+    }
     private enum TodayReading: Equatable { case steps, workouts }
     private enum Handoff: String, Identifiable {
         case weight, workouts, huawei
@@ -35,7 +39,8 @@ private struct HealthReviewContent: View {
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var reader = HealthKitReader()
-    @State private var action: Action?
+    @State private var action: ReadRequest?
+    @AppStorage private var savedPublisher: Data?
     @State private var requestedAccess = false
     @State private var publishers: [HealthSource] = []
     @State private var selectedPublisher: HealthSource?
@@ -45,9 +50,10 @@ private struct HealthReviewContent: View {
     @State private var failed = false
     @State private var handoff: Handoff?
 
-    init(sessionID: UUID, useInCheckIn: ((HealthPreview, Date) -> Void)?) {
+    init(sessionID: UUID, owner: String?, useInCheckIn: ((HealthPreview, Date) -> Void)?) {
         self.sessionID = sessionID
         self.useInCheckIn = useInCheckIn
+        _savedPublisher = AppStorage(HealthPublisherPreference.key(owner: owner))
     }
 
     var body: some View {
@@ -180,6 +186,12 @@ private struct HealthReviewContent: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { clear() }
         }
+        .onChange(of: savedPublisher) { _, value in
+            let source = HealthPublisherPreference.selection(from: value)
+            guard requestedAccess, selectedPublisher?.identifier != source?.identifier else { return }
+            selectedPublisher = source
+            beginRead(.changePublisher)
+        }
         .onDisappear {
             if handoff == nil { clear() }
         }
@@ -191,7 +203,7 @@ private struct HealthReviewContent: View {
         previewDate = nil
         failed = false
         handoff = nil
-        action = request
+        action = ReadRequest(action: request)
     }
 
     private func changePublisher(_ id: String?) {
@@ -204,21 +216,21 @@ private struct HealthReviewContent: View {
         beginRead(.changePublisher)
     }
 
-    private func isCurrent(_ request: Action) -> Bool {
+    private func isCurrent(_ request: ReadRequest) -> Bool {
         !Task.isCancelled && action == request && sessionID == account.sessionID && scenePhase != .background
     }
 
-    private func read(_ request: Action) async {
+    private func read(_ request: ReadRequest) async {
         let scope: HealthKitReader.ReviewScope = useInCheckIn == nil ? .profile : .checkIn
         do {
             guard isCurrent(request) else { return }
-            if request == .requestAccess {
+            if request.action == .requestAccess {
                 try await reader.requestReadAccess(for: scope)
                 guard isCurrent(request) else { return }
                 selectedPublisher = HealthPublisherPreference.selection(owner: account.session?.owner)
                 requestedAccess = true
             }
-            if request != .changePublisher {
+            if request.action != .changePublisher {
                 do {
                     let available = try await reader.publishers(for: scope)
                     guard isCurrent(request) else { return }
@@ -230,8 +242,10 @@ private struct HealthReviewContent: View {
                 }
             }
             let timestamp = Date()
-            let result = try await reader.read(scope, now: timestamp, publisherID: selectedPublisher?.identifier)
-            guard isCurrent(request) else { return }
+            let publisherID = selectedPublisher?.identifier
+            let result = try await reader.read(scope, now: timestamp, publisherID: publisherID)
+            guard isCurrent(request),
+                  publisherID == HealthPublisherPreference.selection(owner: account.session?.owner)?.identifier else { return }
             preview = result
             previewDate = timestamp
         } catch {
