@@ -189,8 +189,9 @@ def test_briefing_in_flight_at_erasure_cannot_restore_previous_text(api, auth, m
 
 def test_personal_pattern_needs_enough_days_and_a_gap_above_noise():
     t = insights.Text("bg")
-    start = insights.date(2026, 11, 1)
-    days = [(start + insights.timedelta(days=2 * n)).isoformat() for n in range(20)]
+    start = insights.date(2026, 11, 2)  # Four Monday–Friday logging weeks.
+    days = [(start + insights.timedelta(weeks=week, days=weekday)).isoformat()
+            for week in range(4) for weekday in range(5)]
     today = insights.date.fromisoformat(days[-1])
     checkins = {d: {"sleep": 2 if n % 2 else 4, "mood": 3} for n, d in enumerate(days)}
     linked = {d: 30.0 if n % 2 else 33.0 for n, d in enumerate(days)}
@@ -204,11 +205,15 @@ def test_personal_pattern_needs_enough_days_and_a_gap_above_noise():
 
 def load_days(prior, count=12):
     """Pairs of a training day (check-in fields from `prior(n)`) and the next day's jump: lower after odd n."""
-    start = insights.date(2026, 11, 1)
+    start = insights.date(2026, 11, 2)
     checkins, jumps = {}, {}
     for n in range(count):
-        checkins[(start + insights.timedelta(days=3 * n)).isoformat()] = prior(n)
-        jumps[(start + insights.timedelta(days=3 * n + 1)).isoformat()] = 30.0 if n % 2 else 33.0
+        week, session = divmod(n, 2)
+        # Alternate Monday and Wednesday exposure so each weekday has both kinds of training.
+        offsets = (0, 2) if week % 2 == 0 else (2, 0)
+        training_day = start + insights.timedelta(weeks=week, days=offsets[session])
+        checkins[training_day.isoformat()] = prior(n)
+        jumps[(training_day + insights.timedelta(days=1)).isoformat()] = 30.0 if n % 2 else 33.0
     return checkins, jumps, insights.date.fromisoformat(max(jumps))
 
 

@@ -47,6 +47,36 @@ def test_forward_replay_without_training_or_wearable(scenario, expect):
         assert successes == 0
 
 
+@pytest.mark.parametrize("fixed_schedule", [True, False], ids=["fixed-weekdays", "linked-within-weekday"])
+def test_weekday_only_diaries(fixed_schedule, record_property):
+    # Both cohorts log on working days only. In the control, sleep varies between weeks on each weekday.
+    people = windows = hits = 0
+    start = date(2025, 9, 1)
+    for person in range(32):
+        rng = random.Random(920130 + person)
+        high_weekdays = rng.sample(range(5), 2)
+        rows = {}
+        person_hits = 0
+        for offset in range(120):
+            day = start + timedelta(days=offset)
+            if day.weekday() >= 5:
+                continue
+            high = day.weekday() in high_weekdays if fixed_schedule else bool(rng.getrandbits(1))
+            rows[day.isoformat()] = {"sleep": 4 if high else 2, "mood": (4 if high else 2) + rng.choice((0, 0, 1))}
+            if offset >= 41:
+                windows += 1
+                person_hits += insights.patterns(insights.Text("en"), rows, {}, None, day) is not None
+        people += person_hits > 0
+        hits += person_hits
+    record_property("people_with_finding_out_of_32", people)
+    record_property("windows_with_finding", hits)
+    record_property("windows_evaluated", windows)
+    if fixed_schedule:
+        assert (people, hits) == (0, 0)
+    else:
+        assert people == 32 and hits >= 0.95 * windows, (people, hits, windows)
+
+
 def test_future_and_expired_checkins_cannot_change_today():
     today = date(2026, 6, 2)
     rows = {(today - timedelta(days=i)).isoformat(): {"mood": 3} for i in range(21)}

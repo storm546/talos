@@ -410,14 +410,18 @@ def patterns(t, checkins, jumps, error, today):
         if not (repeats([row for row in observations if row[0] < split_day], 2)
                 and repeats([row for row in observations if row[0] >= split_day], 2)):
             continue
-        if not any(repeats([row for row in observations if (row[0].weekday() >= 5) == weekend], 2)
+        # A fixed weekly schedule can separate the two groups even on working days alone.
+        def comparable(rows):
+            if not repeats(rows, 2):
+                return False
+            weekdays, weeks = {}, {}
+            for row in rows:
+                weekdays.setdefault(row[0].weekday(), []).append(row)
+                weeks.setdefault(row[0].isocalendar()[:2], []).append(row)
+            return (any(repeats(weekday, 2) for weekday in weekdays.values())
+                    and sum(repeats(week, 1) for week in weeks.values()) >= 3)
+        if not any(comparable([row for row in observations if (row[0].weekday() >= 5) == weekend])
                    for weekend in (False, True)):
-            continue
-        # A run of adjacent good or bad days contributes just one comparison for its week.
-        weeks = {}
-        for row in observations:
-            weeks.setdefault(row[0].isocalendar()[:2], []).append(row)
-        if sum(repeats(week, 1) for week in weeks.values()) < 3:
             continue
         gap = _mean(groups[1]) - _mean(groups[0])
         # A few widely scattered self-ratings can have very different means by chance.
