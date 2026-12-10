@@ -25,9 +25,9 @@ final class AthleteLocalDataErasureTests: XCTestCase {
     }
 
     private func session(userID: Int) throws -> ClubSession {
-        ClubSession(server: try ClubAPI.serverURL("https://club.example"),
-                    user: ClubUser(id: userID, name: "Athlete \(userID)", role: "athlete", clubId: 1),
-                    token: "token-\(userID)")
+        // ClubSession and ClubUser memberwise initializers are internal to TalosCore, so decode through the public Codable API.
+        let json = #"{"server":"https://club.example","user":{"id":\#(userID),"name":"Athlete \#(userID)","role":"athlete","clubId":1},"token":"token-\#(userID)"}"#
+        return try JSONDecoder().decode(ClubSession.self, from: Data(json.utf8))
     }
 
     @discardableResult
