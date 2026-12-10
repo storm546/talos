@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import XCTest
 
@@ -65,7 +66,15 @@ struct AuthenticatedFixture {
         }
         let address = "athlete\(athlete)@demo.test"
         email.typeText(address)
-        _ = try XCTUnwrap(email.value as? String == address ? email : nil, "The fixture email must match the selected athlete.")
+        if email.value as? String != address {
+            email.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+            let entered = email.value as? String ?? ""
+            let count = entered == email.placeholderValue ? 0 : entered.count
+            email.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: count) + address)
+        }
+        let entered = email.value as? String
+        _ = try XCTUnwrap(entered == address ? email : nil,
+                          "Expected fixture email \(address), found \(entered ?? "no value").")
         let password = app.secureTextFields["Password"]
         try tap(password)
         password.typeText("demo1234")
