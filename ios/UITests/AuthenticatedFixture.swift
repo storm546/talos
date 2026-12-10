@@ -55,10 +55,19 @@ struct AuthenticatedFixture {
         _ = try XCTUnwrap(configuredServer == server ? configuredServer : nil,
                           "Credentials must go to the disposable fixture.")
         let email = app.textFields["Email"]
-        email.tap()
-        email.typeText("athlete\(athlete)@demo.test")
+        let keyboard = app.keyboards.firstMatch
+        try tap(email)
+        if !keyboard.waitForExistence(timeout: 4) {
+            try Self.dismissPasswordPrompt(in: app, timeout: 1)
+            try tap(email)
+            _ = try XCTUnwrap(keyboard.waitForExistence(timeout: 4) ? keyboard : nil,
+                              "The keyboard must be ready before entering the fixture email.")
+        }
+        let address = "athlete\(athlete)@demo.test"
+        email.typeText(address)
+        _ = try XCTUnwrap(email.value as? String == address ? email : nil, "The fixture email must match the selected athlete.")
         let password = app.secureTextFields["Password"]
-        password.tap()
+        try tap(password)
         password.typeText("demo1234")
 
         let submit = app.buttons["sign-in-submit"]
@@ -105,9 +114,15 @@ struct AuthenticatedFixture {
     }
 
     func tap(_ element: XCUIElement) throws {
-        _ = try XCTUnwrap(element.wait(for: \.isHittable, toEqual: true, timeout: 8) ? element : nil,
+        _ = try XCTUnwrap(try waitUntilHittable(element) ? element : nil,
                           "Expected a tappable control matching \(element).")
         element.tap()
+    }
+
+    func waitUntilHittable(_ element: XCUIElement) throws -> Bool {
+        if element.wait(for: \.isHittable, toEqual: true, timeout: 8) { return true }
+        let dismissed = try Self.dismissPasswordPrompt(in: app, timeout: 1)
+        return dismissed && element.wait(for: \.isHittable, toEqual: true, timeout: 5)
     }
 
     private static func cleanUp(_ app: XCUIApplication) throws {
@@ -154,12 +169,13 @@ struct AuthenticatedFixture {
         _ = try XCTUnwrap(root.waitForExistence(timeout: 5) ? root : nil, "The Profile root must be visible.")
     }
 
-    private static func dismissPasswordPrompt(in app: XCUIApplication, timeout: TimeInterval = 2) throws {
+    @discardableResult
+    private static func dismissPasswordPrompt(in app: XCUIApplication, timeout: TimeInterval = 2) throws -> Bool {
         let notNow = app.sheets["Save Password?"].buttons["Not Now"].firstMatch
-        if notNow.waitForExistence(timeout: timeout) {
-            notNow.tap()
-            _ = try XCTUnwrap(notNow.waitForNonExistence(timeout: 5) ? true : nil,
-                              "The iOS password prompt must close before interacting with Talos.")
-        }
+        guard notNow.waitForExistence(timeout: timeout) else { return false }
+        notNow.tap()
+        _ = try XCTUnwrap(notNow.waitForNonExistence(timeout: 5) ? true : nil,
+                          "The iOS password prompt must close before interacting with Talos.")
+        return true
     }
 }
