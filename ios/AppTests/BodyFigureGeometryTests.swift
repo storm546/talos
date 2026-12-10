@@ -20,9 +20,10 @@ final class BodyFigureGeometryTests: XCTestCase {
     }
 
     func testPackedNumbersAndRepeatedGroups() throws {
-        let path = try XCTUnwrap(BodyFigureGeometry.parse("M10-5L20.5.5 30-40H50V60Q1 2 3 4C1 2 3 4 5 6 7 8 9 10Z"))
+        let path = try XCTUnwrap(BodyFigureGeometry.parse("M10-5L20.5.5 30-40H50V60Q1 2 3 4C1 2 3 4 5 6 7 8 9 10 11 12Z"))
         XCTAssertFalse(path.isEmpty)
         XCTAssertNil(BodyFigureGeometry.parse("M0 0l1 1"))
         XCTAssertNil(BodyFigureGeometry.parse("M0 0L1"))
+        XCTAssertNil(BodyFigureGeometry.parse("M0 0C1 2 3 4 5 6 7 8 9 10Z"))
     }
 }
