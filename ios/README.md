@@ -47,7 +47,22 @@ To run the movement and Swift package suites, build Talos, and exercise the offl
 ./test-simulator.sh
 ```
 
-The script selects an available iPhone on the newest installed iOS runtime. Set `SIMULATOR_UDID` to target a specific iPhone. The same script runs in GitHub Actions on Apple Silicon. Google’s MediaPipe binary provides arm64 device and arm64 simulator slices. Use a native Apple Silicon shell for simulator testing. On either Mac architecture, run `./test-simulator.sh --device` for an unsigned Release build against the iPhone SDK. This command prepares the movement framework and builds the app without an attached iPhone or simulator. A physical install still requires signing.
+The script selects an available iPhone on the newest installed iOS runtime. Set `SIMULATOR_UDID` to target a specific iPhone. The same script runs in GitHub Actions on Apple Silicon. Google’s MediaPipe binary provides arm64 device and arm64 simulator slices. Use a native Apple Silicon shell for simulator testing. On either Mac architecture, run `./test-simulator.sh --device` for an unsigned Release build against the iPhone SDK. This command prepares the movement framework and builds the app without an attached iPhone or simulator. A physical install requires signing, as described below.
+
+### Unsigned iPhone build
+
+Run `gh workflow run ios.yml --ref ios/port -f stage=device` after the Linux preflight passes. The Mac job builds a Release app with code signing disabled and uploads the `Talos-unsigned-ipa` artifact. The artifact contains `Talos-unsigned.ipa` and `Talos-unsigned.ipa.sha256`. From the directory that holds both files, run `shasum -a 256 -c Talos-unsigned.ipa.sha256` before you install the IPA.
+
+An unsigned IPA cannot be installed on a stock iPhone. iOS installs an app only when it carries a signature and a provisioning profile issued through an Apple developer account. Sign the app and the widget with a team that can enable the HealthKit capability for the app's bundle ID and the App Group for both bundle IDs. The app and the widget both need the App Group `group.cloud.stormlabs.talos.ios`. The [HealthKit setup guide](https://developer.apple.com/documentation/healthkit/setting-up-healthkit) and the [App Groups guide](https://developer.apple.com/documentation/xcode/configuring-app-groups) describe these capabilities.
+
+Choose one distribution path for beta testers.
+
+- **TestFlight.** Upload a signed build through App Store Connect and invite testers. Testers install the build with the TestFlight app. See [TestFlight](https://developer.apple.com/testflight/).
+- **Registered devices.** A development or ad hoc build installs only on devices whose device identifiers are in its provisioning profile. Add each tester's device to the team before you create the profile. See [Distributing your app to registered devices](https://developer.apple.com/documentation/xcode/distributing-your-app-to-registered-devices).
+
+A free Apple Account creates a Personal Team. A Personal Team can sign a build for a device you own, but its provisioning profiles expire after seven days. The app stops launching when its profile expires, and you must sign and install it again. Compare account types at [Apple Developer Program membership](https://developer.apple.com/support/compare-memberships/). Use TestFlight or a paid team for beta testers who depend on the app for longer than a week.
+
+The default club supports the core authenticated routes and manual starter setup. The optional starter suggestion depends on the club's feature availability check, so it appears only when that check enables it. This section covers the app build only. It does not deploy or change the server.
 
 The app’s pose models are bundled directly from the Android asset files. See the [movement core guide](MovementCore/README.md) for framework and capture details.
 
