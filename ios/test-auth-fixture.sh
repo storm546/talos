@@ -74,7 +74,7 @@ from pathlib import Path
 
 import uvicorn
 
-from server import assistant_api
+from server import assistant_api, starter_conditions
 from server.main import app, database, database_path
 from server.seed import seed
 
@@ -97,7 +97,16 @@ def fixture_model(client, url, model, headers, messages, tools, *, allow_tools, 
         }]}
     return {"content": "This fixture can propose a weigh-in."}
 
+def fixture_post_model(client, url, model, headers, payload, limit):
+    # Replaces the network call entirely: the real model is never contacted from this fixture.
+    if payload["messages"][0]["content"] != starter_conditions.PROMPT:
+        raise RuntimeError("The disposable fixture answers only starter condition-match prompts.")
+    return {"choices": [{"message": {"role": "assistant",
+                                     "content": json.dumps({"matches": ["celiac"]})},
+                         "finish_reason": "stop"}]}
+
 assistant_api.call_model = fixture_model
+assistant_api.post_model = fixture_post_model
 fixture = Path(sys.argv[1])
 seed()
 # Give an otherwise unassigned athlete a plan every day, including around midnight.

@@ -107,6 +107,79 @@ final class StarterPreferencesUITests: XCTestCase {
     }
 
     @MainActor
+    func testVerifiedAdultSuggestionIsAppliedOnlyAfterConsentAndSurvivesRelaunch() throws {
+        executionTimeAllowance = 300
+        let fixture = try AuthenticatedFixture(self)
+        let app = fixture.app
+        app.launch()
+        try fixture.signIn(athlete: 1, name: "Александра Иванова")
+
+        try openPreferences(in: app)
+        // The club-verified adult athlete still needs an explicit adult age before matching is offered.
+        let age = app.descendants(matching: .any).matching(identifier: "starter-preferences-age").firstMatch
+        try tap(age)
+        let adult = app.buttons["18 to 64"].firstMatch.exists
+            ? app.buttons["18 to 64"].firstMatch
+            : app.staticTexts["18 to 64"].firstMatch
+        try tap(adult)
+        try savePreferences(in: app)
+
+        let note = app.descendants(matching: .any).matching(identifier: "starter-preferences-condition-note").firstMatch
+        let find = app.buttons["starter-preferences-condition-find"]
+        let suggestion = app.switches["starter-preferences-condition-suggestion-celiac"].firstMatch
+        let apply = app.buttons["starter-preferences-condition-apply"]
+        let review = app.staticTexts["Select the topics that apply, then add them to your choices."]
+        let added = app.staticTexts["Added to your choices. Tap Save to keep them."]
+        let celiacTopic = app.switches["starter-preferences-topic-celiac"].firstMatch
+
+        // The note and its topic list sit above Save, so after saving the form scrolls toward the top.
+        try reveal(note, in: app, towardTop: true)
+        try tap(note)
+        note.typeText("Synthetic note: fixture reports a coeliac diagnosis.")
+        try dismissKeyboard(in: app)
+        try tap(find)
+
+        // Cancelling consent must leave the note unsent and show no suggestions.
+        let cancel = app.buttons["Cancel"].firstMatch
+        try tap(cancel)
+        XCTAssertFalse(suggestion.waitForExistence(timeout: 2), "Cancelled consent must not show suggestions.")
+        XCTAssertFalse(review.exists, "Cancelled consent must not show the review prompt.")
+
+        // Confirming the same note produces the known catalogue suggestion from the fixture.
+        try tap(find)
+        let send = app.buttons["Send note"].firstMatch
+        try tap(send)
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 15), "The fixture suggestion must appear after consent.")
+        try reveal(suggestion, in: app, centered: true)
+
+        // Suggestions only change the unsaved draft until the user adds and saves them.
+        try toggle(suggestion, to: "1")
+        try tap(apply)
+        try reveal(added, in: app)
+        // The topic list sits above the Suggestions section, so the form scrolls toward the top.
+        try reveal(celiacTopic, in: app, towardTop: true)
+        try requireValue("1", for: celiacTopic, "The added suggestion must switch on the matching topic.")
+        try savePreferences(in: app)
+
+        try terminateIfRunning(app)
+        app.launch()
+        try openPreferences(in: app)
+        // Settings open at the top of the form, and the saved topic sits below, so scroll down to it.
+        try reveal(celiacTopic, in: app)
+        try requireValue("1", for: celiacTopic, "The saved suggestion must be restored after relaunch.")
+    }
+
+    @MainActor
+    private func dismissKeyboard(in app: XCUIApplication) throws {
+        let keyboard = app.keyboards.firstMatch
+        guard keyboard.exists else { return }
+        let done = keyboard.buttons["Done"].firstMatch
+        if done.exists { done.tap() } else { app.navigationBars.firstMatch.tap() }
+        _ = try XCTUnwrap(keyboard.waitForNonExistence(timeout: 5) ? true : nil,
+                          "The keyboard must close before the consent action is tapped.")
+    }
+
+    @MainActor
     private func terminateIfRunning(_ app: XCUIApplication) throws {
         let state = app.state
         guard state != .notRunning, state != .unknown else { return }
