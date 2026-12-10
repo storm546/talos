@@ -25,8 +25,7 @@ final class EffectiveDayPlanUITests: XCTestCase {
         let keep = app.buttons["Keep the plan"]
         for _ in 0..<4 where !enable.isHittable { app.swipeUp() }
         XCTAssertEqual(enable.value as? String, "0")
-        try fixture.tap(enable)
-        XCTAssertEqual(enable.value as? String, "1")
+        try setLearningSwitch(enable, expected: "1")
         XCTAssertFalse(keep.exists, "Enabling learning without a saved rating must leave the plan alone.")
 
         // A simulator cannot enter a past training day through the workout editor.
@@ -48,7 +47,7 @@ final class EffectiveDayPlanUITests: XCTestCase {
 
         for _ in 0..<4 where !enable.isHittable { app.swipeUp() }
         XCTAssertEqual(enable.value as? String, "1")
-        try fixture.tap(enable)
+        try setLearningSwitch(enable, expected: "0")
         for _ in 0..<4 where !app.buttons["day-plan-adjust"].isHittable { app.swipeDown() }
 
         let adjust = app.buttons["day-plan-adjust"]
@@ -102,6 +101,17 @@ final class EffectiveDayPlanUITests: XCTestCase {
         for _ in 0..<4 where !dayPlan.isHittable { app.swipeUp() }
         try fixture.tap(dayPlan)
         XCTAssertTrue(app.staticTexts["Fixture strength plan"].waitForExistence(timeout: 12))
+    }
+
+    @MainActor
+    private func setLearningSwitch(_ control: XCUIElement, expected: String) throws {
+        // SwiftUI exposes the full row as a switch. Activate its trailing thumb.
+        _ = try XCTUnwrap(control.wait(for: \.isHittable, toEqual: true, timeout: 8) ? control : nil)
+        control.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+            .withOffset(CGVector(dx: -26, dy: 0)).tap()
+        let value = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", expected), object: control)
+        _ = try XCTUnwrap(XCTWaiter.wait(for: [value], timeout: 8) == .completed ? expected : nil,
+                          "The learning switch must persist the requested value.")
     }
 
     private func historicalRating(owner: String, exerciseID: Int) throws -> String {
