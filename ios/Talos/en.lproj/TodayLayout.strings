@@ -1,5 +1,8 @@
 "layout.title" = "Customize Today";
-"layout.hint" = "Drag to reorder. Turn a card off to hide it.";
+"layout.hint" = "Turn a card off to hide it.";
+"layout.reorder" = "Reorder";
+"layout.reorderHint" = "Drag the handles to change the card order.";
+"layout.reorderDone" = "Done";
 "layout.reset" = "Reset to defaults";
 "layout.close" = "Close";
 "layout.card.readiness" = "Readiness";
