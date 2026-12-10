@@ -38,11 +38,13 @@ final class PrivateExerciseUITests: XCTestCase {
         XCTAssertTrue(create.waitForNonExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 8))
 
-        let discard = app.buttons["Discard"]
-        for _ in 0..<4 where !discard.isHittable { app.swipeUp() }
+        let discard = app.buttons["strength-discard-draft"]
+        if !discard.isHittable { app.swipeUp(velocity: .fast) }
         try fixture.tap(discard)
         let confirmation = app.alerts["Discard this workout draft?"]
-        try fixture.tap(confirmation.buttons["Discard"])
+        _ = try XCTUnwrap(confirmation.waitForExistence(timeout: 8) ? confirmation : nil)
+        confirmation.buttons["Discard"].tap()
         XCTAssertTrue(start.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.textFields["strength-title"].waitForNonExistence(timeout: 8))
     }
 }
