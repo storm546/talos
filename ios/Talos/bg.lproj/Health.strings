@@ -3,7 +3,11 @@
 "health.refresh" = "Обновете измерванията";
 "health.reading" = "Данните от Apple Health се зареждат…";
 "health.failed" = "Данните от Apple Health не са достъпни в момента. Отключете устройството и опитайте отново.";
-"health.empty" = "Няма достъпни скорошни измервания. Проверете до кои данни има достъп Talos в Apple Health и изчакайте Apple Watch да се синхронизира.";
+"health.empty" = "Няма скорошни данни. Проверете какви данни споделя източникът и до кои данни има достъп Talos в Apple Health.";
+"health.publisher.label" = "Източник на данни";
+"health.publisher.all" = "Всички източници";
+"health.publisher.help" = "Изборът се запазва за този профил на този iPhone. Mi Fitness и HUAWEI Health се показват, когато споделят в Apple Health данни, до които Talos има достъп.";
+"health.publisher.listFailed" = "Списъкът с източници не се зареди. Обновете данните и опитайте отново.";
 "health.unavailable" = "Apple Health не е достъпно на това устройство.";
 "health.privacy" = "Продължете само ако данните в Apple Health на това устройство са Ваши. Вие избирате кои данни да споделите с Talos. Този преглед остава на устройството.";
 "health.readings" = "Скорошни измервания";

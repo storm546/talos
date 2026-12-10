@@ -3,7 +3,11 @@
 "health.refresh" = "Refresh readings";
 "health.reading" = "Reading Apple Health…";
 "health.failed" = "Apple Health couldn’t be read. Unlock this device and try again.";
-"health.empty" = "No recent readings are available. Check which data Talos can read in Apple Health and allow time for your Apple Watch to sync.";
+"health.empty" = "No recent readings are available. Check which data the source has shared and what Talos can read in Apple Health.";
+"health.publisher.label" = "Data source";
+"health.publisher.all" = "All sources";
+"health.publisher.help" = "This choice is saved for this profile on this iPhone. Mi Fitness and HUAWEI Health appear when they share data Talos can read in Apple Health.";
+"health.publisher.listFailed" = "Couldn’t load the list of sources. Tap Refresh readings to try again.";
 "health.unavailable" = "Apple Health is unavailable on this device.";
 "health.privacy" = "Continue only if this device’s Health data belongs to you. You can choose which data to share with Talos. This preview stays on this device.";
 "health.readings" = "Recent readings";

@@ -4,19 +4,30 @@ import TalosCore
 
 @MainActor
 struct HealthReviewView: View {
-    private enum Action: Equatable { case requestAccess, refresh }
-    private enum TodayReading: Equatable { case steps, workouts }
-    private enum Handoff: String, Identifiable {
-        case weight, workouts, huawei
-        var id: String { rawValue }
-    }
-
+    @Environment(ClubAccount.self) private var account
     private let useInCheckIn: ((HealthPreview, Date) -> Void)?
 
     init(useInCheckIn: ((HealthPreview, Date) -> Void)? = nil) {
         self.useInCheckIn = useInCheckIn
     }
 
+    var body: some View {
+        HealthReviewContent(sessionID: account.sessionID, useInCheckIn: useInCheckIn)
+            .id(account.sessionID)
+    }
+}
+
+@MainActor
+private struct HealthReviewContent: View {
+    private enum Action: Equatable { case requestAccess, refresh, changePublisher }
+    private enum TodayReading: Equatable { case steps, workouts }
+    private enum Handoff: String, Identifiable {
+        case weight, workouts, huawei
+        var id: String { rawValue }
+    }
+
+    let sessionID: UUID
+    let useInCheckIn: ((HealthPreview, Date) -> Void)?
     @Environment(ClubAccount.self) private var account
     @State private var linking: TodayReading?
     @State private var settingFailed: TodayReading?
@@ -26,20 +37,25 @@ struct HealthReviewView: View {
     @State private var reader = HealthKitReader()
     @State private var action: Action?
     @State private var requestedAccess = false
+    @State private var publishers: [HealthSource] = []
+    @State private var selectedPublisher: HealthSource?
+    @State private var publisherListFailed = false
     @State private var preview: HealthPreview?
     @State private var previewDate: Date?
     @State private var failed = false
     @State private var handoff: Handoff?
+
+    init(sessionID: UUID, useInCheckIn: ((HealthPreview, Date) -> Void)?) {
+        self.sessionID = sessionID
+        self.useInCheckIn = useInCheckIn
+    }
 
     var body: some View {
         List {
             Section {
                 if reader.isAvailable {
                     Button {
-                        preview = nil
-                        previewDate = nil
-                        failed = false
-                        action = requestedAccess ? .refresh : .requestAccess
+                        beginRead(requestedAccess ? .refresh : .requestAccess)
                     } label: {
                         text(requestedAccess ? "health.refresh" : "health.request")
                     }
@@ -58,6 +74,26 @@ struct HealthReviewView: View {
                 }
             } footer: {
                 text("health.privacy")
+            }
+
+            if requestedAccess {
+                Section {
+                    Picker(selection: Binding(get: { selectedPublisher }, set: changePublisher)) {
+                        text("health.publisher.all").tag(nil as HealthSource?)
+                        ForEach(publishers, id: \.identifier) { source in
+                            Text(verbatim: source.name).tag(Optional(source))
+                        }
+                        if let selectedPublisher, !publishers.contains(selectedPublisher) {
+                            Text(verbatim: selectedPublisher.name).tag(Optional(selectedPublisher))
+                        }
+                    } label: { text("health.publisher.label") }
+                    .pickerStyle(.menu)
+                    .disabled(action != nil || linking != nil)
+                    .accessibilityIdentifier("apple-health-publisher")
+                    if publisherListFailed { text("health.publisher.listFailed") }
+                } footer: {
+                    text("health.publisher.help")
+                }
             }
 
             if useInCheckIn == nil, reader.isAvailable, account.session?.user.role == "athlete" {
@@ -91,6 +127,8 @@ struct HealthReviewView: View {
                 if let useInCheckIn, let previewDate, preview.restingHeartRate != nil || preview.sleep != nil {
                     Section {
                         Button {
+                            guard sessionID == account.sessionID, self.previewDate == previewDate,
+                                  scenePhase == .active else { return }
                             useInCheckIn(preview, previewDate)
                             dismiss()
                         } label: {
@@ -116,11 +154,15 @@ struct HealthReviewView: View {
             NavigationStack {
                 switch destination {
                 case .weight:
-                    if let reading = preview?.weight { HealthWeightView(reading: reading) }
+                    if sessionID == account.sessionID, let reading = preview?.weight {
+                        HealthWeightView(reading: reading)
+                    }
                 case .huawei:
                     HuaweiWorkoutImportView()
                 case .workouts:
-                    HealthWorkoutImportView(workouts: preview?.workouts ?? [])
+                    if sessionID == account.sessionID {
+                        HealthWorkoutImportView(workouts: preview?.workouts ?? [])
+                    }
                 }
             }
             .privacySensitive()
@@ -141,30 +183,62 @@ struct HealthReviewView: View {
         }
     }
 
+    private func beginRead(_ request: Action) {
+        guard sessionID == account.sessionID else { return }
+        preview = nil
+        previewDate = nil
+        failed = false
+        handoff = nil
+        action = request
+    }
+
+    private func changePublisher(_ source: HealthSource?) {
+        guard sessionID == account.sessionID, requestedAccess, action == nil,
+              source != selectedPublisher else { return }
+        HealthPublisherPreference.save(source, owner: account.session?.owner)
+        selectedPublisher = source
+        beginRead(.changePublisher)
+    }
+
+    private func isCurrent(_ request: Action) -> Bool {
+        !Task.isCancelled && action == request && sessionID == account.sessionID && scenePhase != .background
+    }
+
     private func read(_ request: Action) async {
         let scope: HealthKitReader.ReviewScope = useInCheckIn == nil ? .profile : .checkIn
         do {
-            try Task.checkCancellation()
+            guard isCurrent(request) else { return }
             if request == .requestAccess {
                 try await reader.requestReadAccess(for: scope)
-                try Task.checkCancellation()
-                guard action == request else { return }
+                guard isCurrent(request) else { return }
+                selectedPublisher = HealthPublisherPreference.selection(owner: account.session?.owner)
                 requestedAccess = true
             }
+            if request != .changePublisher {
+                do {
+                    let available = try await reader.publishers(for: scope)
+                    guard isCurrent(request) else { return }
+                    publishers = available
+                    publisherListFailed = false
+                } catch {
+                    guard isCurrent(request) else { return }
+                    publisherListFailed = true
+                }
+            }
             let timestamp = Date()
-            let result = try await reader.read(scope, now: timestamp)
-            try Task.checkCancellation()
-            guard action == request else { return }
+            let result = try await reader.read(scope, now: timestamp, publisherID: selectedPublisher?.identifier)
+            guard isCurrent(request) else { return }
             preview = result
             previewDate = timestamp
         } catch {
-            guard !Task.isCancelled, action == request else { return }
+            guard isCurrent(request) else { return }
             failed = true
         }
         action = nil
     }
 
     private func changeTodayReading(_ reading: TodayReading, enabled: Bool) {
+        guard sessionID == account.sessionID else { return }
         settingFailed = nil
         if enabled {
             linking = reading
@@ -176,7 +250,8 @@ struct HealthReviewView: View {
     }
 
     private func enableTodayReading(_ reading: TodayReading) async {
-        let owner = account.sessionID
+        guard sessionID == account.sessionID else { return }
+        let owner = sessionID
         do {
             switch reading {
             case .steps: try await reader.requestStepAccess()
@@ -205,6 +280,9 @@ struct HealthReviewView: View {
         handoff = nil
         action = nil
         requestedAccess = false
+        publishers = []
+        selectedPublisher = nil
+        publisherListFailed = false
         preview = nil
         previewDate = nil
         failed = false
@@ -256,7 +334,11 @@ struct HealthReviewView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         text("health.steps").font(.headline)
                         Text(steps, format: .number).monospacedDigit()
-                        text("health.title").font(.subheadline).foregroundStyle(.secondary)
+                        if let selectedPublisher {
+                            Text(verbatim: selectedPublisher.name).font(.subheadline).foregroundStyle(.secondary)
+                        } else {
+                            text("health.title").font(.subheadline).foregroundStyle(.secondary)
+                        }
                     }
                     .accessibilityElement(children: .combine)
                 }
