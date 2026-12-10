@@ -7,7 +7,7 @@ final class PrivateExerciseUITests: XCTestCase {
         let fixture = try AuthenticatedFixture(self)
         let app = fixture.app
         app.launch()
-        try fixture.signIn()
+        try fixture.signIn(athlete: 6, name: "Елена Димитрова")
 
         app.open(try XCTUnwrap(URL(string: "talos://tool/workout")))
         let start = app.buttons["strength-start"]
@@ -40,7 +40,10 @@ final class PrivateExerciseUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 8))
 
         let discard = app.buttons["strength-discard-draft"]
-        if !discard.isHittable { app.swipeUp(velocity: .fast) }
+        for _ in 0..<4 {
+            if discard.wait(for: \.isHittable, toEqual: true, timeout: 1) { break }
+            app.swipeUp()
+        }
         try fixture.tap(discard)
         let confirmation = app.alerts["Discard this workout draft?"]
         _ = try XCTUnwrap(confirmation.waitForExistence(timeout: 8) ? confirmation : nil)

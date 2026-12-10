@@ -177,4 +177,10 @@ xcrun simctl bootstatus "$simulator" -b
 xcrun simctl keychain "$simulator" add-root-cert "$fixture/ca.cer"
 
 # xcodebuild strips TEST_RUNNER_ and passes the value to XCTest, not to the app.
-TEST_RUNNER_TALOS_TEST_SERVER_URL="$server_url" "$@"
+test_status=0
+TEST_RUNNER_TALOS_TEST_SERVER_URL="$server_url" "$@" || test_status=$?
+if [[ "$test_status" != 0 ]]; then
+    xcrun simctl spawn "$simulator" log show --last 90m --style compact \
+        --predicate 'subsystem == "cloud.stormlabs.talos" AND category == "club-network"' || true
+fi
+exit "$test_status"
