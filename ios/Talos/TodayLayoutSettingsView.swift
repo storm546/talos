@@ -2,21 +2,59 @@ import SwiftUI
 import TalosCore
 
 struct TodayLayoutSettingsView: View {
+    private struct RatingSource: Equatable {
+        let sessionID: UUID
+        let revision: Int
+        let enabled: Bool
+    }
+
     @Binding var layout: TodayLayout
+    let session: ClubSession
+    let sessionID: UUID
+    let date: Date
+    @Environment(ClubAccount.self) private var account
+    @Environment(\.locale) private var locale
+    @AppStorage private var learningEnabled: Bool
+    @State private var savedRatings: (source: RatingSource, days: Set<String>)?
     @Environment(\.dismiss) private var dismiss
     @State private var editMode: EditMode = .inactive
 
-    init(layout: Binding<TodayLayout>) { _layout = layout }
+    init(layout: Binding<TodayLayout>, session: ClubSession, sessionID: UUID, date: Date) {
+        _layout = layout
+        self.session = session
+        self.sessionID = sessionID
+        self.date = date
+        _learningEnabled = AppStorage(wrappedValue: false, AdaptiveLearning.preferenceKey(owner: session.owner))
+    }
 
     var body: some View {
+        let journal = WorkoutReflectionStore.journal
+        let source = RatingSource(sessionID: sessionID, revision: journal.revision(for: session),
+                                  enabled: learningEnabled && account.sessionID == sessionID && account.session?.owner == session.owner)
         NavigationStack {
             List {
                 Section {
                     todayLayoutText(editMode.isEditing ? "layout.reorderHint" : "layout.hint")
                         .foregroundStyle(.secondary)
                 }
+                if source.enabled, !editMode.isEditing, let savedRatings, savedRatings.source == source {
+                    let dates = layout.weekPlacementEvidence(ratedDays: savedRatings.days, through: date)
+                    if !dates.isEmpty, let index = layout.visible.firstIndex(of: .week) {
+                        Section {
+                            let labels = dates.map { $0.formatted(.dateTime.month(.abbreviated).day().locale(locale)) }
+                                .formatted(.list(type: .and).locale(locale))
+                            todayLayoutText("layout.ratingsReason \(dates.count) \(labels)")
+                                .foregroundStyle(.secondary)
+                                .privacySensitive()
+                            Button {
+                                layout.move(IndexSet(integer: index), to: 0)
+                            } label: { todayLayoutText("layout.moveWeekFirst") }
+                            .accessibilityIdentifier("today-layout-move-week-first")
+                        }
+                    }
+                }
                 Section {
-                    ForEach(layout.ordered) { card in
+                    ForEach(editMode.isEditing ? layout.visible : layout.ordered) { card in
                         if editMode.isEditing {
                             todayCardText(card)
                         } else {
@@ -44,6 +82,13 @@ struct TodayLayoutSettingsView: View {
                     Button(role: .destructive) { layout = TodayLayout() } label: { todayLayoutText("layout.reset") }
                         .disabled(layout == TodayLayout())
                 }
+            }
+            .task(id: source) {
+                guard source.enabled, let entries = try? journal.entries(for: session) else {
+                    savedRatings = nil
+                    return
+                }
+                savedRatings = (source, Set(entries.map(\.workout.day)))
             }
             .environment(\.editMode, $editMode)
             .navigationTitle(todayLayoutText("layout.title"))

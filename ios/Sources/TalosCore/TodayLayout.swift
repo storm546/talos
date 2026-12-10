@@ -23,6 +23,16 @@ public struct TodayLayout: Codable, Equatable, Sendable {
 
     public var visible: [TodayCard] { ordered.filter { !hidden.contains($0) } }
 
+    /// The calendar dates behind an optional Week-card shortcut in the layout editor.
+    public func weekPlacementEvidence(ratedDays: Set<String>, through now: Date, timeZone: TimeZone = .current) -> [Date] {
+        guard ratedDays.count >= 3, !hidden.contains(.week), visible.first != .week else { return [] }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let days = (-6...0).compactMap { calendar.date(byAdding: .day, value: $0, to: now) }
+            .filter { ratedDays.contains(talosDay($0, timeZone: timeZone)) }
+        return days.count >= 3 ? days : []
+    }
+
     public mutating func setHidden(_ hidden: Bool, card: TodayCard) {
         if hidden { self.hidden.insert(card) } else { self.hidden.remove(card) }
     }

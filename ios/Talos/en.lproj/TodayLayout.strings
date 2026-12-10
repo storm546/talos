@@ -21,3 +21,5 @@
 "layout.card.records" = "Records";
 "layout.card.nextSession" = "Next session";
 "layout.card.messages" = "Messages";
+"layout.ratingsReason %lld %@" = "You rated workouts on %1$lld of the past seven days: %2$@.";
+"layout.moveWeekFirst" = "Move Week to the top of Today";
