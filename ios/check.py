@@ -21,6 +21,9 @@ XCTEST_CLASS = re.compile(r"^\s*(?:final )?class (\w+)\s*:\s*XCTestCase\b", re.M
 TEXT_HELPER = re.compile(r'\bfunc (\w+Text)\(_ key: LocalizedStringKey\) -> Text\s*\{\s*(?:return )?Text\(key, tableName: "(\w+)"\)')
 TEXT_CALL = re.compile(r'\b(\w+Text)\("([\w.-]+)"\)')
 TABLE_CALL = re.compile(r'\bText\("([\w.-]+)",\s*tableName: "(\w+)"\)')
+# String.LocalizationValue("prefix.\(value.rawValue)") is read as a format string, not an interpolated key.
+DYNAMIC_KEY_FAMILY = re.compile(
+    r'\bString\.LocalizationValue\(\s*"((?:[\w-]+\.)+)\\\(\s*[\w.]+\.rawValue\s*\)"\s*\)\s*,\s*table:\s*"(\w+)"')
 PUBLIC_TYPE = re.compile(r"^public (?:(?:final|indirect) )?(?:struct|enum|class|actor|protocol|typealias) ([A-Z]\w+)", re.M)
 SWIFT_IMPORT = re.compile(r"^[^\S\n]*(?:(?:@\w+|public|package|internal|fileprivate|private) +)*import +", re.M)
 TYPE_DECLARATION = re.compile(
@@ -116,6 +119,24 @@ def check_localizations(*, fix=False):
         errors.append("Both English and Bulgarian localization directories must contain string tables")
     if not errors:
         errors.extend(check_literal_localizations(app, keys))
+        errors.extend(check_dynamic_localization_keys(app, keys))
+    return errors
+
+
+def check_dynamic_localization_keys(app, keys):
+    """Flag interpolated keys passed to String.LocalizationValue when their table has that key family."""
+    errors = []
+    for path in sorted(app.rglob("*.swift")):
+        source = path.read_text()
+        for match in DYNAMIC_KEY_FAMILY.finditer(source):
+            prefix, table = match.groups()
+            if not any(key.startswith(prefix) for key in keys.get(table, ())):
+                continue
+            line = source.count("\n", 0, match.start()) + 1
+            errors.append(
+                f"{path}:{line}: String.LocalizationValue treats \"{prefix}\\(...rawValue)\" as a format string; "
+                f"build the exact key in a let (let exactKey = \"{prefix}\\(...)\") and pass String.LocalizationValue(exactKey)"
+            )
     return errors
 
 
