@@ -241,7 +241,7 @@ internal fun MainActivity.home(message: String? = null) {
             }
         }
         if (!simple) phoneTools(showYoga = availablePin?.yoga == null)
-        else if (availablePin?.yoga == null) button(getString(R.string.yoga_title), look = ActionTone.TONAL) {
+        else if (availablePin?.yoga == null) button(yogaTodayLabel(), look = ActionTone.TONAL) {
             yogaHome()
         }.tag = "today-yoga"
         button(getString(R.string.guide_equipment_title), look = ActionTone.TEXT) {
@@ -585,7 +585,7 @@ private fun MainActivity.phoneTools(showYoga: Boolean = true) {
     eyebrow(getString(R.string.today_phone_tools)).tag = "phone-tools"
     toolRow(*listOf("timer", "calculators", "cardio", "form").mapNotNull { Tools[it] }
         .map { tool -> UiTile(tool.label, tool.icon) { openTool(tool) } }.toTypedArray())
-    if (showYoga) button(getString(R.string.yoga_title), look = ActionTone.TONAL) { yogaHome() }.tag = "today-yoga"
+    if (showYoga) button(yogaTodayLabel(), look = ActionTone.TONAL) { yogaHome() }.tag = "today-yoga"
 }
 
 /** The header menu's "Arrange cards": pick a visible card, then move or hide it in its own sheet. */

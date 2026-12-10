@@ -182,6 +182,12 @@ internal fun yogaWeek(history: List<YogaEntry>, today: LocalDate, zone: ZoneId):
     return Triple(week.size, (week.sumOf { it.seconds } + 30) / 60, streak)
 }
 
+/** The Today entry to yoga, carrying this week's practice once there is any. */
+internal fun Context.yogaTodayLabel(): String {
+    val (sessions, minutes) = yogaWeek(yogaHistory(), LocalDate.now(), ZoneId.systemDefault())
+    return if (sessions == 0) getString(R.string.yoga_title) else getString(R.string.yoga_today_week, sessions, minutes)
+}
+
 // The running session survives an activity recreate (rotation, dark mode) because it lives with the process.
 private class YogaRun(val option: YogaOption, val steps: List<YogaStep>, var index: Int, var left: Long,
                       var paused: Boolean = true, var started: Instant? = null, var active: Long = 0,
@@ -255,8 +261,8 @@ internal fun MainActivity.yogaHome() {
         }.tag = "yoga-again"
     }
 
-    val choices = card()
-    section(R.string.yoga_today, choices)
+    eyebrow(getString(R.string.yoga_today)).setPadding(0, dp(18), 0, 0)
+    val choices = settingsGroup().apply { setPadding(dp(16), dp(8), dp(16), dp(12)) }
     fun toggle(label: Int, key: String, value: Boolean, tag: String) = android.widget.CheckBox(this).apply {
         text = getString(label)
         isChecked = value
@@ -271,7 +277,7 @@ internal fun MainActivity.yogaHome() {
     toggle(R.string.yoga_chime, "chime", settings.chime, "yoga-chime")
     val paces = row(choices, top = 6)
     YogaPace.entries.forEach { pace ->
-        button(getString(pace.label), parent = paces, look = if (pace == settings.pace) ActionTone.PRIMARY else ActionTone.SECONDARY) {
+        button(getString(pace.label), parent = paces, look = if (pace == settings.pace) ActionTone.TONAL else ActionTone.SECONDARY) {
             yogaStore().edit().putString("pace", pace.name).apply(); yogaHome()
         }.apply {
             tag = "yoga-pace-${pace.name.lowercase()}"
@@ -281,17 +287,22 @@ internal fun MainActivity.yogaHome() {
     }
     if (conditions.any { it in setOf("pregnancy", "hypertension", "joint_pain") }) text(getString(R.string.yoga_adapted_note), 14, parent = choices)
 
-    for (option in YogaOption.entries) {
+    // One grouped list of sessions (DESIGN.md: rows, not cards); the week summary above is the leading panel.
+    eyebrow(getString(R.string.yoga_sessions)).setPadding(0, dp(18), 0, 0)
+    val list = settingsGroup()
+    YogaOption.entries.forEachIndexed { at, option ->
         val steps = yogaSteps(option, settings, conditions)
-        val panel = card()
-        section(option.title, panel)
         val total = steps.sumOf { it.seconds }
-        text(getString(R.string.yoga_length, (total + 30) / 60, steps.size), 14, parent = panel)
-        text(getString(option.setup), 15, parent = panel)
-        if (yogaAdapted(option, steps) && option != YogaOption.QUIET) text(getString(R.string.yoga_adapted), 14, getColor(R.color.accent), panel)
-        button(getString(R.string.yoga_begin, getString(option.title)), primary = option == YogaOption.SEATED && history.isEmpty(), parent = panel) {
-            yogaPractice(option, 0)
-        }.apply { isAllCaps = false; tag = option.tag }
+        val detail = buildString {
+            append(getString(R.string.yoga_length, (total + 30) / 60, steps.size)).append('\n').append(getString(option.setup))
+            if (yogaAdapted(option, steps) && option != YogaOption.QUIET) append('\n').append(getString(R.string.yoga_adapted))
+        }
+        if (at > 0) divider(list)
+        settingRow("checkin", getString(option.title), detail, list) { yogaPractice(option, 0) }.apply {
+            tag = option.tag
+            contentDescription = getString(R.string.yoga_begin, getString(option.title)) + ". " + detail
+            (getChildAt(1) as? LinearLayout)?.getChildAt(1)?.let { (it as TextView).maxLines = 4 }
+        }
     }
     text(getString(R.string.yoga_privacy), 14)
 }
@@ -324,7 +335,7 @@ internal fun MainActivity.yogaPractice(option: YogaOption, index: Int = 0) {
         tag = "yoga-clock"
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
     }
-    val sideNote = text("", 15, getColor(R.color.accent), panel).apply { gravity = Gravity.CENTER; visibility = View.GONE }
+    val sideNote = text("", 15, getColor(R.color.ink), panel).apply { gravity = Gravity.CENTER; visibility = View.GONE }
     val pause = button("", primary = true, parent = panel) {
         session.paused = !session.paused
         if (!session.paused && session.started == null) session.started = Instant.now()

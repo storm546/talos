@@ -14,7 +14,8 @@ from server.test_server import api, auth, template, user_id
 
 # The only routes a caller may reach without a token. Everything else must
 # require a session, return 401 here, and never leak a payload.
-PUBLIC = {"/", "/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json", "/api/auth/login"}
+PUBLIC = {"/", "/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json", "/api/auth/login",
+          "/beta/join", "/api/auth/beta/signup"}  # invite-only signup: the one-use code is the credential
 
 # The auth dependency runs before path-parameter validation, so a bare "1" in
 # place of every parameter is enough to reach it and observe the refusal.

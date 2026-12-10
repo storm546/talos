@@ -233,6 +233,9 @@ internal fun MainActivity.healthPermissionResult(resultCode: Int, data: Intent?)
 
 /** Profile action: ask for access, or open the Play Store page when Health Connect is missing or outdated (Android 9-13). */
 internal fun MainActivity.connectHealth(done: () -> Unit) {
+    val scope = healthSourceScope()
+    // Without a club account the phone itself is the owner; its sheet links Health Connect and picks a source.
+    if (scope != null && todayAccount()?.takeIf { it.id > 0 } == null) return healthSourceSheet(scope)
     if (healthStatus() == HealthConnectClient.SDK_AVAILABLE) return asHealthOwner {
         requestHealth { granted -> snack(getString(if (granted.isEmpty()) R.string.hc_denied else R.string.hc_connected)); done() }
     }
@@ -253,7 +256,7 @@ internal fun MainActivity.healthProfile() {
     eyebrow(getString(R.string.hc_title)).setPadding(0, dp(22), 0, 0)
     val group = settingsGroup()
     val value = statusRow("checkin", getString(R.string.hc_title), group) { connectHealth { profile() } }
-    val linked = healthLinked()
+    val linked = sourceLinked(healthSourceScope())
     if (linked) {
         divider(group)
         settingRow("signout", getString(R.string.hc_unlink), null, group, subtle = true) {

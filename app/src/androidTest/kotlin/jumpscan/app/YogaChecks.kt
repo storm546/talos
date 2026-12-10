@@ -52,8 +52,8 @@ internal fun yogaChecks(test: Instrumentation) {
                 val steps = yogaSteps(option, host.yogaSettings(), host.selectedStarterConditions())
                 check(steps.size >= 3) { "Yoga ${option.tag} is too short" }
                 test.runOnMainSync {
-                    val start = action(option.tag) as Button
-                    check(start.minHeight >= host.dp(48))
+                    val start = action(option.tag)
+                    check(start.minimumHeight >= host.dp(48))
                     check(start.performClick())
                     check((action("yoga-pause") as Button).text == host.getString(R.string.yoga_start)) { "Yoga must wait for Start" }
                     check(action("yoga-next").performClick())

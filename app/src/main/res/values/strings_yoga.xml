@@ -42,6 +42,8 @@
     <string name="yoga_adapted_note">Sessions follow the health topics you chose in setup: poses that need lying flat, the floor or the head below the heart are swapped for a chair version.</string>
     <string name="yoga_adapted">Adjusted for you with chair versions</string>
     <string name="yoga_length">About %1$d min · %2$d poses</string>
+    <string name="yoga_today_week">Yoga · this week: sessions %1$d, minutes %2$d</string>
+    <string name="yoga_sessions">Sessions</string>
     <string name="yoga_week">This week</string>
     <string name="yoga_week_value">Sessions: %1$d · Minutes: %2$d</string>
     <string name="yoga_streak">%1$d days in a row</string>

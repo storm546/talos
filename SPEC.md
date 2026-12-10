@@ -1390,3 +1390,16 @@ After a successful bulk deletion through `DELETE /api/me/data`, previously accep
 The Food diary restores the selected date for the same account and server after Android recreates the activity during or after a read. Opening Food afresh opens today. Recreating the diary or the Shopping return path cannot resubmit a meal. UI callbacks from superseded sessions cannot expire the replacement session.
 
 Finishing a workout draft older than 24 hours within the server’s entry window offers an explicit choice to save the recorded sets without a duration or keep reviewing. The original start, notes, completed sets, and client IDs are preserved. The summary shows unknown duration. Drafts outside the 30-day server window remain available locally.
+
+### 10.14 Guided yoga that adapts to the person (added 2026-12-11)
+
+Yoga works for guests and signed-in users, offline and without any server call. It opens from Today, Training and the guest tools. The library holds 29 poses, each with a stick figure, an instruction and, where it helps, an easier version. Each pose is marked for the props it needs (chair, support, wall or lying down), whether it has two sides, and whether it puts the person on the floor, head down, on their back or on their front.
+
+Six sessions are offered: seated, standing, morning, back, evening and quiet. The person may choose chair only, a pace (shorter holds ×0.6, usual ×1.0, longer ×1.5), spoken cues and a chime. Starter health topics change the poses with no further question:
+- chair only, and joint pain, replace floor poses with their chair versions;
+- pregnancy removes poses on the back or front;
+- high blood pressure removes head-down poses.
+
+A changed session says it was adjusted. Steps are timed and wait for Start. The person can pause, go back or forward, or end the session. Two-sided poses announce the switch at the halfway point. The session survives an activity recreate.
+
+A session counts once 30 seconds of active time have passed. The finish screen asks how it felt: "too easy" lengthens holds by one pace step, "too hard" shortens them. With Health Connect linked to the current person, an optional button writes the finished session as one `ExerciseSessionRecord` of type yoga (§10.5). History is kept on the phone only: the last 60 sessions, plus the week's sessions, minutes and day streak, which Today shows on its yoga entry. Nothing about yoga reaches the club server or the AI assistant, so the guidance works the same without an account.

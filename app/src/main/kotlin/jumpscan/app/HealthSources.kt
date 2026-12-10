@@ -100,7 +100,7 @@ private fun MainActivity.personalHealthSummary(summary: LinearLayout) {
     }
 }
 
-private fun MainActivity.healthSourceSheet(scope: String) {
+internal fun MainActivity.healthSourceSheet(scope: String) {
     if (healthSourceScope() != scope) return
     bottomSheet(getString(R.string.hs_title)) { dialog, panel ->
         val selected = healthPublisher()

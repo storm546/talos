@@ -72,7 +72,8 @@ internal fun MainActivity.starterWorkoutCard(parent: LinearLayout) {
         ownPlan -> R.string.sw_plan_intro
         else -> R.string.sw_card_intro
     }), 15, parent = panel)
-    button(getString(if (canResume) R.string.sw_resume else R.string.sw_open), primary = true, parent = panel) {
+    button(getString(if (canResume) R.string.sw_resume else R.string.sw_open), primary = canResume, parent = panel,
+        look = if (canResume) ActionTone.PRIMARY else ActionTone.TONAL) {
         starterWorkout()
     }.tag = "starter-workout-open"
 }

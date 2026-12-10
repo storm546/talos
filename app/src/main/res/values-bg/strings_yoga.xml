@@ -42,6 +42,8 @@
     <string name="yoga_adapted_note">Сесиите следват здравните теми, избрани при настройката: пози по гръб, на пода или с глава под нивото на сърцето се заменят с вариант на стол.</string>
     <string name="yoga_adapted">Пригодено за вас с варианти на стол</string>
     <string name="yoga_length">Около %1$d мин · %2$d пози</string>
+    <string name="yoga_today_week">Йога · тази седмица: сесии %1$d, минути %2$d</string>
+    <string name="yoga_sessions">Сесии</string>
     <string name="yoga_week">Тази седмица</string>
     <string name="yoga_week_value">Сесии: %1$d · Минути: %2$d</string>
     <string name="yoga_streak">%1$d поредни дни</string>

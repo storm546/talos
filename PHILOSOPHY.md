@@ -5,12 +5,21 @@ in [SPEC.md](SPEC.md).
 
 ## 1. What Talos is
 
-Talos brings an athlete's training tools together in one app, with an optional club server and coach
-dashboard. Jump analysis is the primary measurement tool; around it sit form tracking, workouts, timers, calculators,
-nutrition, readiness and load, records, field tests (range of motion, balance, sprint and reaction, GPS
-cardio) and an assistant, with more to come. The goal is that nothing fitness-related makes the user open a
-second app. The product is called Talos, after the bronze automaton that ran three laps around Crete every day; internal
-identifiers keep the old name JumpScan.
+Talos is a personal app for movement, food, sleep and health. It is meant for anyone: a 60-year-old who
+wants a gentle yoga session from a chair, someone walking back into exercise after a long break, and a
+club athlete testing their jump. It works without a club, account or wearable. A club server and coach
+dashboard are optional layers on top.
+
+The app bends to the person, not the other way round. At setup the user may name health topics such as
+joint pain, high blood pressure or pregnancy; nothing is required. Yoga sessions swap poses to suit those
+topics, offer a chair-only version and adjust the hold length from "too easy" and "too hard" feedback.
+Workouts, timers, food logging, sleep and readiness work the same way for every user.
+
+Jump analysis, camera form tracking, field tests (range of motion, balance, sprint and reaction) and the
+coach view are the sport tools. They stay available for whoever needs them, but none of them is a gate:
+a user who never films a jump still gets full value. The goal is that nothing health- or fitness-related
+makes the user open a second app. The product is called Talos, after the bronze automaton that ran three
+laps around Crete every day; internal identifiers keep the old name JumpScan.
 
 Borrowing is encouraged: study the best trackers and health apps, take their ideas, behaviours, formulas
 and UX patterns. Reused open-source code must have a GPL-compatible licence and attribution in
@@ -19,13 +28,13 @@ and UX patterns. Reused open-source code must have a GPL-compatible licence and 
 Three promises hold for every tool:
 
 1. **The phone does the seeing.** Video, images, raw landmarks and GPS routes stay on the device. The
-   server stores numbers and the athlete's own words, nothing else. The one exception is chosen by the user
+   server stores numbers and the user's own words, nothing else. The one exception is chosen by the user
    each time: a food or pantry photo goes, after a one-time notice, to the club's language model for analysis
    and is never stored (SPEC 10.6).
 2. **Numbers are honest.** Every number either has published validation behind it or says that it does
    not. "Still learning", "uncertain" and "experimental" are features, not failures.
-3. **The coach sees what matters.** Anything an athlete measures can reach the coach, with consent, without
-   extra work from the athlete.
+3. **The coach sees what matters.** For users who train with a coach, anything they measure can reach the
+   coach, with consent, without extra work. Users without a coach lose nothing.
 
 What Talos is not: a medical device, a diagnosis, an injury-risk screen, a social network or an
 engagement machine. We never write "diagnosis", "injury risk" or "screening". We write "landing
@@ -33,12 +42,16 @@ mechanics", "change against your own baseline" and "numbers to discuss with a co
 
 ## 2. Product principles
 
+- **Help the person notice, choose and learn.** Give the person’s own experience a clear place alongside
+  measurements. Show where a reading came from and how recent it is, then offer a choice they can
+  preview and change. Bring the outcome into the next relevant decision. When evidence is sparse, keep the
+  available options clear and let the person decide.
 - **One toolkit, one platform.** Every tool reuses the same accounts, roles, consent, offline queue,
   idempotent uploads, events, audit log and design system. A new tool that needs its own login, its own
   sync or its own look is designed wrong.
 - **Each tool is useful alone.** A plate calculator works with no account and no network. A timer works
   with the screen off. Sync is a bonus, never a precondition for doing the thing.
-- **Your own baseline beats a population norm.** The default comparison is the athlete against their own
+- **Your own baseline beats a population norm.** The default comparison is the person against their own
   rolling history, with the smallest worthwhile change and typical error deciding what counts as different.
   Population tables appear only where a published source gives them, and are labelled as such.
 - **Show the reason, not just the verdict.** Every score lists what shaped it. Every warning says what to do
@@ -109,6 +122,12 @@ Light and dark themes in app and dashboard; system setting by default, user over
 meets WCAG AA. Every control has a label for screen readers. Focus is visible on the web. Information is
 never carried by colour alone. Timers and cues work with sound, vibration and visuals, so a user who has
 any one of them off still gets the signal.
+
+People choose a position, pace and cue channel based on what feels comfortable today. Keep a usable manual
+path for people without a wearable or camera. When a movement supports seated or quieter alternatives,
+offer those options at the start without requiring the user to disclose their age, disability or health condition.
+Check primary flows on a compact phone with large text, TalkBack, sound off and both supported languages.
+Include people with different mobility and access needs when validating new movement guidance.
 
 ### 3.6 The quality bar
 
