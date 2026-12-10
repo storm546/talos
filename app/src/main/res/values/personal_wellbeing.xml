@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wb_title">Sleep and energy</string>
+    <string name="wb_intro">Optional. Rate a day only if you want to. Kept on this phone, last 42 days.</string>
+    <string name="wb_day">Day</string>
+    <string name="wb_sleep">Sleep quality</string>
+    <string name="wb_energy">Energy</string>
+    <string name="wb_scale">%1$s (1–5)</string>
+    <string name="wb_value">%1$s: %2$d of %3$d</string>
+    <string name="wb_endpoints">1 = %1$s · 5 = %2$s</string>
+    <string name="wb_sleep_low">very poor</string>
+    <string name="wb_sleep_high">very good</string>
+    <string name="wb_energy_low">very low</string>
+    <string name="wb_energy_high">very high</string>
+    <string name="wb_save">Save day</string>
+    <string name="wb_remove">Remove this day</string>
+    <string name="wb_clear">Clear all</string>
+    <string name="wb_clear_confirm">Clear all sleep and energy ratings on this phone? This cannot be undone.</string>
+    <string name="wb_choose">Choose at least one rating first.</string>
+    <string name="wb_unknown">Average energy, last 7 days: unknown (no ratings yet).</string>
+    <string name="wb_mean">Average energy, last 7 days: %1$s from %2$d rated days.</string>
+    <string name="wb_abstain">Not enough rated days to show a sleep and energy pattern.</string>
+    <string name="wb_pattern">In both of the last two 3-week periods, energy was at least 1 point higher after good sleep (%1$d days, average %3$s) than after poor sleep (%2$d days, average %4$s). This is a pattern in your ratings, not a cause.</string>
+</resources>

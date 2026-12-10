@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wb_title">Сън и енергия</string>
+    <string name="wb_intro">По желание. Оценявай ден само ако искаш. Пази се на този телефон, последните 42 дни.</string>
+    <string name="wb_day">Ден</string>
+    <string name="wb_sleep">Качество на съня</string>
+    <string name="wb_energy">Енергия</string>
+    <string name="wb_scale">%1$s (1–5)</string>
+    <string name="wb_value">%1$s: %2$d от %3$d</string>
+    <string name="wb_endpoints">1 = %1$s · 5 = %2$s</string>
+    <string name="wb_sleep_low">много лош</string>
+    <string name="wb_sleep_high">много добър</string>
+    <string name="wb_energy_low">много ниска</string>
+    <string name="wb_energy_high">много висока</string>
+    <string name="wb_save">Запази деня</string>
+    <string name="wb_remove">Премахни този ден</string>
+    <string name="wb_clear">Изчисти всичко</string>
+    <string name="wb_clear_confirm">Да се изчистят всички оценки за сън и енергия на този телефон? Това не може да се върне.</string>
+    <string name="wb_choose">Първо избери поне една оценка.</string>
+    <string name="wb_unknown">Средна енергия, последните 7 дни: неизвестна (още няма оценки).</string>
+    <string name="wb_mean">Средна енергия, последните 7 дни: %1$s от %2$d оценени дни.</string>
+    <string name="wb_abstain">Няма достатъчно оценени дни за връзка между сън и енергия.</string>
+    <string name="wb_pattern">И в двата последни 3-седмични периода енергията е била поне с 1 точка по-висока след добър сън (%1$d дни, средно %3$s) отколкото след лош сън (%2$d дни, средно %4$s). Това е закономерност в оценките ти, не причина.</string>
+</resources>
