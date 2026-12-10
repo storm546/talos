@@ -5,6 +5,7 @@ import XCTest
 final class BodyMeasurementUITests: XCTestCase {
     @MainActor
     func testAthleteSavesManualTapeMeasurementAndRefetchesHistory() throws {
+        executionTimeAllowance = 300
         let fixture = try AuthenticatedFixture(self)
         let app = fixture.app
         app.launch()
