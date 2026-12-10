@@ -2,6 +2,9 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+#if DEBUG && canImport(OSLog)
+import OSLog
+#endif
 
 public struct ClubUser: Codable, Equatable, Sendable {
     public let id: Int
@@ -164,4 +167,14 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
                     completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)
     }
+
+    #if DEBUG && canImport(OSLog)
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard let error, (error as? URLError)?.code != .cancelled else { return }
+        let failure = error as NSError
+        Logger(subsystem: "cloud.stormlabs.talos", category: "club-network").error(
+            "Club request failed with \(failure.domain, privacy: .public) code \(failure.code)"
+        )
+    }
+    #endif
 }

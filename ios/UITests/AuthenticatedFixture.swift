@@ -42,10 +42,7 @@ struct AuthenticatedFixture {
                               "Profile must remain hittable after sign-in in the same app session.")
             try Self.dismissPasswordPrompt(in: app, timeout: 1)
         }
-        profile.tap()
-        let profileRoot = app.navigationBars["Profile"]
-        _ = try XCTUnwrap(profileRoot.waitForExistence(timeout: 5) ? profileRoot : nil,
-                          "The Profile root must be visible after sign-in.")
+        try Self.openProfile(app)
         let athleteName = app.staticTexts[name]
         _ = try XCTUnwrap(athleteName.waitForExistence(timeout: 8) ? athleteName : nil,
                           "The fixture athlete must be signed in before continuing.")
@@ -125,30 +122,36 @@ struct AuthenticatedFixture {
     }
 
     private static func restoreGuest(_ app: XCUIApplication) throws {
-        let profile = app.tabBars.buttons["Profile"]
-        try openProfile()
+        try openProfile(app)
         let signOut = app.buttons["Sign out"]
         if signOut.exists {
             signOut.tap()
-            try openProfile()
+            try openProfile(app)
         }
         let signIn = app.buttons["Sign in"].firstMatch
         _ = try XCTUnwrap(signIn.waitForExistence(timeout: 5) ? signIn : nil, "The fixture must return to guest mode.")
+    }
 
-        func openProfile() throws {
-            _ = try XCTUnwrap(profile.wait(for: \.isHittable, toEqual: true, timeout: 10) ? profile : nil,
-                              "Profile must be tappable to restore the fixture's guest state.")
+    private static func openProfile(_ app: XCUIApplication) throws {
+        let profile = app.tabBars.buttons["Profile"]
+        _ = try XCTUnwrap(profile.wait(for: \.isHittable, toEqual: true, timeout: 10) ? profile : nil,
+                          "Profile must be tappable.")
+        profile.tap()
+        let root = app.navigationBars["Profile"]
+        if root.waitForExistence(timeout: 5) { return }
+        if !profile.isSelected {
+            try dismissPasswordPrompt(in: app)
             profile.tap()
-            let root = app.navigationBars["Profile"]
-            // Today resets its own stack. Profile can still have destinations pushed.
-            for _ in 0..<3 where !root.exists {
-                let back = app.navigationBars.firstMatch.buttons.firstMatch
-                _ = try XCTUnwrap(back.wait(for: \.isHittable, toEqual: true, timeout: 5) ? back : nil,
-                                  "Profile must have a back button when a destination is open.")
-                back.tap()
-            }
-            _ = try XCTUnwrap(root.waitForExistence(timeout: 5) ? root : nil, "The Profile root must be visible.")
         }
+        // Today resets its own stack. Profile can still have destinations pushed.
+        for _ in 0..<3 {
+            if root.waitForExistence(timeout: 5) { return }
+            let back = app.navigationBars.firstMatch.buttons.firstMatch
+            _ = try XCTUnwrap(back.wait(for: \.isHittable, toEqual: true, timeout: 5) ? back : nil,
+                              "Profile must have a back button when a destination is open.")
+            back.tap()
+        }
+        _ = try XCTUnwrap(root.waitForExistence(timeout: 5) ? root : nil, "The Profile root must be visible.")
     }
 
     private static func dismissPasswordPrompt(in app: XCUIApplication, timeout: TimeInterval = 2) throws {
