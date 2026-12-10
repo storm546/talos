@@ -205,27 +205,35 @@ private fun MainActivity.weekSummary(data: JSONObject, refresh: (() -> JSONObjec
 }
 
 /** The "not feeling 100%" sheet: a reason and rest or lighter, saved for today; the coach sees only a neutral mark. */
-internal fun MainActivity.adjustmentSheet(current: JSONObject?): Dialog {
+internal fun MainActivity.adjustmentSheet(current: JSONObject?, initialMode: String? = null,
+                                          onSaved: ((String?) -> Unit)? = null): Dialog {
+    val owner = todayAccount()
+    val day = todayLocal()
     var reason = current?.optString("reason")
-    var mode = current?.optString("mode")
+    var mode = current?.optString("mode") ?: initialMode
     var saving = false
     lateinit var saveButton: Button
     fun save(dialog: Dialog, method: String, body: JSONObject?) {
         if (saving) return
+        if (owner == null || todayAccount() != owner || todayLocal() != day) {
+            dialog.dismiss()
+            return
+        }
         saving = true
         saveButton.isEnabled = false
         val api = featureApi()
         val view = page
-        val day = todayLocal()
-        val owner = todayAccount()
         later(view, {
             api.send(method, "/api/me/days/$day/adjustment", body)
-            if (owner != null) invalidateAdjustedDayPlan(owner, LocalDate.parse(day))
+            invalidateAdjustedDayPlan(owner, LocalDate.parse(day))
+            clearWorkoutChoice(owner)
             true
         }) { saved ->
             if (saved == true) {
                 dialog.dismiss()
-                refreshToday()
+                if (owner == todayAccount() && day == todayLocal()) {
+                    if (onSaved == null) refreshToday() else onSaved(body?.optString("mode"))
+                }
             } else {
                 saving = false
                 saveButton.isEnabled = reason != null && mode != null

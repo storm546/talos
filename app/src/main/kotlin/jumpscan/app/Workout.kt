@@ -30,10 +30,10 @@ internal class LiftExercise(val id: Long, val name: String, var rest: Int, var s
 /** A workout in progress (SPEC 9). Kept on the phone until Finish, then sent as one workout and its sets. */
 internal class WorkoutDraft(val clientId: String, val startedAt: String, val day: String, var title: String,
                             val templateId: Long?, val planId: Long?, var notes: String, val exercises: MutableList<LiftExercise>,
-                            var beforeFeeling: WorkoutFeeling? = null) {
+                            var beforeFeeling: WorkoutFeeling? = null, val lighterSource: String? = null) {
     fun toJson(): JSONObject = JSONObject().put("client_id", clientId).put("started_at", startedAt).put("day", day)
         .put("title", title).put("template_id", templateId ?: JSONObject.NULL).put("plan_id", planId ?: JSONObject.NULL)
-        .put("notes", notes).put("before_feeling", beforeFeeling?.name).put("exercises", JSONArray(exercises.map { ex ->
+        .put("notes", notes).put("lighter_source", lighterSource).put("before_feeling", beforeFeeling?.name).put("exercises", JSONArray(exercises.map { ex ->
             JSONObject().put("id", ex.id).put("name", ex.name).put("rest", ex.rest).put("superset", ex.superset ?: JSONObject.NULL)
                 .put("best", ex.best ?: JSONObject.NULL).put("sets", JSONArray(ex.sets.map { s ->
                     JSONObject().put("load", s.load).put("reps", s.reps).put("rpe", s.rpe).put("done", s.done)
@@ -66,7 +66,8 @@ internal class WorkoutDraft(val clientId: String, val startedAt: String, val day
                             if (s.isNull("previous")) null else s.getString("previous"),
                             s.optString("client_id").ifEmpty { UUID.randomUUID().toString() })
                     }.toMutableList())
-            }.toMutableList(), WorkoutFeeling.read(o.optString("before_feeling"))?.takeIf { it in WorkoutFeeling.before })
+            }.toMutableList(), WorkoutFeeling.read(o.optString("before_feeling"))?.takeIf { it in WorkoutFeeling.before },
+                o.opt("lighter_source") as? String)
 
         private fun store(activity: MainActivity) = activity.getSharedPreferences("workout", Context.MODE_PRIVATE)
         private fun key(activity: MainActivity) = "draft:${activity.athleteId()}:${activity.base()}"
@@ -189,26 +190,48 @@ private fun MainActivity.workoutChoices(templates: List<JSONObject>, today: Loca
                                         request: DayPlanRequest? = null, message: String? = null, startTodayPlan: Boolean = false) {
     val todayPlans = plan?.plans.orEmpty()
     val mode = plan?.mode
+    val draft = WorkoutDraft.load(this)
+    fun suggestion(selected: JSONObject): WorkoutReflection? {
+        if (plan == null || plan.saved || request?.current(this) != true) return null
+        return workoutSuggestion(selected.getJSONArray("items").objects(), today, adjusted = mode != null, activeDraft = draft != null)
+    }
     fun startPlan(selected: JSONObject, items: List<JSONObject>) {
         if (request?.current(this) != true) return workoutHome(startTodayPlan = true)
         val recent = GymData(gymData?.exercises.orEmpty(), plan?.recentSets.orEmpty())
         beginWorkout(selected.getString("title"), null, selected.getLong("id"), items,
-            usePreviousLoad = mode != "lighter", gym = recent)
+            usePreviousLoad = mode != "lighter", gym = recent,
+            lighterSource = if (mode == "lighter") lighterWorkoutSource(today, selected.getLong("id")) else null)
         if (plan?.saved == true) snack(getString(R.string.day_plan_saved))
     }
-    if (startTodayPlan && todayPlans.size == 1) {
+    if (startTodayPlan && todayPlans.size == 1 && suggestion(todayPlans.single()) == null) {
         val selected = todayPlans.single()
         return startPlan(selected, selected.getJSONArray("items").objects())
     }
     layout(getString(R.string.tab_training), "gym")
     if (message != null) notice(message, caution = true)
     if (plan?.saved == true) notice(getString(R.string.day_plan_saved))
-    val draft = WorkoutDraft.load(this)
     if (draft != null) button(getString(R.string.workout_resume), primary = true) { workoutStart() }
     if (mode == "rest") notice(getString(R.string.adj_rest_day))
     if (mode == "lighter" && todayPlans.isNotEmpty()) notice(getString(R.string.adj_lighter))
     for (selected in todayPlans) {
         val items = selected.getJSONArray("items").objects()
+        suggestion(selected)?.let { source ->
+            val owner = requireNotNull(request).owner
+            fun current() = request.current(this) && WorkoutDraft.load(this) == null &&
+                workoutSuggestion(items, today)?.clientId == source.clientId
+            val panel = card()
+            text(getString(R.string.adaptive_offer, selected.getString("title"), localDate(source.day, locale)), 16, parent = panel)
+            button(getString(R.string.adaptive_review_lighter), parent = panel, look = ActionTone.TONAL) {
+                if (current()) adjustmentSheet(null, initialMode = "lighter") { choice ->
+                    resolveWorkoutSuggestion(owner, source, today, selected.getLong("id"), choice)
+                    workoutHome()
+                } else workoutHome()
+            }.tag = "adaptive-lighter"
+            button(getString(R.string.adaptive_keep), parent = panel, look = ActionTone.TEXT) {
+                if (current()) resolveWorkoutSuggestion(owner, source, today, selected.getLong("id"), null)
+                workoutHome()
+            }.tag = "adaptive-keep"
+        }
         startCard(getString(R.string.workout_today_plan, selected.getString("title")), items) {
             startPlan(selected, items)
         }
@@ -224,6 +247,17 @@ private fun MainActivity.workoutChoices(templates: List<JSONObject>, today: Loca
             val items = template.getJSONArray("items").objects()
             startCard(template.getString("title"), items) { beginWorkout(template.getString("title"), template.getLong("id"), null, items) }
         }
+    }
+    todayAccount()?.takeIf { it.id > 0 }?.let { owner ->
+        val enabled = workoutLearningEnabled()
+        val panel = card()
+        text(getString(R.string.adaptive_learning_explainer), 14, parent = panel)
+        button(getString(if (enabled) R.string.adaptive_pause else R.string.adaptive_enable), parent = panel, look = ActionTone.TEXT) {
+            if (owner == todayAccount()) {
+                setWorkoutLearning(owner, !enabled)
+                workoutHome()
+            }
+        }.tag = "adaptive-learning"
     }
     workoutStreak(today)
     val more = settingsGroup()
@@ -272,13 +306,13 @@ private fun MainActivity.startCard(title: String, items: List<JSONObject>, start
 }
 
 private fun MainActivity.beginWorkout(title: String, templateId: Long?, planId: Long?, items: List<JSONObject>,
-                                      usePreviousLoad: Boolean = true, gym: GymData? = gymData) {
+                                      usePreviousLoad: Boolean = true, gym: GymData? = gymData, lighterSource: String? = null) {
     // Never silently overwrite a draft the athlete may have left mid-set, e.g. after backing out to this screen.
     WorkoutDraft.load(this)?.let { return resumeWorkout(it) }
     val draft = WorkoutDraft(UUID.randomUUID().toString(), OffsetDateTime.now(ZoneOffset.UTC).withNano(0).toString(), todayLocal(),
         title, templateId, planId, "", items.map {
             newExercise(it.getLong("exercise_id"), it.optString("exercise"), it, usePreviousLoad, gym)
-        }.toMutableList())
+        }.toMutableList(), lighterSource = lighterSource)
     WorkoutDraft.save(this, draft)
     workoutActive()
 }

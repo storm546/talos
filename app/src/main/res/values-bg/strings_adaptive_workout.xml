@@ -1,0 +1,9 @@
+<resources>
+    <string name="adaptive_offer">На %2$s отбеляза, че тренировката с тези упражнения е била твърде тежка. Искаш ли по-лек ден за „%1$s“?</string>
+    <string name="adaptive_review_lighter">Преглед на по-лекия ден</string>
+    <string name="adaptive_keep">Запази плана ми</string>
+    <string name="adaptive_learning_explainer">По личните ти оценки от тренировките Talos може да предлага по-лек ден, когато предстоят същите упражнения.</string>
+    <string name="adaptive_enable">Включи предложенията за тренировки</string>
+    <string name="adaptive_pause">Спри предложенията за тренировки</string>
+    <string name="adaptive_lighter_outcome">За тази тренировка избра по-лек ден.</string>
+</resources>

@@ -1,0 +1,9 @@
+<resources>
+    <string name="adaptive_offer">You rated a workout with these exercises too hard on %2$s. Want a lighter day for %1$s?</string>
+    <string name="adaptive_review_lighter">Review lighter day</string>
+    <string name="adaptive_keep">Keep my plan</string>
+    <string name="adaptive_learning_explainer">Use your private workout ratings to suggest lighter days when the same exercises come up again.</string>
+    <string name="adaptive_enable">Enable workout suggestions</string>
+    <string name="adaptive_pause">Pause workout suggestions</string>
+    <string name="adaptive_lighter_outcome">You chose a lighter day for this workout.</string>
+</resources>
