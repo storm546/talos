@@ -492,7 +492,7 @@ private struct ProfileView: View {
             }
         }
         .navigationTitle("tab.profile")
-        .confirmationDialog("profile.eraseTitle", isPresented: $confirmErase, titleVisibility: .visible) {
+        .alert("profile.eraseTitle", isPresented: $confirmErase) {
             Button("profile.eraseConfirm", role: .destructive) {
                 guard let id = eraseSessionID else { return }
                 eraseSessionID = nil
@@ -502,6 +502,7 @@ private struct ProfileView: View {
             }
             .accessibilityIdentifier("profile-erase-confirm")
             Button("common.cancel", role: .cancel) {}
+                .accessibilityIdentifier("profile-erase-cancel")
         } message: {
             Text("profile.eraseMessage")
         }

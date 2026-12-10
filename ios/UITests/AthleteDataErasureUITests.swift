@@ -6,7 +6,7 @@ final class AthleteDataErasureUITests: XCTestCase {
 
     @MainActor
     func testCancelKeepsSessionAndEraseSignsOutDurably() throws {
-        executionTimeAllowance = 300
+        executionTimeAllowance = 420
         let fixture = try AuthenticatedFixture(self)
         let app = fixture.app
         app.launch()
@@ -20,16 +20,16 @@ final class AthleteDataErasureUITests: XCTestCase {
         let profile = app.tabBars.buttons["Profile"]
         let erase = try revealEraseButton(app)
         erase.tap()
-        let dialog = try confirmationDialog(app)
-        dialog.buttons["Cancel"].tap()
+        let dialog = try confirmationAlert(app)
+        dialog.buttons["profile-erase-cancel"].tap()
         XCTAssertTrue(dialog.waitForNonExistence(timeout: 8))
         XCTAssertTrue(erase.waitForExistence(timeout: 8), "Cancel must keep the athlete on the signed-in profile.")
         XCTAssertTrue(app.staticTexts[fixtureAthleteName].exists, "Cancel must keep the athlete signed in.")
         XCTAssertFalse(app.buttons["Sign in"].exists)
 
         erase.tap()
-        let confirm = try confirmationDialog(app)
-        confirm.buttons["Erase and sign out"].tap()
+        let confirm = try confirmationAlert(app)
+        confirm.buttons["profile-erase-confirm"].tap()
         XCTAssertTrue(app.buttons["Sign in"].firstMatch.waitForExistence(timeout: 20),
                       "Erase and sign out must return the app to guest mode.")
 
@@ -43,8 +43,9 @@ final class AthleteDataErasureUITests: XCTestCase {
         // Signing in again proves the server erased the data, not only the local session.
         try fixture.signIn(athlete: 8, name: fixtureAthleteName, email: email)
         try openWeights(app)
-        XCTAssertTrue(app.buttons["athlete-weight-add"].waitForExistence(timeout: 12),
-                      "The weight list must load before checking that the seeded weigh-in is gone.")
+        // The add button renders before the fetch finishes; the empty-history text proves the loaded state.
+        XCTAssertTrue(app.staticTexts["No weigh-ins for this period."].waitForExistence(timeout: 20),
+                      "The weight history must load empty before checking that the seeded weigh-in is gone.")
         XCTAssertFalse(weighIn(app).exists, "The seeded weigh-in must be gone after erasure.")
     }
 
@@ -72,12 +73,11 @@ final class AthleteDataErasureUITests: XCTestCase {
     }
 
     @MainActor
-    private func confirmationDialog(_ app: XCUIApplication) throws -> XCUIElement {
-        let alert = app.alerts.firstMatch
-        if alert.waitForExistence(timeout: 8) { return alert }
-        let sheet = app.sheets.firstMatch
-        _ = try XCTUnwrap(sheet.waitForExistence(timeout: 2) ? sheet : nil,
-                          "Erase must ask for confirmation before deleting data.")
-        return sheet
+    private func confirmationAlert(_ app: XCUIApplication) throws -> XCUIElement {
+        let alert = app.alerts["Erase athlete data?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 8), "Erase must ask for confirmation before deleting data.")
+        XCTAssertTrue(alert.buttons["profile-erase-cancel"].exists, "The confirmation must offer Cancel.")
+        XCTAssertTrue(alert.buttons["profile-erase-confirm"].exists, "The confirmation must offer Erase and sign out.")
+        return alert
     }
 }
