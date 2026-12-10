@@ -378,12 +378,14 @@ private struct ProfileView: View {
                             .foregroundStyle(.secondary)
                     }
                     if session.user.role == "athlete" {
+#if !TALOS_PERSONAL_TEAM_BETA
                         NavigationLink {
                             HealthReviewView()
                                 .id(account.sessionID)
                         } label: {
                             Label("profile.health", systemImage: "heart.text.square")
                         }
+#endif
                         NavigationLink {
                             AthleteWeightView()
                         } label: {

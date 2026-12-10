@@ -66,9 +66,11 @@ struct CheckInView: View {
                     if let healthSleep {
                         healthSource(healthSleep.source, date: healthSleep.period.end)
                     }
+#if !TALOS_PERSONAL_TEAM_BETA
                     if day == talosDay() {
                         Button("checkIn.healthReview") { showHealth = true }
                     }
+#endif
                 }
                 .disabled(saving)
                 Button("common.save") { saveTask = Task { await save() } }

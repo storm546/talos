@@ -9,7 +9,12 @@ final class HealthKitReader {
     }
 
     private let store = HKHealthStore()
+#if TALOS_PERSONAL_TEAM_BETA
+    // Personal Team builds have no HealthKit entitlement; treat HealthKit as unavailable.
+    let isAvailable = false
+#else
     let isAvailable = HKHealthStore.isHealthDataAvailable()
+#endif
 
     private let resting = HKQuantityType(.restingHeartRate)
     private let pulse = HKQuantityType(.heartRate)
