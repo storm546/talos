@@ -242,10 +242,6 @@ private struct WorkoutReflectionPicker<Choice: Hashable>: View {
                         }
                         .accessibilityAddTraits(choice == selected ? [.isSelected] : [])
                     }
-                    if selected != nil {
-                        Button(role: .destructive) { confirmRemove = true } label: { workoutReflectionText("reflection.remove") }
-                            .accessibilityIdentifier("workout-reflection-remove")
-                    }
                 } footer: { workoutReflectionText("reflection.private") }
             }
             .privacySensitive()
@@ -255,6 +251,12 @@ private struct WorkoutReflectionPicker<Choice: Hashable>: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button { dismiss() } label: { workoutReflectionText("reflection.cancel") }
                         .accessibilityIdentifier("workout-reflection-cancel")
+                }
+                if selected != nil {
+                    ToolbarItem(placement: .bottomBar) {
+                        Button(role: .destructive) { confirmRemove = true } label: { workoutReflectionText("reflection.remove") }
+                            .accessibilityIdentifier("workout-reflection-remove")
+                    }
                 }
             }
             .alert(workoutReflectionText("reflection.remove"), isPresented: $confirmRemove) {

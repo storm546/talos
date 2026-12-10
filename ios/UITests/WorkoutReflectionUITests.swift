@@ -57,41 +57,57 @@ final class WorkoutReflectionUITests: XCTestCase {
                       "reflection row '\(name)' not found after relaunch; hierarchy: \(app.debugDescription)")
         XCTAssertTrue(app.staticTexts["Before training · Steady"].exists)
         XCTAssertEqual(reflection.label, "After training · Manageable")
-        tap(reflection, in: app)
+        guard tap(reflection, in: app) else { return }
 
         let remove = app.buttons["workout-reflection-remove"]
-        tap(remove, in: app)
+        guard tap(remove, in: app) else { return }
+        guard waitForRemoveAlert(in: app) else { return }
         app.alerts.buttons["Cancel"].tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 5))
         XCTAssertTrue(remove.waitForExistence(timeout: 5))
-        app.buttons["workout-reflection-cancel"].tap()
+        guard tap(app.buttons["workout-reflection-cancel"], in: app) else { return }
         XCTAssertTrue(reflection.waitForExistence(timeout: 5))
         XCTAssertEqual(reflection.label, "After training · Manageable")
-        tap(reflection, in: app)
-        tap(app.buttons["Too hard"], in: app)
+        guard tap(reflection, in: app) else { return }
+        guard tap(app.buttons["Too hard"], in: app) else { return }
         let changed = app.buttons.matching(NSPredicate(format: "label == %@", "After training · Too hard")).firstMatch
         XCTAssertTrue(changed.waitForExistence(timeout: 8))
 
-        tap(app.buttons["week-reflection-history"], in: app)
+        guard tap(app.buttons["week-reflection-history"], in: app) else { return }
         let history = app.navigationBars["Workout reflections"]
         XCTAssertTrue(history.waitForExistence(timeout: 8))
-        tap(reflection, in: app)
-        tap(remove, in: app)
+        guard tap(reflection, in: app) else { return }
+        guard tap(remove, in: app) else { return }
+        guard waitForRemoveAlert(in: app) else { return }
         app.alerts.buttons["Delete"].tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 8))
         XCTAssertTrue(history.waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts["After a workout, you can save how it felt."].waitForExistence(timeout: 8))
         XCTAssertFalse(reflection.exists)
     }
 
     @MainActor
-    private func tap(_ element: XCUIElement, in app: XCUIApplication) {
+    private func waitForRemoveAlert(in app: XCUIApplication) -> Bool {
+        let alert = app.alerts.firstMatch
+        guard alert.waitForExistence(timeout: 8) else {
+            XCTFail("Remove confirmation alert did not appear.")
+            return false
+        }
+        return true
+    }
+
+    @discardableResult
+    @MainActor
+    private func tap(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
         for _ in 0..<5 {
             if element.isHittable {
                 element.tap()
-                return
+                return true
             }
             if !element.exists { _ = element.waitForExistence(timeout: 1) }
             if !element.isHittable { app.swipeUp() }
         }
         XCTFail("Could not reach \(element).")
+        return false
     }
 }
