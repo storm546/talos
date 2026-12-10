@@ -13,6 +13,7 @@ struct EverydayPlanSection: View {
     @State private var completedDays = 0
     @State private var choosing = false
     @State private var suggestion: EverydayPlan.Suggestion?
+    @State private var hasDismissals = false
     @State private var paused = false
     private var day: String { talosDay(date) }
 
@@ -50,17 +51,30 @@ struct EverydayPlanSection: View {
                         save(.init(suggestion.action))
                     } label: { actionLabel(suggestion.action) }
                     .accessibilityIdentifier("everyday-suggestion")
+                    Button("everyday.notToday") {
+                        let now = Date()
+                        guard suggestion == currentSuggestion(at: now) else { refresh(); return }
+                        EverydayPlan.updateDismissals(suggestion.action, owner: owner, day: day, now: now)
+                        refresh()
+                    }.accessibilityIdentifier("everyday-suggestion-dismiss")
                 } else {
                     Text("everyday.prompt")
                 }
                 Button("everyday.choose") { choosing = true }.accessibilityIdentifier("everyday-choose")
-                if paused || suggestion != nil {
+                if paused || suggestion != nil || hasDismissals {
                     Button(paused ? "everyday.resume" : "everyday.pause") {
                         guard owner == account.session?.owner else { return }
                         UserDefaults.standard.set(!paused, forKey: EverydayPlan.pauseKey(owner: owner))
                         refresh()
                     }.accessibilityIdentifier("everyday-suggestions-pause")
                 }
+            }
+            if hasDismissals {
+                Button("everyday.restoreSuggestions") {
+                    guard owner == account.session?.owner else { return }
+                    EverydayPlan.updateDismissals(nil, owner: owner, day: day)
+                    refresh()
+                }.accessibilityIdentifier("everyday-suggestion-restore")
             }
             if completedDays > 0 {
                 Text("everyday.week \(completedDays)").foregroundStyle(.secondary)
@@ -108,6 +122,7 @@ struct EverydayPlanSection: View {
         choice = EverydayPlan.choice(owner: owner, day: day)
         completedDays = EverydayPlan.completedDays(owner: owner, now: date)
         paused = UserDefaults.standard.bool(forKey: EverydayPlan.pauseKey(owner: owner))
+        hasDismissals = EverydayPlan.hasDismissalsToday(owner: owner, now: date)
         suggestion = currentSuggestion(at: date)
     }
 

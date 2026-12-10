@@ -172,3 +172,5 @@
 "everyday.repeated %lld" = "You marked this choice done on %lld recent days. Choose it again today?";
 "everyday.pause" = "Pause Today suggestions";
 "everyday.resume" = "Resume Today suggestions";
+"everyday.notToday" = "Not today";
+"everyday.restoreSuggestions" = "Undo today’s dismissals";

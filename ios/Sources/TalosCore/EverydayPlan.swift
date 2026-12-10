@@ -33,13 +33,66 @@ public enum EverydayPlan {
         owner.map { "everyday.suggestionsPaused.account." + $0 } ?? "everyday.suggestionsPaused.guest"
     }
 
+    private static func dismissalKey(_ owner: String?) -> String {
+        owner.map { "everyday.dismissals.account." + $0 } ?? "everyday.dismissals.guest"
+    }
+
+    private static func dismissals(owner: String?, now: Date, zone: TimeZone,
+                                   defaults: UserDefaults) -> [String: [String]] {
+        let key = dismissalKey(owner)
+        guard let stored = defaults.object(forKey: key) else { return [:] }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let rows = stored as? [String: Any] ?? [:]
+        var recent: [String: [String]] = [:]
+        for offset in 0..<7 {
+            guard let date = calendar.date(byAdding: .day, value: -offset, to: now) else { continue }
+            let day = talosDay(date, timeZone: zone)
+            guard let values = rows[day] as? [Any] else { continue }
+            let actions = Set(values.compactMap { $0 as? String }).intersection(Action.allCases.map(\.rawValue))
+            if !actions.isEmpty { recent[day] = actions.sorted() }
+        }
+        if recent.isEmpty {
+            defaults.removeObject(forKey: key)
+        } else if (stored as? [String: [String]]) != recent {
+            defaults.set(recent, forKey: key)
+        }
+        return recent
+    }
+
+    public static func hasDismissalsToday(owner: String?, now: Date = .now, zone: TimeZone = .current,
+                                          defaults: UserDefaults = .standard) -> Bool {
+        dismissals(owner: owner, now: now, zone: zone, defaults: defaults)[talosDay(now, timeZone: zone)] != nil
+    }
+
+    /// Pass nil to restore every suggestion dismissed on this local day.
+    public static func updateDismissals(_ action: Action?, owner: String?, day: String, now: Date = .now,
+                                        zone: TimeZone = .current, defaults: UserDefaults = .standard) {
+        guard day == talosDay(now, timeZone: zone) else { return }
+        var recent = dismissals(owner: owner, now: now, zone: zone, defaults: defaults)
+        if let action {
+            var actions = Set(recent[day] ?? [])
+            guard actions.insert(action.rawValue).inserted else { return }
+            recent[day] = actions.sorted()
+        } else {
+            guard recent.removeValue(forKey: day) != nil else { return }
+        }
+        if recent.isEmpty { defaults.removeObject(forKey: dismissalKey(owner)) }
+        else { defaults.set(recent, forKey: dismissalKey(owner)) }
+        NotificationCenter.default.post(name: didChange, object: nil)
+    }
+
     public static func suggestion(owner: String?, energy: Int?, now: Date = .now,
                                   zone: TimeZone = .current, defaults: UserDefaults = .standard) -> Suggestion? {
+        let dismissed = dismissals(owner: owner, now: now, zone: zone, defaults: defaults)
         guard !defaults.bool(forKey: pauseKey(owner: owner)) else { return nil }
         let span = week(now, zone: zone)
         let values = rows(owner: owner, defaults: defaults)
         guard decode(values[span.upperBound]) == nil else { return nil }
-        if let energy, (1...2).contains(energy) { return .lowEnergy(energy) }
+        let today = dismissed[span.upperBound] ?? []
+        if let energy, (1...2).contains(energy) {
+            return today.contains(Action.rest.rawValue) ? nil : .lowEnergy(energy)
+        }
 
         var counts: [Action: Int] = [:]
         for (day, value) in values where span.contains(day) && day < span.upperBound {
@@ -47,7 +100,9 @@ public enum EverydayPlan {
         }
         guard let highest = counts.values.max(), highest >= 2 else { return nil }
         let leaders = counts.filter { $0.value == highest }
-        guard leaders.count == 1, let winner = leaders.first else { return nil }
+        guard leaders.count == 1, let winner = leaders.first,
+              !today.contains(winner.key.rawValue),
+              dismissed.values.filter({ $0.contains(winner.key.rawValue) }).count < 2 else { return nil }
         return .repeated(winner.key, days: highest)
     }
 
@@ -78,6 +133,7 @@ public enum EverydayPlan {
 
     public static func clear(owner: String?, defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: key(owner))
+        defaults.removeObject(forKey: dismissalKey(owner))
         NotificationCenter.default.post(name: didChange, object: nil)
     }
 

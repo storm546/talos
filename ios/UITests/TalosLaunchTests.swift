@@ -8,6 +8,8 @@ final class TalosLaunchTests: XCTestCase {
         app.launch()
         let choose = app.buttons["everyday-choose"]
         let suggestion = app.buttons["everyday-suggestion"]
+        let dismiss = app.buttons["everyday-suggestion-dismiss"]
+        let restore = app.buttons["everyday-suggestion-restore"]
         let pause = app.buttons["everyday-suggestions-pause"]
         let edit = app.buttons["personal-wellbeing-edit"]
         func top() {
@@ -31,9 +33,19 @@ final class TalosLaunchTests: XCTestCase {
             app.buttons["Clear today’s choice"].tap()
         }
         if pause.exists && pause.label == "Resume Today suggestions" { pause.tap() }
+        if restore.exists { restore.tap() }
         try setEnergy("2")
         XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
         XCTAssertEqual(suggestion.label, "Take time to rest")
+        dismiss.tap()
+        XCTAssertFalse(suggestion.exists)
+        XCTAssertTrue(restore.exists)
+        app.launch()
+        XCTAssertTrue(restore.waitForExistence(timeout: 10))
+        XCTAssertFalse(suggestion.exists)
+        restore.tap()
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
+        XCTAssertFalse(restore.exists)
         pause.tap()
         XCTAssertFalse(suggestion.exists)
         app.launch()
