@@ -222,7 +222,8 @@ internal fun healthChecks(test: Instrumentation) {
         test.runOnMainSync { host.finish() }
         host = test.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         check(test.screenOf(host, "home") == "home")
-        val offer = host.getString(R.string.hc_session_offer, host.getString(R.string.hc_title), host.getString(R.string.hc_run), 42)
+        val offer = host.getString(R.string.hc_session_offer, context.applicationInfo.loadLabel(context.packageManager),
+            host.getString(R.string.hc_run), 42)
         val steps = String.format(host.locale, "%,d", 4412)
         test.waitFor("Today suggestion and steps") { texts(host.page).let { offer in it && steps in it } }
         test.runOnMainSync {
@@ -385,7 +386,8 @@ internal class HealthStudio(private val test: Instrumentation, private val serve
         }
         try {
             check(test.screenOf(host, "home") == "home")
-            val offer = host.getString(R.string.hc_session_offer, host.getString(R.string.hc_title), host.getString(R.string.hc_run), 42)
+            val offer = host.getString(R.string.hc_session_offer, context.applicationInfo.loadLabel(context.packageManager),
+            host.getString(R.string.hc_run), 42)
             test.waitFor("Today suggestion") { offer in texts(host.page) && context.cachedToday() != null }
             shot("today")
             test.runOnMainSync { host.profile() }
