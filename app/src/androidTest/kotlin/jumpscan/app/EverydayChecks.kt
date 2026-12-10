@@ -21,7 +21,8 @@ internal fun everydayChecks(test: Instrumentation) {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         fun tap(tag: String) = test.runOnMainSync {
             val view = checkNotNull(host.page.findViewWithTag<View>(tag)) { "Missing $tag" }
-            check(view.isShown && view.performClick()) { "Could not tap $tag" }
+            check(view.isShown && view.isEnabled && view.isClickable) { "Could not tap $tag" }
+            view.performClick()
         }
         fun tab(label: Int) = test.runOnMainSync {
             val text = host.getString(label)
