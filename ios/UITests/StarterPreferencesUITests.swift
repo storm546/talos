@@ -137,7 +137,7 @@ final class StarterPreferencesUITests: XCTestCase {
         try reveal(note, in: app, towardTop: true)
         try tap(note)
         note.typeText("Synthetic note: fixture reports a coeliac diagnosis.")
-        try dismissKeyboard(in: app)
+        try reveal(find, in: app)
         try tap(find)
 
         // Cancelling consent must leave the note unsent and show no suggestions.
@@ -168,18 +168,6 @@ final class StarterPreferencesUITests: XCTestCase {
         // Settings open at the top of the form, and the saved topic sits below, so scroll down to it.
         try reveal(celiacTopic, in: app)
         try requireValue("1", for: celiacTopic, "The saved suggestion must be restored after relaunch.")
-    }
-
-    @MainActor
-    private func dismissKeyboard(in app: XCUIApplication) throws {
-        let keyboard = app.keyboards.firstMatch
-        guard keyboard.exists else { return }
-        // Drag the form content down so the keyboard retracts interactively; no navigation bar tap.
-        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
-        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
-        from.press(forDuration: 0.05, thenDragTo: to)
-        _ = try XCTUnwrap(keyboard.waitForNonExistence(timeout: 5) ? true : nil,
-                          "The keyboard must close before the consent action is tapped.")
     }
 
     @MainActor
