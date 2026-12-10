@@ -12,22 +12,25 @@ final class TodayLayoutUITests: XCTestCase {
         let sleepLink = app.buttons["today-sleep-history"]
         let customize = app.buttons["today-customize"]
         let settings = app.navigationBars["Customize Today"]
-        let sleepToggle = app.switches["today-layout-toggle-sleep"]
+        let sleepVisibility = app.buttons["today-layout-visibility-sleep"]
         let jump = app.buttons["today-readiness-jump"]
         let jumpScreen = app.navigationBars["Morning jump"]
 
-        func showSleep(_ visible: Bool) throws {
+        func openSettings() throws {
             if !settings.exists { try fixture.tap(customize) }
             _ = try XCTUnwrap(settings.waitForExistence(timeout: 8) ? settings : nil)
-            _ = try XCTUnwrap(sleepToggle.wait(for: \.isHittable, toEqual: true, timeout: 8) ? sleepToggle : nil)
-            let value = visible ? "1" : "0"
-            if sleepToggle.value as? String != value {
-                sleepToggle.tap()
-            }
+            _ = try XCTUnwrap(sleepVisibility.wait(for: \.isHittable, toEqual: true, timeout: 8)
+                              ? sleepVisibility : nil)
+        }
+
+        func requireSleepVisibility(_ value: String) throws {
             let expected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value),
-                                                     object: sleepToggle)
+                                                     object: sleepVisibility)
             _ = try XCTUnwrap(XCTWaiter.wait(for: [expected], timeout: 5) == .completed ? true : nil,
-                              "Sleep switch must reach value \(value) before closing Customize Today.")
+                              "Sleep visibility button must report \(value).")
+        }
+
+        func closeSettings() throws {
             try fixture.tap(app.buttons["Close"])
             _ = try XCTUnwrap(settings.waitForNonExistence(timeout: 8) ? true : nil,
                               "Customize Today must close after saving the layout.")
@@ -36,13 +39,22 @@ final class TodayLayoutUITests: XCTestCase {
         // Leave the shared simulator with the default layout whatever happens.
         addTeardownBlock { @MainActor in
             if jumpScreen.exists { try fixture.tap(jumpScreen.buttons.firstMatch) }
-            try showSleep(true)
+            try openSettings()
+            if sleepVisibility.value as? String == "Hidden" {
+                sleepVisibility.tap()
+            }
+            try requireSleepVisibility("Visible")
+            try closeSettings()
         }
 
         _ = try XCTUnwrap(sleepLink.waitForExistence(timeout: 8) ? sleepLink : nil,
                           "Sleep is visible with the default layout.")
 
-        try showSleep(false)
+        try openSettings()
+        try requireSleepVisibility("Visible")
+        sleepVisibility.tap()
+        try requireSleepVisibility("Hidden")
+        try closeSettings()
         XCTAssertTrue(sleepLink.waitForNonExistence(timeout: 8), "The hidden Sleep card must leave Today.")
 
         app.terminate()
@@ -51,6 +63,9 @@ final class TodayLayoutUITests: XCTestCase {
         let primaryAction = app.buttons["today-primary-action"]
         _ = try XCTUnwrap(primaryAction.waitForExistence(timeout: 12) ? primaryAction : nil,
                           "Today must reload after relaunch.")
+        try openSettings()
+        try requireSleepVisibility("Hidden")
+        try closeSettings()
         XCTAssertTrue(sleepLink.waitForNonExistence(timeout: 8), "The hidden choice must survive relaunch.")
 
         // The quick actions do not depend on the card layout.

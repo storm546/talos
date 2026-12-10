@@ -17,22 +17,26 @@ struct TodayLayoutSettingsView: View {
                 }
                 Section {
                     ForEach(layout.ordered) { card in
-                        HStack {
+                        if editMode.isEditing {
                             todayCardText(card)
-                                .accessibilityHidden(!editMode.isEditing)
-                            if !editMode.isEditing {
-                                Spacer()
-                                Toggle(isOn: Binding(
-                                    get: { !layout.hidden.contains(card) },
-                                    set: { layout.setHidden(!$0, card: card) }
-                                )) { todayCardText(card) }
-                                    .toggleStyle(.switch)
-                                    .labelsHidden()
-                                    .fixedSize()
-                                    .accessibilityIdentifier("today-layout-toggle-\(card.id)")
+                        } else {
+                            let hidden = layout.hidden.contains(card)
+                            Button {
+                                layout.setHidden(!hidden, card: card)
+                            } label: {
+                                HStack {
+                                    todayCardText(card)
+                                    Spacer()
+                                    Image(systemName: hidden ? "eye.slash" : "eye")
+                                        .foregroundStyle(.secondary)
+                                        .accessibilityHidden(true)
+                                }
+                                .contentShape(Rectangle())
                             }
+                            .accessibilityValue(todayLayoutText(hidden ? "layout.hidden" : "layout.visible"))
+                            .accessibilityIdentifier("today-layout-visibility-\(card.id)")
+                            .moveDisabled(true)
                         }
-                        .moveDisabled(!editMode.isEditing)
                     }
                     .onMove { layout.move($0, to: $1) }
                 }
