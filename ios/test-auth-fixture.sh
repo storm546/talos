@@ -67,6 +67,7 @@ openssl x509 -in "$fixture/ca.pem" -outform DER -out "$fixture/ca.cer"
     exec python3 - "$fixture" <<'PYTHON'
 import json
 import re
+import secrets
 import socket
 import sys
 from datetime import datetime, timedelta, timezone
@@ -75,7 +76,7 @@ from pathlib import Path
 import uvicorn
 
 from server import assistant_api, starter_conditions
-from server.main import app, database, database_path
+from server.main import app, database, database_path, password_hash
 from server.seed import seed
 
 def fixture_model(client, url, model, headers, messages, tools, *, allow_tools, think=True):
@@ -127,6 +128,16 @@ with database(database_path()) as db:
         "VALUES (?, ?, ?, 3, 5, 5, 50, 0)",
         ((plan_id, exercise_id, weekday) for weekday in range(7)),
     )
+    # Erasure fixture: athlete8 is not in the demo seed. A non-demo email keeps the demo lock from refusing erasure.
+    erasure_salt = secrets.token_bytes(16)
+    erasure_id = db.execute(
+        "INSERT INTO users(club_id, email, name, role, password_salt, password_hash, consent_recorded, consent_by, "
+        "consent_at, under_18, leaderboard_opt_in) VALUES (?, ?, ?, 'athlete', ?, ?, 1, ?, ?, 0, 0) RETURNING id",
+        (club_id, "athlete8@fixture.invalid", "Erasure Fixture", erasure_salt, password_hash("demo1234", erasure_salt),
+         "Fixture consent", datetime.now(timezone.utc).isoformat()),
+    ).fetchone()[0]
+    db.execute("INSERT INTO weights(athlete_id, day, kg) VALUES (?, ?, ?)",
+               (erasure_id, datetime.now(timezone.utc).date().isoformat(), 81.4))
     template_owner, template_club = db.execute(
         "SELECT id, club_id FROM users WHERE email = ?", ("athlete4@demo.test",)
     ).fetchone()

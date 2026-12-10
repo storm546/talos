@@ -29,11 +29,11 @@ struct AuthenticatedFixture {
         }
     }
 
-    func signIn(athlete: Int = 1, name: String = "Александра Иванова") throws {
+    func signIn(athlete: Int = 1, name: String = "Александра Иванова", email: String? = nil) throws {
         let profile = app.tabBars.buttons["Profile"]
         try ensureGuest()
         try tap(app.buttons["Sign in"].firstMatch)
-        try submitSignIn(athlete: athlete)
+        try submitSignIn(athlete: athlete, email: email)
 
         // The password prompt can appear after the sign-in sheet closes.
         let deadline = ProcessInfo.processInfo.systemUptime + 10
@@ -48,7 +48,7 @@ struct AuthenticatedFixture {
                           "The fixture athlete must be signed in before continuing.")
     }
 
-    func submitSignIn(athlete: Int) throws {
+    func submitSignIn(athlete: Int, email: String? = nil) throws {
         let serverField = app.textFields["Club server URL"]
         _ = try XCTUnwrap(serverField.waitForExistence(timeout: 10) ? serverField : nil)
         let configuredServer = serverField.value as? String
@@ -56,7 +56,7 @@ struct AuthenticatedFixture {
                           "Credentials must go to the disposable fixture.")
         let email = app.textFields["Email"]
         email.tap()
-        email.typeText("athlete\(athlete)@demo.test")
+        email.typeText(email ?? "athlete\(athlete)@demo.test")
         let password = app.secureTextFields["Password"]
         password.tap()
         password.typeText("demo1234")
