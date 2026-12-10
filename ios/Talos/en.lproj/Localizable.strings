@@ -12,6 +12,15 @@
 "profile.signIn" = "Sign in";
 "profile.signOut" = "Sign out";
 "profile.signOutError" = "Could not remove the saved sign-in. Please try again.";
+"profile.eraseData" = "Erase athlete data";
+"profile.eraseTitle" = "Erase athlete data?";
+"profile.eraseMessage" = "Athlete records stored on this device will be erased and this device will sign out. The server is asked to erase this athlete's data as well. This cannot be undone.";
+"profile.eraseConfirm" = "Erase and sign out";
+"profile.erasePending" = "Athlete data erasure is not finished. Sign-in and sign-out are unavailable until it completes.";
+"profile.eraseRetry" = "Retry erasure";
+"profile.eraseRejected" = "The server did not erase the athlete data. Your session was kept and nothing on this device was removed.";
+"profile.eraseUnconfirmed" = "Records on this device were erased and this device is signed out. The server rejected the session, so its erasure result is unconfirmed.";
+"profile.eraseStartError" = "Could not start the erasure because the erasure record could not be saved. Nothing was sent or removed.";
 "profile.preferences" = "Preferences";
 "profile.language" = "Language";
 "profile.appearance" = "Appearance";

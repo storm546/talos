@@ -367,10 +367,29 @@ private struct ProfileView: View {
     @AppStorage("app.language") private var language = "system"
     @AppStorage("app.appearance") private var appearance = "system"
     @State private var signOutError = false
+    @State private var confirmErase = false
+    @State private var eraseStartError = false
+
+    private var erasureNotice: LocalizedStringKey? {
+        switch account.erasure {
+        case .idle: nil
+        case .pending, .interrupted: "profile.erasePending"
+        case .rejected: "profile.eraseRejected"
+        case .unconfirmed: "profile.eraseUnconfirmed"
+        }
+    }
 
     var body: some View {
         List {
             Section("profile.account") {
+                if let notice = erasureNotice {
+                    Text(notice).foregroundStyle(.secondary)
+                    if account.erasurePending {
+                        Button("profile.eraseRetry") { Task { await account.retryAthleteErasure() } }
+                            .disabled(account.erasure == .pending)
+                            .accessibilityIdentifier("profile-erase-retry")
+                    }
+                }
                 if let session = account.session {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(session.user.name).font(.headline)
@@ -402,6 +421,8 @@ private struct ProfileView: View {
                             Label { Text("export.title", tableName: "AthleteDataExport") } icon: { Image(systemName: "square.and.arrow.up") }
                         }
                         .accessibilityIdentifier("profile-export-data-link")
+                        Button("profile.eraseData", role: .destructive) { confirmErase = true }
+                            .accessibilityIdentifier("profile-erase-athlete-data")
                         NavigationLink { PendingTechniqueJumpsView() } label: { jumpUploadText("jumpUpload.title") }
                         NavigationLink { PendingFieldMeasurementsView() } label: { fieldText("field.pendingTitle") }
                         NavigationLink {
@@ -415,7 +436,7 @@ private struct ProfileView: View {
                     Button("profile.signOut", role: .destructive) {
                         do { try account.signOut() } catch { signOutError = true }
                     }
-                } else {
+                } else if !account.erasurePending {
                     Button("profile.signIn", action: requestSignIn)
                 }
             }
@@ -464,6 +485,17 @@ private struct ProfileView: View {
             }
         }
         .navigationTitle("tab.profile")
+        .confirmationDialog("profile.eraseTitle", isPresented: $confirmErase, titleVisibility: .visible) {
+            Button("profile.eraseConfirm", role: .destructive) {
+                Task {
+                    do { try await account.beginAthleteErasure() } catch { eraseStartError = true }
+                }
+            }
+            Button("common.cancel", role: .cancel) {}
+        } message: {
+            Text("profile.eraseMessage")
+        }
         .alert("profile.signOutError", isPresented: $signOutError) { Button("common.ok", role: .cancel) {} }
+        .alert("profile.eraseStartError", isPresented: $eraseStartError) { Button("common.ok", role: .cancel) {} }
     }
 }
