@@ -30,7 +30,7 @@ private struct AthleteWeightScreen: View {
     private struct Editor: Identifiable {
         let id = UUID()
         let date: Date
-        var reading: HealthReading<Double>? = nil
+        let reading: HealthReading<Double>
     }
 
     let session: ClubSession
@@ -107,7 +107,9 @@ private struct AthleteWeightScreen: View {
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { openManual(selectedDate ?? today) } label: { athleteWeightText("athleteWeight.add") }
+                NavigationLink {
+                    manualEditor(on: manualDate(selectedDate ?? today))
+                } label: { athleteWeightText("athleteWeight.add") }
                     .accessibilityIdentifier("athlete-weight-add")
             }
         }
@@ -124,7 +126,7 @@ private struct AthleteWeightScreen: View {
             } else if phase == .background {
                 confirmsHealthRead = false
                 healthRequest = nil
-                if editor?.reading != nil { editor = nil }
+                editor = nil
             }
         }
         .alert(athleteWeightText("athleteWeight.linkHealth"), isPresented: $confirmsHealthRead) {
@@ -199,7 +201,9 @@ private struct AthleteWeightScreen: View {
             ForEach(history.weights.reversed()) { reading in
                 if let date = AthleteWeightHistory.date(reading.day, timeZone: .current),
                    AthleteWeightHistory.editableDates(now: today).contains(date) {
-                    Button { openManual(date) } label: { readingRow(reading) }
+                    NavigationLink {
+                        manualEditor(on: date)
+                    } label: { readingRow(reading) }
                         .accessibilityHint(athleteWeightText("athleteWeight.editHint"))
                 } else {
                     readingRow(reading)
@@ -232,11 +236,15 @@ private struct AthleteWeightScreen: View {
         athleteWeightText("athleteWeight.kg \(value.formatted(.number.precision(.fractionLength(0...2)).locale(locale)))")
     }
 
-    private func openManual(_ date: Date) {
-        guard owner == account.sessionID else { return }
-        healthRequest = nil
-        let dates = AthleteWeightHistory.editableDates(now: today)
-        editor = Editor(date: dates.contains(date) ? date : today)
+    private func manualDate(_ date: Date) -> Date {
+        AthleteWeightHistory.editableDates(now: today).contains(date) ? date : today
+    }
+
+    private func manualEditor(on date: Date) -> some View {
+        HealthWeightView(date: date, recordedWeights: history?.knownWeights ?? [:]) {
+            revision += 1
+        }
+        .privacySensitive()
     }
 
     private func readHealth(_ id: UUID) async {
