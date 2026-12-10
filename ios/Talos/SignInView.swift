@@ -28,6 +28,7 @@ struct SignInView: View {
                     .autocorrectionDisabled()
                 SecureField("signIn.password", text: $password)
                     .textContentType(.password)
+                    .submitLabel(.go)
                     .onSubmit(submit)
             }
             if let error { Text(error).foregroundStyle(.red) }

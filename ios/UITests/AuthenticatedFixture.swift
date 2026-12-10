@@ -64,8 +64,9 @@ struct AuthenticatedFixture {
         let submit = app.buttons["sign-in-submit"]
         _ = try XCTUnwrap(submit.wait(for: \.isEnabled, toEqual: true, timeout: 8) ? submit : nil,
                           "The sign-in form must accept the fixture credentials.")
-        if !submit.isHittable { app.swipeUp() }
-        try tap(submit)
+        // The keyboard is up while the password field has focus, and it can cover the form button.
+        // Submit through the same secure field's Go/Return action, which runs the field's onSubmit.
+        password.typeText("\n")
 
         let signInScreen = app.navigationBars["Sign in"]
         // A single resubmit covers the transient connection failure the club can report on the first attempt.
