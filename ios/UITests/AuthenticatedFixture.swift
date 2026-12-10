@@ -91,16 +91,13 @@ struct AuthenticatedFixture {
     }
 
     private static func cleanUp(_ app: XCUIApplication) throws {
-        // A journey can end with a sheet covering the tab bar. Start on a fresh Today root.
-        app.terminate()
-        _ = try XCTUnwrap(app.wait(for: .notRunning, timeout: 10) ? true : nil,
-                          "Talos must stop before relaunching for sign-out.")
-        defer {
-            app.terminate()
-            XCTAssertTrue(app.wait(for: .notRunning, timeout: 10), "Talos must stop before the next test.")
-        }
-        app.launch()
+        if app.state == .notRunning { app.launch() }
         try dismissPasswordPrompt(in: app, timeout: 1)
+        // Opening Today also dismisses a pending sign-in sheet.
+        app.open(try XCTUnwrap(URL(string: "talos://tool/today")))
+        let today = app.navigationBars["Today"]
+        _ = try XCTUnwrap(today.waitForExistence(timeout: 5) ? today : nil,
+                          "The Today root must be visible before fixture sign-out.")
         try restoreGuest(app)
     }
 
@@ -120,6 +117,13 @@ struct AuthenticatedFixture {
                               "Profile must be tappable to restore the fixture's guest state.")
             profile.tap()
             let root = app.navigationBars["Profile"]
+            // Today resets its own stack. Profile can still have destinations pushed.
+            for _ in 0..<3 where !root.exists {
+                let back = app.navigationBars.firstMatch.buttons.firstMatch
+                _ = try XCTUnwrap(back.wait(for: \.isHittable, toEqual: true, timeout: 5) ? back : nil,
+                                  "Profile must have a back button when a destination is open.")
+                back.tap()
+            }
             _ = try XCTUnwrap(root.waitForExistence(timeout: 5) ? root : nil, "The Profile root must be visible.")
         }
     }
