@@ -43,6 +43,9 @@ struct AuthenticatedFixture {
             try Self.dismissPasswordPrompt(in: app, timeout: 1)
         }
         profile.tap()
+        let profileRoot = app.navigationBars["Profile"]
+        _ = try XCTUnwrap(profileRoot.waitForExistence(timeout: 5) ? profileRoot : nil,
+                          "The Profile root must be visible after sign-in.")
         let athleteName = app.staticTexts[name]
         _ = try XCTUnwrap(athleteName.waitForExistence(timeout: 8) ? athleteName : nil,
                           "The fixture athlete must be signed in before continuing.")
@@ -82,14 +85,18 @@ struct AuthenticatedFixture {
             }
             // The server URL was verified before the first submit and is never edited, so the resubmit does not
             // re-read that field. Once the sheet has closed, the field is gone and reading it fails the test.
-            if !retriedTransientFailure, signInScreen.exists, transientFailure.exists, submit.isEnabled {
+            // Wait for the failure text and button: single snapshot checks can miss a state that is still settling.
+            if !retriedTransientFailure, signInScreen.exists, transientFailure.waitForExistence(timeout: 1),
+               submit.exists, submit.isEnabled {
                 retriedTransientFailure = true
                 if !submit.isHittable { app.swipeUp() }
                 try tap(submit)
             }
         } while ProcessInfo.processInfo.systemUptime < deadline
         _ = try XCTUnwrap(signInScreen.exists ? nil : true,
-                          "The sign-in screen must close after the club accepts the credentials.")
+                          "The sign-in screen must close after the club accepts the credentials. "
+                          + "retried=\(retriedTransientFailure), failureText=\(transientFailure.exists), "
+                          + "submitEnabled=\(submit.exists && submit.isEnabled)")
     }
 
     func ensureGuest() throws {
