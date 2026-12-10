@@ -82,6 +82,12 @@ public struct ClubAPI: Sendable {
         return data
     }
 
+    public func eraseAthleteData(session: ClubSession) async throws {
+        guard session.server == server, session.user.role == "athlete" else { throw ClubError.invalidResponse }
+        let data = try await send("/api/me/data", method: "DELETE", token: session.token, requiredStatus: 204)
+        guard data.isEmpty else { throw ClubError.invalidResponse }
+    }
+
     public func logout(token: String) async throws {
         _ = try await send("/api/auth/logout", method: "POST", token: token)
     }
@@ -102,7 +108,7 @@ public struct ClubAPI: Sendable {
 
     private func send(_ path: String, method: String, token: String?, query: [URLQueryItem] = [],
                       body: Data? = nil, timeout: TimeInterval = 30,
-                      maxBytes: Int = 1_048_576) async throws -> Data {
+                      maxBytes: Int = 1_048_576, requiredStatus: Int? = nil) async throws -> Data {
         let validated = try Self.serverURL(server.absoluteString)
         guard var url = URLComponents(url: validated, resolvingAgainstBaseURL: false), path.hasPrefix("/") else {
             throw ClubError.invalidServer
@@ -124,6 +130,7 @@ public struct ClubAPI: Sendable {
         let status = try Self.readableStatus(response)
         guard data.count <= maxBytes else { throw ClubError.tooLarge }
         try Self.validate(status: status, body: data)
+        if let requiredStatus, status != requiredStatus { throw ClubError.invalidResponse }
         return data
         #else
         let (bytes, response) = try await Self.network.bytes(for: request)
@@ -134,6 +141,7 @@ public struct ClubAPI: Sendable {
             data.append(byte)
         }
         try Self.validate(status: status, body: data)
+        if let requiredStatus, status != requiredStatus { throw ClubError.invalidResponse }
         return data
         #endif
     }
