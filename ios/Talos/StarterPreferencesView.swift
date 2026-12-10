@@ -39,7 +39,7 @@ struct StarterPreferencesView: View {
             Section {
                 Picker(selection: $draft.age) {
                     ForEach(StarterPreferences.AgeBand.allCases, id: \.self) { band in
-                        prefsText(LocalizedStringKey("prefs.age.\(band.rawValue)")).tag(band)
+                        Text(ageBandName(band)).tag(band)
                     }
                 } label: { prefsText("prefs.age") }
                 .disabled(clubMinor)
@@ -90,6 +90,10 @@ struct StarterPreferencesView: View {
     private func binding(_ topic: StarterTopic) -> Binding<Bool> {
         Binding(get: { draft.topics.contains(topic) },
                 set: { if $0 { draft.topics.insert(topic) } else { draft.topics.remove(topic) } })
+    }
+
+    private func ageBandName(_ band: StarterPreferences.AgeBand) -> String {
+        String(localized: String.LocalizationValue("prefs.age.\(band.rawValue)"), table: "StarterPreferences")
     }
 
     private func applyClub() { if clubMinor { draft.age = .minor } }

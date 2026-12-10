@@ -100,6 +100,7 @@ final class StarterPreferencesUITests: XCTestCase {
         XCTAssertFalse(age.isEnabled, "The club-reported minor must lock the age picker.")
         let shown = (age.label) + " " + ((age.value as? String) ?? "")
         XCTAssertTrue(shown.contains("Under 18"), "The locked age picker must show the Under 18 choice.")
+        XCTAssertFalse(shown.contains("prefs.age"), "The age picker must not expose raw localization keys.")
     }
 
     @MainActor

@@ -88,14 +88,27 @@ struct StarterClubAgeBand: Decodable {
     let under18: Bool?
 }
 
+/// Only the athlete id and `under_18` from the athlete-scoped nutrition target.
+struct StarterClubTargetAgeBand: Decodable {
+    let athleteId: Int
+    let under18: Bool?
+}
+
 public extension ClubAPI {
     /// Club-reported minor flag for the signed-in athlete. Returns nil unless the response
     /// names the same athlete and includes `under_18`; callers then keep the stored setup age.
+    /// Some server builds ignore `include_age_band` on `/api/me`, so when that response names
+    /// the same athlete without `under_18`, the athlete-scoped nutrition target is read once.
     func verifiedClubMinor(session: ClubSession) async -> Bool? {
         guard session.server == server, session.user.role == "athlete", session.user.id > 0 else { return nil }
+        let athleteID = session.user.id
         let me: StarterClubAgeBand? = try? await request(
             "/api/me", token: session.token, query: [URLQueryItem(name: "include_age_band", value: "true")])
-        guard let me, me.id == session.user.id else { return nil }
-        return me.under18
+        guard let me, me.id == athleteID else { return nil }
+        if let under18 = me.under18 { return under18 }
+        let target: StarterClubTargetAgeBand? = try? await request(
+            "/api/athletes/\(athleteID)/nutrition/target", token: session.token)
+        guard let target, target.athleteId == athleteID else { return nil }
+        return target.under18
     }
 }

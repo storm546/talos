@@ -67,4 +67,15 @@ final class StarterPreferencesTests: XCTestCase {
         XCTAssertNil(try decodeAgeBand(#"{"id":7}"#).under18)
         XCTAssertNil(try decodeAgeBand(#"{"id":7,"under_18":null}"#).under18)
     }
+
+    func testClubNutritionTargetDecodesAthleteAndUnder18Only() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let target = try decoder.decode(StarterClubTargetAgeBand.self,
+                                        from: Data(#"{"athlete_id":7,"under_18":true,"target":{"kcal":2250}}"#.utf8))
+        XCTAssertEqual(target.athleteId, 7)
+        XCTAssertEqual(target.under18, true)
+        let absent = try decoder.decode(StarterClubTargetAgeBand.self, from: Data(#"{"athlete_id":7}"#.utf8))
+        XCTAssertNil(absent.under18)
+    }
 }
