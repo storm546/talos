@@ -14,9 +14,12 @@
   var errorList = document.getElementById("beta-error-list");
   var invalidNote = document.getElementById("beta-invalid");
   var minorNote = document.getElementById("beta-minor-note");
+  var consentBox = document.getElementById("beta-consent");
   var done = document.getElementById("beta-done");
 
-  var INVITE_PATTERN = /^[A-Za-z0-9_-]{20,}$/;
+  // Server issues invite codes as base64url of 32 random bytes: exactly 43 characters.
+  var INVITE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+  var PASSWORD_MIN = 8;
   var EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   var fieldErrors = {
@@ -71,10 +74,15 @@
     return;
   }
 
-  // Keep the age question visible but gated: under-18 choices cannot be submitted here.
+  // Under-18 testers can join. Their consent is recorded by staff, so the adult control is locked and cleared.
   form.addEventListener("change", function (event) {
     if (event.target && event.target.name === "under_18") {
-      minorNote.hidden = event.target.value !== "true";
+      var minor = event.target.value === "true";
+      minorNote.hidden = !minor;
+      consentBox.disabled = minor;
+      if (minor) {
+        consentBox.checked = false;
+      }
     }
   });
 
@@ -95,15 +103,17 @@
       setFieldError("email", "Enter a valid email address.");
       messages.push("Enter a valid email address.");
     }
+    // Server counts password length in code points, so count the same way here.
     if (!password) {
       setFieldError("password", "Enter a password.");
       messages.push("Enter a password.");
+    } else if (Array.from(password).length < PASSWORD_MIN) {
+      setFieldError("password", "Use at least 8 characters for your password.");
+      messages.push("Use at least 8 characters for your password.");
     }
     if (age === null) {
       setFieldError("age", "Choose whether you are 18 or older.");
       messages.push("Choose whether you are 18 or older.");
-    } else if (age === "true") {
-      messages.push("Testers under 18 cannot join from this page. A staff member or guardian must set up the account with you.");
     }
 
     return { messages: messages, name: name, email: email, password: password, age: age };
@@ -146,7 +156,7 @@
         email: result.email,
         password: result.password,
         under_18: result.age === "true",
-        consent: document.getElementById("beta-consent").checked
+        consent: result.age === "false" && consentBox.checked
       })
     }).then(function (response) {
       if (response.ok) {
