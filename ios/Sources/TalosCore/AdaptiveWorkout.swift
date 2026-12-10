@@ -17,9 +17,9 @@ public enum AdaptiveWorkout {
     /// `planExerciseIDs` are the planned exercise IDs in order. Entries saved without
     /// exercise IDs, older than the window, or dated on/after `day` never count.
     public static func suggestion(planExerciseIDs: [Int], day: String, history: [WorkoutReflection],
-                                  dismissed: Set<UUID>, hasAdjustment: Bool,
+                                  dismissed: Set<UUID>, paused: Bool = false, hasAdjustment: Bool,
                                   hasActiveDraft: Bool) -> Suggestion? {
-        guard !hasAdjustment, !hasActiveDraft, !planExerciseIDs.isEmpty,
+        guard !paused, !hasAdjustment, !hasActiveDraft, !planExerciseIDs.isEmpty,
               let today = date(day) else { return nil }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
@@ -35,9 +35,16 @@ public enum AdaptiveWorkout {
     /// Most recent accepted lighter day for this routine that already has a saved rating.
     public static func lastOutcome(planExerciseIDs: [Int], day: String, accepted: [WorkoutReflectionJournal.Accepted],
                                    history: [WorkoutReflection]) -> (day: String, after: WorkoutReflection.After)? {
-        accepted.filter { $0.exerciseIDs == planExerciseIDs && $0.day < day }.sorted { $0.day > $1.day }
+        guard let today = date(day) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let first = calendar.date(byAdding: .day, value: -windowDays, to: today)!
+        return accepted.filter { item in
+            guard item.exerciseIDs == planExerciseIDs, let seen = date(item.day) else { return false }
+            return first <= seen && seen < today
+        }.sorted { $0.day > $1.day }
             .lazy.compactMap { item in
-                history.first { $0.workout.day == item.day && $0.workout.exerciseIDs == item.exerciseIDs }
+                history.first { $0.id == item.workoutID && $0.workout.day == item.day }
                     .map { (day: item.day, after: $0.after) }
             }.first
     }

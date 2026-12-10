@@ -184,6 +184,7 @@ struct CheckInView: View {
     private func save() async {
         struct Receipt: Decodable { let day: String; let athleteId: Int }
         guard !saving, let session = account.session else { return }
+        let savedAt = Date()
         let id = account.sessionID
         guard fields.isValid else { error = "checkIn.invalid"; return }
         saving = true
@@ -196,6 +197,7 @@ struct CheckInView: View {
             guard receipt.day == day, receipt.athleteId == session.user.id else { throw ClubError.invalidResponse }
             TodayOfflineCache.snapshot.invalidate(for: session)
             guard !Task.isCancelled, account.sessionID == id else { return }
+            ReminderLearning.record(owner: session.owner, day: day, now: savedAt)
             didSave()
             dismiss()
         } catch {

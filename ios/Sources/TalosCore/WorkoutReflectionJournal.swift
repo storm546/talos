@@ -20,6 +20,7 @@ public final class WorkoutReflectionJournal {
         public let evidenceID: UUID
         public let day: String
         public let exerciseIDs: [Int]
+        public var workoutID: UUID?
     }
 
     public enum JournalError: Error, Equatable {
@@ -51,6 +52,21 @@ public final class WorkoutReflectionJournal {
         var list = (current.accepted ?? []).filter { !($0.day == day && $0.exerciseIDs == exerciseIDs) }
         list.append(Accepted(evidenceID: evidence, day: day, exerciseIDs: exerciseIDs))
         current.accepted = list
+        try write(current, for: session)
+    }
+
+    public func linkStartedWorkout(_ workoutID: UUID, day: String, exerciseIDs: [Int], session: ClubSession) throws {
+        var current = try history(session)
+        guard let index = current.accepted?.firstIndex(where: { $0.day == day && $0.exerciseIDs == exerciseIDs }),
+              current.accepted?[index].workoutID == nil else { return }
+        current.accepted?[index].workoutID = workoutID
+        try write(current, for: session)
+    }
+
+    public func withdraw(day: String, session: ClubSession) throws {
+        var current = try history(session)
+        guard current.accepted?.contains(where: { $0.day == day }) == true else { return }
+        current.accepted?.removeAll { $0.day == day }
         try write(current, for: session)
     }
 

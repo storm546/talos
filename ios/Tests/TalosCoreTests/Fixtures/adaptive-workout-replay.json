@@ -1,0 +1,188 @@
+{
+  "today": "2026-12-10",
+  "plan": [
+    11,
+    22
+  ],
+  "cases": [
+    {
+      "name": "cold start",
+      "history": [],
+      "offer": false
+    },
+    {
+      "name": "yesterday hard",
+      "history": [
+        {
+          "daysAgo": 1,
+          "after": "tooHard",
+          "ids": [
+            11,
+            22
+          ]
+        }
+      ],
+      "offer": true
+    },
+    {
+      "name": "inclusive 28 days",
+      "history": [
+        {
+          "daysAgo": 28,
+          "after": "tooHard",
+          "ids": [
+            11,
+            22
+          ]
+        }
+      ],
+      "offer": true
+    },
+    {
+      "name": "expired",
+      "history": [
+        {
+          "daysAgo": 29,
+          "after": "tooHard",
+          "ids": [
+            11,
+            22
+          ]
+        }
+      ],
+      "offer": false
+    },
+    {
+      "name": "today is not previous",
+      "history": [
+        {
+          "daysAgo": 0,
+          "after": "tooHard",
+          "ids": [
+            11,
+            22
+          ]
+        }
+      ],
+      "offer": false
+    },
+    {
+      "name": "later correction wins",
+      "history": [
+        {
+          "daysAgo": 3,
+          "after": "tooHard",
+          "ids": [
+            11,
+            22
+          ]
+        },
+        {
+          "daysAgo": 1,
+          "after": "manageable",
+          "ids": [
+            11,
+            22
+          ]
+        }
+      ],
+      "offer": false
+    },
+    {
+      "name": "other routine does not erase match",
+      "history": [
+        {
+          "daysAgo": 2,
+          "after": "tooHard",
+          "ids": [
+            11,
+            22
+          ]
+        },
+        {
+          "daysAgo": 1,
+          "after": "easy",
+          "ids": [
+            22,
+            11
+          ]
+        }
+      ],
+      "offer": true
+    },
+    {
+      "name": "other order only",
+      "history": [
+        {
+          "daysAgo": 2,
+          "after": "tooHard",
+          "ids": [
+            22,
+            11
+          ]
+        }
+      ],
+      "offer": false
+    },
+    {
+      "name": "explicit rest",
+      "history": [
+        {
+          "daysAgo": 1,
+          "after": "tooHard",
+          "ids": [
+            11,
+            22
+          ]
+        }
+      ],
+      "offer": false,
+      "adjusted": true
+    },
+    {
+      "name": "work in progress",
+      "history": [
+        {
+          "daysAgo": 1,
+          "after": "tooHard",
+          "ids": [
+            11,
+            22
+          ]
+        }
+      ],
+      "offer": false,
+      "activeDraft": true
+    },
+    {
+      "name": "paused",
+      "history": [
+        {
+          "daysAgo": 1,
+          "after": "tooHard",
+          "ids": [
+            11,
+            22
+          ]
+        }
+      ],
+      "offer": false,
+      "paused": true
+    },
+    {
+      "name": "kept plan",
+      "history": [
+        {
+          "daysAgo": 1,
+          "after": "tooHard",
+          "ids": [
+            11,
+            22
+          ]
+        }
+      ],
+      "offer": false,
+      "dismissed": true
+    }
+  ]
+}
