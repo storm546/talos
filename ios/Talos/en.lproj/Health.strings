@@ -6,6 +6,7 @@
 "health.empty" = "No recent readings are available. Check which data the source has shared and what Talos can read in Apple Health.";
 "health.publisher.label" = "Data source";
 "health.publisher.all" = "All sources";
+"health.publisher.saved %@" = "%@ (saved source)";
 "health.publisher.help" = "This choice is saved for this profile on this iPhone. Mi Fitness and HUAWEI Health appear when they share data Talos can read in Apple Health.";
 "health.publisher.listFailed" = "Couldn’t load the list of sources. Tap Refresh readings to try again.";
 "health.unavailable" = "Apple Health is unavailable on this device.";

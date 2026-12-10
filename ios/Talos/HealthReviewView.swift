@@ -78,13 +78,15 @@ private struct HealthReviewContent: View {
 
             if requestedAccess {
                 Section {
-                    Picker(selection: Binding(get: { selectedPublisher }, set: changePublisher)) {
-                        text("health.publisher.all").tag(nil as HealthSource?)
+                    Picker(selection: Binding(get: { selectedPublisher?.identifier }, set: changePublisher)) {
+                        text("health.publisher.all").tag(nil as String?)
                         ForEach(publishers, id: \.identifier) { source in
-                            Text(verbatim: source.name).tag(Optional(source))
+                            let nameIsShared = publishers.contains { $0.name == source.name && $0.identifier != source.identifier }
+                            Text(verbatim: nameIsShared ? "\(source.name) (\(source.identifier))" : source.name)
+                                .tag(Optional(source.identifier))
                         }
-                        if let selectedPublisher, !publishers.contains(selectedPublisher) {
-                            Text(verbatim: selectedPublisher.name).tag(Optional(selectedPublisher))
+                        if let selectedPublisher, !publishers.contains(where: { $0.identifier == selectedPublisher.identifier }) {
+                            text("health.publisher.saved \(selectedPublisher.name)").tag(Optional(selectedPublisher.identifier))
                         }
                     } label: { text("health.publisher.label") }
                     .pickerStyle(.menu)
@@ -192,9 +194,11 @@ private struct HealthReviewContent: View {
         action = request
     }
 
-    private func changePublisher(_ source: HealthSource?) {
+    private func changePublisher(_ id: String?) {
         guard sessionID == account.sessionID, requestedAccess, action == nil,
-              source != selectedPublisher else { return }
+              id != selectedPublisher?.identifier else { return }
+        let source = publishers.first { $0.identifier == id }
+        guard id == nil || source != nil else { return }
         HealthPublisherPreference.save(source, owner: account.session?.owner)
         selectedPublisher = source
         beginRead(.changePublisher)
