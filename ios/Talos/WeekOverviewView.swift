@@ -47,6 +47,7 @@ private struct WeekOverviewContent: View {
     @State private var snapshot: Snapshot?
     @State private var failure: Request?
     @State private var summaryUnavailable: Request?
+    @State private var editedReflection: WorkoutReflection?
 
     init(session: ClubSession, sessionID: UUID) {
         self.session = session
@@ -70,7 +71,8 @@ private struct WeekOverviewContent: View {
         let selected = request
         List {
             dateNavigation(selected.range)
-            WorkoutReflectionHistorySection(range: selected.range, session: session, sessionID: sessionID)
+            WorkoutReflectionHistorySection(range: selected.range, session: session, sessionID: sessionID,
+                                            edited: $editedReflection)
             if failure == selected {
                 Section {
                     weekText("week.loadFailed")
@@ -86,6 +88,7 @@ private struct WeekOverviewContent: View {
             }
         }
         .task(id: selected) { await load(selected) }
+        .workoutReflectionEditor($editedReflection, sessionID: sessionID)
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { now = Date() }
         }

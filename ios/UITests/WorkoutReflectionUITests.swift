@@ -58,6 +58,7 @@ final class WorkoutReflectionUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Before training · Steady"].exists)
         XCTAssertEqual(reflection.label, "After training · Manageable")
         guard tap(reflection, in: app) else { return }
+        XCTAssertTrue(app.navigationBars["How did the workout feel?"].waitForExistence(timeout: 8))
 
         let remove = app.buttons["workout-reflection-remove"]
         guard tap(remove, in: app) else { return }
@@ -77,6 +78,7 @@ final class WorkoutReflectionUITests: XCTestCase {
         let history = app.navigationBars["Workout reflections"]
         XCTAssertTrue(history.waitForExistence(timeout: 8))
         guard tap(reflection, in: app) else { return }
+        XCTAssertTrue(app.navigationBars["How did the workout feel?"].waitForExistence(timeout: 8))
         guard tap(remove, in: app) else { return }
         guard waitForRemoveAlert(in: app) else { return }
         app.alerts.buttons["Delete"].tap()
