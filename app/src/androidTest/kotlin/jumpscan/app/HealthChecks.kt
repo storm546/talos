@@ -192,9 +192,27 @@ internal fun healthChecks(test: Instrumentation) {
             fixture.zone.rules.getOffset(fixture.wake), 53, Metadata.manualEntry()))) }
         reader.checkin(granted).let { check(it.restingHr == 53 && !it.estimated) }
 
-        // The weigh-in field.
+        // A historical weigh-in stays manual even when today has a provider reading.
         lateinit var kg: EditText
-        test.runOnMainSync { host.layout(host.getString(R.string.tool_weight), "weigh_check"); kg = host.decimalField(R.string.nutr_weight_kg); host.healthWeightButton(kg) }
+        val formDay = todayLocal()
+        val previousDay = LocalDate.parse(formDay).minusDays(1).toString()
+        test.runOnMainSync {
+            host.layout(host.getString(R.string.tool_weight), "weigh_check")
+            kg = host.decimalField(R.string.nutr_weight_kg, "62")
+            host.healthWeightButton(kg, previousDay)
+            check(host.getString(R.string.hc_fill) !in texts(host.page) && kg.text.toString() == "62")
+
+            host.healthWeightButton(kg, formDay)
+            val owner = checkNotNull(host.todayAccount())
+            host.showHealthWeight(kg, previousDay, owner, 69.5)
+            check(kg.text.toString() == "62")
+            withTestPreferences(account, health) {
+                account.edit().putLong("user_id", owner.id + 1).commit()
+                check(host.linkHealth(checkNotNull(host.todayAccount())))
+                host.showHealthWeight(kg, formDay, owner, 69.5)
+                check(kg.text.toString() == "62")
+            }
+        }
         test.click(host, host.getString(R.string.hc_fill))
         test.waitFor("weight prefill") { kg.text.toString() == host.short(64.3) }
         test.runOnMainSync { check(host.getString(R.string.hc_source, host.getString(R.string.nutr_weight_kg)) in texts(host.page)) }

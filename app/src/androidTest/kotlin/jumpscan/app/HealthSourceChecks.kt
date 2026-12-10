@@ -9,11 +9,29 @@ import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.metadata.Metadata
 import kotlinx.coroutines.runBlocking
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
 
+private fun checkHuaweiDayMinutes() {
+    val zone = ZoneId.of("Europe/Sofia")
+    for (day in listOf(LocalDate.of(2026, 3, 29), LocalDate.of(2026, 10, 25))) {
+        fun session(date: LocalDate, hour: Int, minute: Int, seconds: Long) =
+            HuaweiSession(date.atTime(hour, minute).atZone(zone).toInstant(), seconds * 1_000, 5)
+        val overnight = session(day.minusDays(1), 23, 50, 30 * 60L)
+        val late = session(day, 23, 40, 45 * 60L)
+        check(huaweiActivityMinutes(listOf(overnight), day, zone) == 20L)
+        check(huaweiActivityMinutes(listOf(late), day, zone) == 20L)
+        check(huaweiActivityMinutes(listOf(late), day.plusDays(1), zone) == 25L)
+        val short = listOf(session(day, 10, 0, 90), session(day, 11, 0, 90))
+        check(huaweiActivityMinutes(short, day, zone) == 3L)
+        check(huaweiActivityMinutes(short, day.minusDays(1), zone) == 0L)
+    }
+}
+
 /** Exercise all supported Huawei summary layouts and the real Android Health Connect origin filter. */
 internal fun healthSourceChecks(test: Instrumentation) {
+    checkHuaweiDayMinutes()
     val now = Instant.parse("2026-10-30T16:00:00Z")
     val rows = """[
         {"recordDay":20261028,"motionPathData":[{"startTime":1793239200000,"totalTime":1800000,"sportType":5,"attribute":"ignored GPS"}]},

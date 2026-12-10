@@ -317,19 +317,26 @@ internal fun MainActivity.healthCheckinButton(slot: LinearLayout, restingHr: Edi
     notes = text("", 13, parent = slot).apply { visibility = android.view.View.GONE }
 }
 
-/** The weigh-in's fill button: the latest weight recorded today. */
-internal fun MainActivity.healthWeightButton(kg: EditText) {
-    if (healthStatus() != HealthConnectClient.SDK_AVAILABLE) return
+/** The weigh-in's fill button reads only the current local day. Historical entries remain manually editable. */
+internal fun MainActivity.healthWeightButton(kg: EditText, day: String) {
+    if (day != todayLocal() || healthStatus() != HealthConnectClient.SDK_AVAILABLE) return
+    val owner = todayAccount()
     val slot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     page.addView(slot)
     button(getString(R.string.hc_fill), parent = slot) {
+        if (day != todayLocal() || owner != todayAccount()) return@button
         withHealth(slot, listOf(WeightRecord::class), { reader, granted -> reader.weight(granted) ?: Double.NaN }) { found ->
-            when {
-                found.isNaN() -> snack(getString(R.string.hc_nothing))
-                found !in 20.0..400.0 -> snack(getString(R.string.hc_skipped, getString(R.string.nutr_weight_kg), short(found)))
-                else -> fillFromHealth(kg, short(found))
-            }
+            showHealthWeight(kg, day, owner, found)
         }
+    }
+}
+
+internal fun MainActivity.showHealthWeight(kg: EditText, day: String, owner: TodayAccount?, found: Double) {
+    if (day != todayLocal() || !healthLinked(owner)) return
+    when {
+        found.isNaN() -> snack(getString(R.string.hc_nothing))
+        found !in 20.0..400.0 -> snack(getString(R.string.hc_skipped, getString(R.string.nutr_weight_kg), short(found)))
+        else -> fillFromHealth(kg, short(found))
     }
 }
 

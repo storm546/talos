@@ -10,6 +10,7 @@ import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.WeightRecord
 import org.json.JSONArray
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 internal const val HUAWEI_IMPORT_REQUEST = 83
@@ -67,11 +68,22 @@ internal fun MainActivity.healthSourceControls(parent: LinearLayout) {
     }
 }
 
+internal fun huaweiActivityMinutes(sessions: List<HuaweiSession>, day: LocalDate, zone: ZoneId): Long {
+    val dayStart = day.atStartOfDay(zone).toInstant().toEpochMilli()
+    val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    val totalMs = sessions.sumOf { session ->
+        val start = session.start.toEpochMilli()
+        (minOf(start + session.durationMs, dayEnd) - maxOf(start, dayStart)).coerceAtLeast(0L)
+    }
+    return totalMs / 60_000
+}
+
 private fun MainActivity.personalHealthSummary(summary: LinearLayout) {
     summary.removeAllViews()
     if (healthSourceScope() != PERSONAL_HEALTH) return
-    val day = java.time.LocalDate.now()
-    val minutes = savedHuaweiSessions().filter { it.start.atZone(ZoneId.systemDefault()).toLocalDate() == day }.sumOf { it.minutes }
+    val zone = ZoneId.systemDefault()
+    val day = LocalDate.now(zone)
+    val minutes = huaweiActivityMinutes(savedHuaweiSessions(), day, zone)
     if (minutes > 0) text(getString(R.string.hs_huawei_minutes, minutes), 14, parent = summary)
     huaweiTodaySteps(summary, PERSONAL_HEALTH)
     if (!sourceLinked(PERSONAL_HEALTH) || healthStatus() != HealthConnectClient.SDK_AVAILABLE) return
