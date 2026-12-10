@@ -49,7 +49,11 @@ public struct HuaweiLocalHistory: Sendable {
 
     public static func minutes(_ entries: [Entry], lastDays days: Int = 7, now: Date = Date()) -> Int {
         let from = now.addingTimeInterval(-Double(days) * 86_400)
-        let seconds = entries.filter { $0.start >= from && $0.start <= now }.reduce(0) { $0 + $1.duration }
+        let seconds = entries.reduce(0.0) { total, entry in
+            let start = max(from, entry.start)
+            let end = min(now, entry.start.addingTimeInterval(entry.duration))
+            return total + max(0, end.timeIntervalSince(start))
+        }
         return Int(seconds / 60)
     }
 

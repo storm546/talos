@@ -40,6 +40,26 @@ final class HuaweiLocalHistoryTests: XCTestCase {
         XCTAssertEqual(try history.entries().count, 1)
     }
 
+    func testRollingWeekCountsOnlyOverlappingSecondsAcrossClockChange() throws {
+        let iso = ISO8601DateFormatter()
+        let now = try XCTUnwrap(iso.date(from: "2026-04-04T02:00:00+03:00"))
+        let start = now.addingTimeInterval(-7 * 86_400)
+        func entry(_ date: Date, _ seconds: Double) -> HuaweiLocalHistory.Entry {
+            .init(id: UUID(), start: date, duration: seconds)
+        }
+        // Sofia advances from 03:00 to 04:00 during this workout.
+        let beforeJump = try XCTUnwrap(iso.date(from: "2026-03-29T02:45:00+02:00"))
+        let afterJump = try XCTUnwrap(iso.date(from: "2026-03-29T04:15:00+03:00"))
+        let sessions = [
+            entry(start.addingTimeInterval(-60), 60), // Ends at the cutoff.
+            entry(start.addingTimeInterval(-50), 90), // 40 seconds in the window.
+            entry(beforeJump, afterJump.timeIntervalSince(beforeJump)), // 30 elapsed minutes.
+            entry(now.addingTimeInterval(-25), 90), // 25 seconds have elapsed.
+            entry(now, 60)
+        ]
+        XCTAssertEqual(HuaweiLocalHistory.minutes(sessions, now: now), 31)
+    }
+
     func testOwnersAreIsolatedAndClearOnlyAffectsOne() throws {
         XCTAssertNotEqual(HuaweiLocalHistory.ownerKey(nil), HuaweiLocalHistory.ownerKey("https://x#1"))
         let guest = store("guest"), account = store("account")
