@@ -20,6 +20,7 @@ struct TodayWorkoutSuggestions: View {
 
     let day: String
     let refresh: Int
+    let publisherID: String?
 
     @Environment(ClubAccount.self) private var account
     @Environment(\.scenePhase) private var scenePhase
@@ -111,6 +112,7 @@ struct TodayWorkoutSuggestions: View {
     private func owns(_ request: Request) -> Bool {
         scenePhase == .active && account.sessionID == request.sessionID &&
             account.session?.user.role == "athlete" && account.session?.showsHealthWorkoutSuggestions == true &&
+            HealthPublisherPreference.selection(owner: account.session?.owner)?.identifier == publisherID &&
             request.timeZone == TimeZone.current &&
             request.day == talosDay(timeZone: request.timeZone)
     }
@@ -124,7 +126,7 @@ struct TodayWorkoutSuggestions: View {
         var calendar = Calendar.current
         calendar.timeZone = expected.timeZone
         do {
-            let workouts = try await reader.recentWorkouts(now: now, calendar: calendar)
+            let workouts = try await reader.recentWorkouts(now: now, calendar: calendar, publisherID: publisherID)
             guard !Task.isCancelled, owns(expected), request == expected else { return }
             let result = try await HealthWorkoutImportStore.shared.review(workouts, for: session, now: now, calendar: calendar)
             guard !Task.isCancelled, owns(expected), request == expected else { return }

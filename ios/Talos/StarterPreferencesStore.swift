@@ -129,6 +129,7 @@ enum StarterPreferencesStore {
         }
         UserDefaults.standard.removeObject(forKey: legacyKey(owner))
         EverydayPlan.clear(owner: owner)
+        HealthPublisherPreference.save(nil, owner: owner)
         return true
     }
 }

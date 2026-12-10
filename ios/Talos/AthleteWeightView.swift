@@ -10,8 +10,10 @@ struct AthleteWeightView: View {
     var body: some View {
         Group {
             if let session = account.session, session.user.role == "athlete" {
-                AthleteWeightScreen(session: session, owner: account.sessionID)
-                    .id(account.sessionID)
+                HealthPublisherScope(owner: session.owner) { publisherID in
+                    AthleteWeightScreen(session: session, owner: account.sessionID, publisherID: publisherID)
+                }
+                .id(account.sessionID)
             }
         }
         .navigationTitle(athleteWeightText("athleteWeight.title"))
@@ -35,6 +37,7 @@ private struct AthleteWeightScreen: View {
 
     let session: ClubSession
     let owner: UUID
+    let publisherID: String?
 
     @Environment(ClubAccount.self) private var account
     @Environment(\.locale) private var locale
@@ -252,19 +255,23 @@ private struct AthleteWeightScreen: View {
         }
     }
 
+    private var currentPublisher: Bool {
+        HealthPublisherPreference.selection(owner: session.owner)?.identifier == publisherID
+    }
+
     private func readHealth(_ id: UUID) async {
-        guard owner == account.sessionID, healthRequest == id else { return }
+        guard currentPublisher, owner == account.sessionID, healthRequest == id else { return }
         defer { if healthRequest == id { healthRequest = nil } }
         do {
             try await reader.requestWeightAccess()
             try Task.checkCancellation()
-            guard owner == account.sessionID, healthRequest == id, scenePhase != .background else { return }
-            let reading = try await reader.weightToday()
-            guard !Task.isCancelled, owner == account.sessionID, healthRequest == id, scenePhase == .active else { return }
+            guard currentPublisher, owner == account.sessionID, healthRequest == id, scenePhase != .background else { return }
+            let reading = try await reader.weightToday(publisherID: publisherID)
+            guard !Task.isCancelled, currentPublisher, owner == account.sessionID, healthRequest == id, scenePhase == .active else { return }
             if let reading { editor = Editor(date: reading.date, reading: reading) }
             else { healthIssue = "athleteWeight.healthEmpty" }
         } catch {
-            guard !Task.isCancelled, owner == account.sessionID, healthRequest == id else { return }
+            guard !Task.isCancelled, currentPublisher, owner == account.sessionID, healthRequest == id else { return }
             healthIssue = "athleteWeight.healthFailed"
         }
     }

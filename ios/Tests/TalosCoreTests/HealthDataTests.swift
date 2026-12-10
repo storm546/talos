@@ -5,6 +5,40 @@ import XCTest
 final class HealthDataTests: XCTestCase {
     private let watch = HealthSource(identifier: "fitness#watch", name: "Apple Watch")
     private let phone = HealthSource(identifier: "other", name: "Other health app")
+    func testPublisherListUsesBundleIdentityAndKeepsAppsWithIdenticalNames() {
+        let a = HealthSource(identifier: "app.a", name: "Tracker")
+        let b = HealthSource(identifier: "app.b", name: "Tracker")
+        let c = HealthSource(identifier: "app.c", name: "Band")
+        let available = HealthPublisherPreference.publishers([b, a, c, b, a])
+        XCTAssertEqual(available.map(\.identifier), [c.identifier, a.identifier, b.identifier])
+    }
+
+    func testSavedPublisherSurvivesMissingSourceUntilThatProfileResetsIt() throws {
+        let suite = "HealthPublisherPreferenceTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let selected = HealthSource(identifier: "com.example.tracker", name: "Tracker")
+        let owner = "https://club.example#27"
+        let otherOwner = "https://other.example#27"
+        XCTAssertNil(HealthPublisherPreference.selection(owner: owner, defaults: defaults))
+        HealthPublisherPreference.save(selected, owner: owner, defaults: defaults)
+        HealthPublisherPreference.save(phone, owner: otherOwner, defaults: defaults)
+        HealthPublisherPreference.save(phone, owner: nil, defaults: defaults)
+        XCTAssertNil(HealthPublisherPreference.selection(owner: "guest", defaults: defaults))
+
+        let saved = try XCTUnwrap(HealthPublisherPreference.selection(owner: owner, defaults: defaults))
+        XCTAssertEqual(saved.identifier, selected.identifier)
+        XCTAssertEqual(saved.name, selected.name)
+        XCTAssertFalse(HealthPublisherPreference.publishers([phone]).contains(saved))
+        XCTAssertTrue(HealthPublisherPreference.publishers([
+            HealthSource(identifier: saved.identifier, name: "Renamed publisher")
+        ]).contains(saved))
+        HealthPublisherPreference.save(nil, owner: owner, defaults: defaults)
+        XCTAssertNil(HealthPublisherPreference.selection(owner: owner, defaults: defaults))
+        XCTAssertEqual(HealthPublisherPreference.selection(owner: otherOwner, defaults: defaults), phone)
+        XCTAssertEqual(HealthPublisherPreference.selection(owner: nil, defaults: defaults), phone)
+    }
+
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Europe/Sofia")!

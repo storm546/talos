@@ -303,7 +303,11 @@ struct TodayView: View {
                 iconLabel(Text("dayPlan.title", tableName: "DayPlan"), "dumbbell")
             }
             if session.showsHealthWorkoutSuggestions == true, scenePhase == .active {
-                TodayWorkoutSuggestions(day: day, refresh: healthRefresh).id(day)
+                HealthPublisherScope(owner: session.owner) { publisherID in
+                    TodayWorkoutSuggestions(day: day, refresh: healthRefresh, publisherID: publisherID)
+                }
+                .id(account.sessionID)
+                .id(day)
             }
         case .checkIn:
             if action != .checkIn {
@@ -332,7 +336,13 @@ struct TodayView: View {
                     label: { Text("today.weight") }
             }
         case .steps:
-            if session.showsHealthSteps == true, scenePhase == .active { TodaySteps(refresh: healthRefresh).id(day) }
+            if session.showsHealthSteps == true, scenePhase == .active {
+                HealthPublisherScope(owner: session.owner) { publisherID in
+                    TodaySteps(refresh: healthRefresh, sessionID: account.sessionID, publisherID: publisherID)
+                }
+                .id(account.sessionID)
+                .id(day)
+            }
         case .body, .form, .records:
             if let summary { TodayMetricsView(summary: summary, requestSignIn: requestSignIn, card: card) }
         case .week:
@@ -547,10 +557,18 @@ struct TodayView: View {
 
 private struct TodaySteps: View {
     let refresh: Int
+    let sessionID: UUID
+    let publisherID: String?
+    @Environment(ClubAccount.self) private var account
     @State private var reader = HealthKitReader()
     @State private var count: Int?
     @State private var loading = true
     @State private var failed = false
+
+    private var current: Bool {
+        account.sessionID == sessionID && account.session?.showsHealthSteps == true
+            && HealthPublisherPreference.selection(owner: account.session?.owner)?.identifier == publisherID
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -569,11 +587,11 @@ private struct TodaySteps: View {
             count = nil
             failed = false
             do {
-                let value = try await reader.stepsToday()
-                try Task.checkCancellation()
+                let value = try await reader.stepsToday(publisherID: publisherID)
+                guard !Task.isCancelled, current else { return }
                 count = value
             } catch {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, current else { return }
                 failed = true
             }
             loading = false

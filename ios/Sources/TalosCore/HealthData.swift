@@ -1,6 +1,6 @@
 import Foundation
 
-public struct HealthSource: Hashable, Sendable {
+public struct HealthSource: Codable, Hashable, Sendable {
     public let identifier: String
     public let name: String
 
@@ -15,6 +15,43 @@ public struct HealthSource: Hashable, Sendable {
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(identifier)
+    }
+}
+
+/// A nil selection uses Apple's normal aggregation. A saved publisher stays selected
+/// even after it stops supplying samples or loses read access.
+public enum HealthPublisherPreference {
+    public static func key(owner: String?) -> String {
+        owner.map { "health.publisher.account." + $0 } ?? "health.publisher.guest"
+    }
+
+    public static func selection(owner: String?, defaults: UserDefaults = .standard) -> HealthSource? {
+        selection(from: defaults.data(forKey: key(owner: owner)))
+    }
+
+    public static func selection(from data: Data?) -> HealthSource? {
+        guard let data else { return nil }
+        return try? JSONDecoder().decode(HealthSource.self, from: data)
+    }
+
+    public static func save(_ selection: HealthSource?, owner: String?, defaults: UserDefaults = .standard) {
+        let key = key(owner: owner)
+        if let selection, let data = try? JSONEncoder().encode(selection) {
+            defaults.set(data, forKey: key)
+        } else {
+            defaults.removeObject(forKey: key)
+        }
+    }
+
+    public static func publishers(_ sources: [HealthSource]) -> [HealthSource] {
+        let sorted = sources.sorted {
+            let comparison = $0.name.localizedCaseInsensitiveCompare($1.name)
+            if comparison != .orderedSame { return comparison == .orderedAscending }
+            if $0.identifier != $1.identifier { return $0.identifier < $1.identifier }
+            return $0.name < $1.name
+        }
+        var identifiers = Set<String>()
+        return sorted.filter { identifiers.insert($0.identifier).inserted }
     }
 }
 
