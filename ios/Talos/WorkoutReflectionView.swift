@@ -133,7 +133,7 @@ private struct WorkoutReflectionEditSheet: View {
     @Environment(ClubAccount.self) private var account
 
     var body: some View {
-        if let session = account.session {
+        if account.sessionID == sessionID, let session = account.session, session.user.role == "athlete" {
             WorkoutReflectionPicker(title: "reflection.afterPrompt", choices: WorkoutReflection.After.allCases,
                                     selected: entry.after, label: afterText, previous: nil) { choice in
                 try requireReflectionSession(account, sessionID)
