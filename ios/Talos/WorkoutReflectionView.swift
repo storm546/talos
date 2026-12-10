@@ -96,19 +96,52 @@ struct WorkoutReflectionAfterSection: View {
 @MainActor
 struct WorkoutReflectionHistoryView: View {
     @Environment(ClubAccount.self) private var account
+    @State private var edited: WorkoutReflection?
 
     var body: some View {
         List {
             if let session = account.session, session.user.role == "athlete" {
-                WorkoutReflectionHistorySection(range: nil, session: session, sessionID: account.sessionID)
+                WorkoutReflectionHistorySection(range: nil, session: session, sessionID: account.sessionID, edited: $edited)
                     .id(account.sessionID)
             } else {
                 workoutReflectionText("reflection.athleteRequired")
             }
         }
+        .workoutReflectionEditor($edited, sessionID: account.sessionID)
         .navigationTitle(workoutReflectionText("reflection.history"))
         .navigationBarTitleDisplayMode(.inline)
         .privacySensitive()
+    }
+}
+
+extension View {
+    /// Presents the after-training editor from a list-level ancestor so the sheet
+    /// survives lazy row creation and recycling inside the history list.
+    @MainActor
+    func workoutReflectionEditor(_ edited: Binding<WorkoutReflection?>, sessionID: UUID) -> some View {
+        sheet(item: edited) { entry in
+            WorkoutReflectionEditSheet(entry: entry, sessionID: sessionID)
+        }
+    }
+}
+
+@MainActor
+private struct WorkoutReflectionEditSheet: View {
+    let entry: WorkoutReflection
+    let sessionID: UUID
+
+    @Environment(ClubAccount.self) private var account
+
+    var body: some View {
+        if let session = account.session {
+            WorkoutReflectionPicker(title: "reflection.afterPrompt", choices: WorkoutReflection.After.allCases,
+                                    selected: entry.after, label: afterText, previous: nil) { choice in
+                try requireReflectionSession(account, sessionID)
+                let journal = WorkoutReflectionStore.journal
+                if let choice { try journal.edit(entry.id, feeling: choice, session: session) }
+                else { try journal.remove(entry.id, session: session) }
+            }
+        }
     }
 }
 
@@ -117,13 +150,13 @@ struct WorkoutReflectionHistorySection: View {
     let range: WeekRange?
     let session: ClubSession
     let sessionID: UUID
+    @Binding var edited: WorkoutReflection?
 
     @Environment(ClubAccount.self) private var account
     @Environment(\.locale) private var locale
     @State private var entries: [WorkoutReflection]?
     @State private var loadFailed = false
     @State private var clearFailed = false
-    @State private var edited: WorkoutReflection?
     @State private var confirmClear = false
 
     private var journal: WorkoutReflectionJournal { WorkoutReflectionStore.journal }
@@ -162,14 +195,6 @@ struct WorkoutReflectionHistorySection: View {
         }
         .privacySensitive()
         .task(id: journal.revision(for: session)) { load() }
-        .sheet(item: $edited) { entry in
-            WorkoutReflectionPicker(title: "reflection.afterPrompt", choices: WorkoutReflection.After.allCases,
-                                    selected: entry.after, label: afterText, previous: nil) { choice in
-                try requireReflectionSession(account, sessionID)
-                if let choice { try journal.edit(entry.id, feeling: choice, session: session) }
-                else { try journal.remove(entry.id, session: session) }
-            }
-        }
         .alert(workoutReflectionText("reflection.clear"), isPresented: $confirmClear) {
             Button(role: .destructive) { clear() } label: { workoutReflectionText("reflection.delete") }
             Button(role: .cancel) {} label: { workoutReflectionText("reflection.cancel") }
