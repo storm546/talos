@@ -61,6 +61,7 @@ private struct TalosTabs: View {
         .tint(scheme == .dark ? Color(red: 1, green: 0.83, blue: 0) : Color(red: 0.48, green: 0.35, blue: 0))
         .onChange(of: account.sessionID, initial: true) { _, _ in
             OutdoorCardioRecorder.shared.selectSession(account)
+            PhoneWalkRecorder.shared.select(owner: account.session?.owner, session: account.sessionID)
             resetForSession()
         }
         .onOpenURL { url in

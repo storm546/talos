@@ -19,5 +19,15 @@ final class OutdoorCardioUITests: XCTestCase {
         XCTAssertTrue(walking.isSelected)
         XCTAssertFalse(app.buttons["cardio-stop"].exists)
         XCTAssertFalse(app.buttons["cardio-save"].exists)
+
+        app.buttons["phone-walk-link"].tap()
+        XCTAssertTrue(app.navigationBars["Walk with iPhone"].waitForExistence(timeout: 8))
+        let choices = [
+            app.buttons["phone-walk-start"], app.buttons["phone-walk-finish"],
+            app.staticTexts["Step counting is unavailable on this device."],
+            app.staticTexts["Motion & Fitness access is blocked for Talos."]
+        ]
+        XCTAssertTrue(choices.contains { $0.exists })
+        XCTAssertFalse(app.buttons["cardio-start"].exists)
     }
 }

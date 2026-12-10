@@ -47,6 +47,7 @@ targets:
     info:
       path: build/TalosInfo.plist
       properties:
+        NSMotionUsageDescription: Talos uses the iPhone step counter to count steps during a walk you start.
         UIBackgroundModes: [location]
         CFBundleURLTypes:
           - CFBundleTypeRole: Editor

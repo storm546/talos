@@ -18,6 +18,10 @@ struct OutdoorCardioView: View {
 
     var body: some View {
         List {
+            Section {
+                NavigationLink { PhoneWalkView() } label: { outdoorCardioText("phoneWalk.title") }
+                    .accessibilityIdentifier("phone-walk-link")
+            } footer: { outdoorCardioText("phoneWalk.entry") }
             if recorder.sessionID == account.sessionID {
                 if recorder.isRecording {
                     active

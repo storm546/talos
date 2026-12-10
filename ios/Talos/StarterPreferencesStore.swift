@@ -128,6 +128,7 @@ enum StarterPreferencesStore {
             return false
         }
         UserDefaults.standard.removeObject(forKey: legacyKey(owner))
+        guard PhoneWalkRecorder.shared.erase(owner: owner) else { return false }
         EverydayPlan.clear(owner: owner)
         HealthPublisherPreference.save(nil, owner: owner)
         return true
