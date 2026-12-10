@@ -2,117 +2,150 @@ import XCTest
 
 final class StarterPreferencesUITests: XCTestCase {
     @MainActor
-    func testGuestChoiceSurvivesRelaunchAndClearRemovesIt() {
+    func testGuestChoiceSurvivesRelaunchAndClearRemovesIt() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-app.language", "en"]
 
-        // The saved topic is the only one that should be on; the label is the localized topic name.
-        let asthma = { app.switches["Asthma"] }
+        let asthma = app.switches["starter-preferences-topic-asthma"].firstMatch
 
-        openPreferences(in: app)
         addTeardownBlock { @MainActor in
-            self.terminateIfRunning(app)
+            try self.terminateIfRunning(app)
         }
-        XCTAssertTrue(asthma().waitForExistence(timeout: 5))
-        if asthma().value as? String == "1" { asthma().tap() }
-        asthma().tap()
-        XCTAssertEqual(asthma().value as? String, "1")
-        app.buttons["starter-preferences-save"].tap()
-        XCTAssertTrue(app.staticTexts["Saved on this phone."].waitForExistence(timeout: 5))
+        try openPreferences(in: app)
+        try reveal(asthma, in: app)
+        if asthma.value as? String == "1" { try toggle(asthma, to: "0") }
+        try toggle(asthma, to: "1")
+        try savePreferences(in: app)
 
-        app.terminate()
-        openPreferences(in: app)
-        XCTAssertTrue(asthma().waitForExistence(timeout: 5))
-        XCTAssertEqual(asthma().value as? String, "1", "The saved topic must be restored after relaunch.")
+        try terminateIfRunning(app)
+        try openPreferences(in: app)
+        try reveal(asthma, in: app)
+        try requireValue("1", for: asthma, "The saved topic must be restored after relaunch.")
 
-        clearPreferences(in: app)
-        XCTAssertTrue(asthma().waitForExistence(timeout: 5))
-        XCTAssertEqual(asthma().value as? String, "0")
+        try clearPreferences(in: app)
+        try reveal(asthma, in: app, towardTop: true)
+        try requireValue("0", for: asthma, "Clearing must switch off the saved topic.")
 
-        app.terminate()
-        openPreferences(in: app)
-        XCTAssertTrue(asthma().waitForExistence(timeout: 5))
-        XCTAssertEqual(asthma().value as? String, "0", "Clearing must stay cleared after relaunch.")
+        try terminateIfRunning(app)
+        try openPreferences(in: app)
+        try reveal(asthma, in: app)
+        try requireValue("0", for: asthma, "Clearing must stay cleared after relaunch.")
     }
 
     @MainActor
-    func testGuestSimpleTodayRemembersMealChoiceUntilUndo() {
+    func testGuestSimpleTodayRemembersMealChoiceUntilUndo() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-app.language", "en"]
-        let simpleToday = app.switches["Simple Today screen"]
-        let save = app.buttons["starter-preferences-save"]
+        let simpleToday = app.switches["starter-preferences-simple-today"].firstMatch
         let today = app.tabBars.buttons["Today"]
         let food = app.buttons["today-starter-food"]
         let pick = app.buttons["starter-food-pick"]
         let undo = app.buttons["starter-food-undo"]
 
-        openPreferences(in: app)
-        clearPreferences(in: app)
         addTeardownBlock { @MainActor in
-            guard app.state == .runningForeground else { return }
-            defer { self.terminateIfRunning(app) }
-            app.terminate()
-            self.openPreferences(in: app)
-            self.clearPreferences(in: app)
-            today.tap()
+            try self.terminateIfRunning(app)
+        }
+        try openPreferences(in: app)
+        try clearPreferences(in: app)
+        try reveal(simpleToday, in: app, towardTop: true)
+        try requireValue("0", for: simpleToday, "Clearing must switch off Simple Today.")
+        try toggle(simpleToday, to: "1")
+        addTeardownBlock { @MainActor in
+            try self.terminateIfRunning(app)
+            try self.openPreferences(in: app)
+            try self.clearPreferences(in: app)
+            try self.tap(today)
             XCTAssertTrue(app.buttons["Strength toolkit"].waitForExistence(timeout: 5))
         }
 
-        for _ in 0..<4 where !simpleToday.isHittable { app.swipeDown() }
-        XCTAssertEqual(simpleToday.value as? String, "0")
-        simpleToday.tap()
-        XCTAssertEqual(simpleToday.value as? String, "1")
-        for _ in 0..<4 where !save.isHittable { app.swipeUp() }
-        save.tap()
-        XCTAssertTrue(app.staticTexts["Saved on this phone."].waitForExistence(timeout: 5))
+        try savePreferences(in: app)
 
-        today.tap()
-        XCTAssertTrue(food.waitForExistence(timeout: 8))
-        food.tap()
-        XCTAssertTrue(pick.waitForExistence(timeout: 5))
-        pick.tap()
+        try tap(today)
+        try tap(food)
+        try tap(pick)
 
-        XCTAssertTrue(food.waitForExistence(timeout: 5))
-        food.tap()
-        XCTAssertTrue(app.staticTexts["You picked a meal for today."].waitForExistence(timeout: 5))
-        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        try tap(food)
+        let chosen = app.staticTexts["You picked a meal for today."]
+        _ = try XCTUnwrap(chosen.waitForExistence(timeout: 5) ? chosen : nil,
+                          "The chosen meal must appear when the sheet reopens.")
         XCTAssertFalse(pick.exists)
-        undo.tap()
+        try tap(undo)
 
-        XCTAssertTrue(food.waitForExistence(timeout: 5))
-        food.tap()
+        try tap(food)
         XCTAssertTrue(pick.waitForExistence(timeout: 5))
         XCTAssertFalse(undo.exists)
     }
 
     @MainActor
-    private func terminateIfRunning(_ app: XCUIApplication) {
+    private func terminateIfRunning(_ app: XCUIApplication) throws {
         let state = app.state
         guard state != .notRunning, state != .unknown else { return }
         app.terminate()
-        XCTAssertTrue(app.wait(for: .notRunning, timeout: 10), "Talos must stop before the next test.")
+        _ = try XCTUnwrap(app.wait(for: .notRunning, timeout: 10) ? app : nil,
+                          "Talos must stop before the next launch.")
     }
 
     @MainActor
-    private func openPreferences(in app: XCUIApplication) {
+    private func openPreferences(in app: XCUIApplication) throws {
         app.launch()
-        let profile = app.tabBars.buttons["Profile"]
-        XCTAssertTrue(profile.waitForExistence(timeout: 10))
-        profile.tap()
+        try tap(app.tabBars.buttons["Profile"])
         let entry = app.buttons["profile-starter-preferences"]
-        for _ in 0..<4 where !entry.exists { app.swipeUp() }
-        XCTAssertTrue(entry.waitForExistence(timeout: 8))
+        try reveal(entry, in: app)
         entry.tap()
-        XCTAssertTrue(app.buttons["starter-preferences-save"].waitForExistence(timeout: 8))
+        let title = app.navigationBars["Get started"]
+        _ = try XCTUnwrap(title.waitForExistence(timeout: 8) ? title : nil, "Get started must open.")
     }
 
     @MainActor
-    private func clearPreferences(in app: XCUIApplication) {
+    private func savePreferences(in app: XCUIApplication) throws {
+        let save = app.buttons["starter-preferences-save"]
+        try reveal(save, in: app)
+        save.tap()
+        try reveal(app.staticTexts["Saved on this phone."], in: app)
+    }
+
+    @MainActor
+    private func clearPreferences(in app: XCUIApplication) throws {
         let clear = app.buttons["starter-preferences-clear"]
-        for _ in 0..<4 where !clear.isHittable { app.swipeUp() }
+        try reveal(clear, in: app)
         clear.tap()
         let confirm = app.buttons["Clear"]
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-        confirm.tap()
+        try tap(confirm)
+        _ = try XCTUnwrap(confirm.wait(for: \.exists, toEqual: false, timeout: 5) ? true : nil,
+                          "The clear confirmation must close.")
+    }
+
+    @MainActor
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication, towardTop: Bool = false) throws {
+        let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+        let upper = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        let start = towardTop ? upper : lower
+        let end = towardTop ? lower : upper
+        for _ in 0..<6 {
+            if element.exists && element.isHittable { return }
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
+        _ = try XCTUnwrap(element.exists && element.isHittable ? element : nil, "Could not reach \(element).")
+    }
+
+    @MainActor
+    private func tap(_ element: XCUIElement) throws {
+        _ = try XCTUnwrap(element.wait(for: \.isHittable, toEqual: true, timeout: 8) ? element : nil,
+                          "Could not tap \(element).")
+        element.tap()
+    }
+
+    @MainActor
+    private func toggle(_ control: XCUIElement, to value: String) throws {
+        // SwiftUI can expose the whole Form row. Tap the switch at its trailing edge.
+        control.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+            .withOffset(CGVector(dx: -26, dy: 0)).tap()
+        try requireValue(value, for: control, "The switch must change to \(value).")
+    }
+
+    @MainActor
+    private func requireValue(_ value: String, for element: XCUIElement, _ message: String) throws {
+        let expected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: element)
+        _ = try XCTUnwrap(XCTWaiter.wait(for: [expected], timeout: 5) == .completed ? true : nil, message)
     }
 }
