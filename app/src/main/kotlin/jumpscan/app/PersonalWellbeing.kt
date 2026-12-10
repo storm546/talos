@@ -9,7 +9,6 @@ import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.Spinner
 import org.json.JSONObject
-import java.time.Clock
 import java.time.LocalDate
 import java.util.Locale
 
@@ -24,9 +23,6 @@ internal data class WellbeingPattern(val lowDays: Int, val goodDays: Int, val lo
 private const val WELLBEING_KEY = "wellbeing_days"
 internal const val WELLBEING_KEEP = 42
 
-/** Replaceable in tests; production uses the device clock. */
-internal var wellbeingClock: Clock = Clock.systemDefaultZone()
-
 internal fun parseWellbeing(raw: String?): Map<LocalDate, WellbeingDay> = runCatching {
     val json = JSONObject(raw ?: return emptyMap())
     json.keys().asSequence().mapNotNull { key ->
@@ -36,9 +32,9 @@ internal fun parseWellbeing(raw: String?): Map<LocalDate, WellbeingDay> = runCat
     }.toMap()
 }.getOrDefault(emptyMap())
 
-/** One row per date, newest 42 kept. */
-internal fun trimWellbeing(days: Map<LocalDate, WellbeingDay>): Map<LocalDate, WellbeingDay> =
-    days.entries.sortedByDescending { it.key }.take(WELLBEING_KEEP).associate { it.key to it.value }
+/** Retain the last six calendar weeks, including today. Missing dates do not extend retention. */
+internal fun trimWellbeing(days: Map<LocalDate, WellbeingDay>, today: LocalDate): Map<LocalDate, WellbeingDay> =
+    days.filterKeys { it in today.minusDays(WELLBEING_KEEP - 1L)..today }
 
 internal fun encodeWellbeing(days: Map<LocalDate, WellbeingDay>): String {
     val json = JSONObject()
@@ -70,19 +66,24 @@ internal fun summarizeWellbeing(days: Map<LocalDate, WellbeingDay>, today: Local
     return WellbeingSummary(if (week.isEmpty()) null else week.average(), week.size, pattern)
 }
 
-internal fun android.content.Context.wellbeingDays(): Map<LocalDate, WellbeingDay> =
-    parseWellbeing(starterStore().getString(WELLBEING_KEY, null))
+internal fun android.content.Context.wellbeingDays(today: LocalDate = LocalDate.now()): Map<LocalDate, WellbeingDay> {
+    val store = starterStore()
+    val days = parseWellbeing(store.getString(WELLBEING_KEY, null))
+    val recent = trimWellbeing(days, today)
+    if (recent.size != days.size) store.edit().putString(WELLBEING_KEY, encodeWellbeing(recent)).apply()
+    return recent
+}
 
 /** Returns false (and writes nothing) when the day is outside the editable week or nothing was chosen. */
 internal fun android.content.Context.saveWellbeing(day: LocalDate, value: WellbeingDay, today: LocalDate): Boolean {
-    if (!wellbeingEditable(day, today) || (value.sleep == 0 && value.energy == 0)) return false
-    starterStore().edit().putString(WELLBEING_KEY, encodeWellbeing(trimWellbeing(wellbeingDays() + (day to value)))).apply()
+    if (!wellbeingEditable(day, today) || value.sleep !in 0..5 || value.energy !in 0..5 || (value.sleep == 0 && value.energy == 0)) return false
+    starterStore().edit().putString(WELLBEING_KEY, encodeWellbeing(wellbeingDays(today) + (day to value))).apply()
     return true
 }
 
 internal fun android.content.Context.removeWellbeing(day: LocalDate, today: LocalDate): Boolean {
     if (!wellbeingEditable(day, today)) return false
-    starterStore().edit().putString(WELLBEING_KEY, encodeWellbeing(wellbeingDays() - day)).apply()
+    starterStore().edit().putString(WELLBEING_KEY, encodeWellbeing(wellbeingDays(today) - day)).apply()
     return true
 }
 
@@ -95,7 +96,7 @@ internal fun MainActivity.personalWellbeingCard(parent: LinearLayout) {
     section(R.string.wb_title, panel)
     text(getString(R.string.wb_intro), 14, parent = panel)
     val live = { owner == todayAccount() }
-    val today = { LocalDate.now(wellbeingClock) }
+    val today = { LocalDate.now() }
     val days = (0L..6L).map { today().minusDays(it) }
     val start = today()
     val summary = text("", 15, parent = panel).apply { tag = "wellbeing-summary" }

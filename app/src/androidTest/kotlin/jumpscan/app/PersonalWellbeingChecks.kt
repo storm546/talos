@@ -24,18 +24,16 @@ internal fun personalWellbeingChecks(test: Instrumentation) {
 
     check(wellbeingEditable(d(6), today) && !wellbeingEditable(d(7), today) && !wellbeingEditable(today.plusDays(1), today)) { "editable window" }
     val many = (0L..60L).associate { d(it) to WellbeingDay(3, 3) }
-    check(trimWellbeing(many).size == 42 && d(41) in trimWellbeing(many) && d(42) !in trimWellbeing(many)) { "keep 42" }
+    check(trimWellbeing(many, today).size == 42 && d(41) in trimWellbeing(many, today) && d(42) !in trimWellbeing(many, today)) { "keep 42" }
+    check(trimWellbeing(mapOf(d(70) to WellbeingDay(3, 3)), today).isEmpty()) { "sparse old data expires" }
     check(parseWellbeing(encodeWellbeing(both)) == both) { "round trip" }
 
     val store = context.starterStore()
-    val before = store.all.toMap()
-    try {
+    withTestPreferences(store) {
         context.clearWellbeing()
         check(context.saveWellbeing(d(1), WellbeingDay(2, 0), today) && context.saveWellbeing(d(1), WellbeingDay(0, 5), today)) { "save" }
-        check(context.wellbeingDays() == mapOf(d(1) to WellbeingDay(0, 5))) { "correction replaces the day" }
+        check(context.wellbeingDays(today) == mapOf(d(1) to WellbeingDay(0, 5))) { "correction replaces the day" }
         check(!context.saveWellbeing(d(8), WellbeingDay(3, 3), today) && !context.saveWellbeing(d(1), WellbeingDay(), today)) { "guards" }
-        check(context.removeWellbeing(d(1), today) && context.wellbeingDays().isEmpty()) { "remove" }
-    } finally {
-        store.edit().clear().apply { before.forEach { (k, v) -> if (v is String) putString(k, v) } }.commit()
+        check(context.removeWellbeing(d(1), today) && context.wellbeingDays(today).isEmpty()) { "remove" }
     }
 }
