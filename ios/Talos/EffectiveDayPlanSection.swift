@@ -22,6 +22,8 @@ struct EffectiveDayPlanSection: View {
     @State private var changeFailed = false
     @State private var saving = false
     @State private var revision = 0
+    @State private var lighterSuggestion: AdaptiveWorkout.Suggestion?
+    @State private var paused = false
 
     private var day: String { talosDay(date) }
     private var language: String { locale.language.languageCode?.identifier == "bg" ? "bg" : "en" }
@@ -35,6 +37,25 @@ struct EffectiveDayPlanSection: View {
                 if snapshot.offline {
                     planText("dayPlan.offline").foregroundStyle(.secondary)
                     Button { revision += 1 } label: { planText("dayPlan.retry") }
+                }
+                if let lighterSuggestion, !snapshot.offline, plan.mode == nil, plan.plans.count == 1 {
+                    VStack(alignment: .leading, spacing: 6) {
+                        let evidence = lighterSuggestion.evidenceDay
+                        workoutReflectionText("adaptive.suggest \(evidence)")
+                        Button { save(.lighter, reason: .tired, day: plan.day) } label: {
+                            workoutReflectionText("adaptive.lighter").frame(minHeight: 44)
+                        }
+                        Button { dismiss(lighterSuggestion) } label: {
+                            workoutReflectionText("adaptive.keep").frame(minHeight: 44)
+                        }
+                        Button { setPaused(true, plan) } label: {
+                            workoutReflectionText("adaptive.pause").frame(minHeight: 44)
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("adaptive-suggestion")
+                } else if paused, plan.mode == nil {
+                    Button { setPaused(false, plan) } label: { workoutReflectionText("adaptive.resume") }
                 }
                 if plan.mode == .rest {
                     planText("dayPlan.rest")
@@ -122,6 +143,7 @@ struct EffectiveDayPlanSection: View {
             guard !Task.isCancelled, account.sessionID == sessionID, selected == request else { return }
             try? cache.saveDayPlan(result, for: scope, version: version)
             snapshot = LoadedPlan(plan: result, request: selected, offline: false)
+            refreshSuggestion(result)
             loaded(result, false)
         } catch {
             guard !Task.isCancelled, account.sessionID == sessionID, selected == request else { return }
@@ -138,6 +160,30 @@ struct EffectiveDayPlanSection: View {
             if error as? ClubError == .http(403), cache.loadDayPlan(scope) != nil { cache.invalidate(for: session) }
             loadFailed = true
         }
+    }
+
+    private func refreshSuggestion(_ plan: EffectiveDayPlan) {
+        let journal = WorkoutReflectionStore.journal
+        guard plan.mode == nil, plan.plans.count == 1, let workout = plan.plans.first,
+              let history = try? journal.entries(for: session), let isPaused = try? journal.isPaused(session: session),
+              let hidden = try? journal.dismissed(session: session) else {
+            lighterSuggestion = nil
+            return
+        }
+        paused = isPaused
+        lighterSuggestion = AdaptiveWorkout.suggestion(planExerciseIDs: workout.items.map(\.exerciseId), day: plan.day,
+                                                       history: history, dismissed: hidden, paused: isPaused,
+                                                       hasAdjustment: false, hasActiveDraft: false)
+    }
+
+    private func dismiss(_ suggestion: AdaptiveWorkout.Suggestion) {
+        try? WorkoutReflectionStore.journal.dismiss(suggestion.evidenceID, session: session)
+        lighterSuggestion = nil
+    }
+
+    private func setPaused(_ value: Bool, _ plan: EffectiveDayPlan) {
+        try? WorkoutReflectionStore.journal.setPaused(value, session: session)
+        refreshSuggestion(plan)
     }
 
     private func save(_ choice: EffectiveDayPlan.Mode?, reason: EffectiveDayPlan.Reason?, day selectedDay: String) {

@@ -89,6 +89,63 @@ final class WorkoutReflectionTests: XCTestCase, @unchecked Sendable {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
+    func testLighterSuggestionNeedsRecentTooHardMatchAndRespectsChoices() throws {
+        func entry(_ day: Int, _ feeling: WorkoutReflection.After) throws -> WorkoutReflection {
+            WorkoutReflection(workout: try XCTUnwrap(draft(at: Double(day) * 86_400).reflectionWorkout(completedOnly: true)),
+                              after: feeling)
+        }
+        let hard = try entry(10, .tooHard)
+        let target = "1970-01-20"
+        func ask(_ history: [WorkoutReflection], day: String = target, dismissed: Set<UUID> = [], paused: Bool = false,
+                 adjusted: Bool = false, drafting: Bool = false) -> AdaptiveWorkout.Suggestion? {
+            AdaptiveWorkout.suggestion(planExerciseIDs: [1, 2], day: day, history: history, dismissed: dismissed,
+                                       paused: paused, hasAdjustment: adjusted, hasActiveDraft: drafting)
+        }
+        XCTAssertEqual(ask([hard])?.evidenceDay, hard.workout.day)
+        XCTAssertNil(ask([hard], day: "1970-02-08"), "29 days old is outside the window")
+        XCTAssertNotNil(ask([hard], day: "1970-02-07"))
+        XCTAssertNil(ask([hard], day: hard.workout.day), "Same day is not prior")
+        XCTAssertNil(ask([hard, try entry(15, .manageable)]), "A newer calmer response supersedes")
+        XCTAssertNil(ask([hard, try entry(15, .easy)]))
+        XCTAssertNotNil(ask([try entry(15, .manageable), try entry(16, .tooHard)]))
+        XCTAssertNil(ask([hard], dismissed: [hard.id]))
+        XCTAssertNil(ask([hard], paused: true))
+        XCTAssertNil(ask([hard], adjusted: true), "An explicit adjustment is never overwritten")
+        XCTAssertNil(ask([hard], drafting: true), "An active draft is never overwritten")
+        XCTAssertNil(AdaptiveWorkout.suggestion(planExerciseIDs: [2, 1], day: target, history: [hard], dismissed: [],
+                                                paused: false, hasAdjustment: false, hasActiveDraft: false))
+
+        var legacy = try JSONSerialization.jsonObject(with: JSONEncoder().encode(hard)) as? [String: Any] ?? [:]
+        var workout = legacy["workout"] as? [String: Any] ?? [:]
+        workout.removeValue(forKey: "exerciseIDs")
+        legacy["workout"] = workout
+        let old = try JSONDecoder().decode(WorkoutReflection.self, from: JSONSerialization.data(withJSONObject: legacy))
+        XCTAssertNil(old.workout.exerciseIDs)
+        XCTAssertNil(ask([old]), "History without exercise IDs stays unknown")
+    }
+
+    func testPauseAndDismissalPersistPerAccountAndFollowForget() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let owner = try session(id: 1)
+        let file = directory.appendingPathComponent("history.json")
+        let store = WorkoutReflectionJournal { _ in file }
+        let workout = try XCTUnwrap(draft(at: 86_400).reflectionWorkout(completedOnly: true))
+        try store.save(.tooHard, for: workout, session: owner)
+        try store.dismiss(workout.id, session: owner)
+        try store.setPaused(true, session: owner)
+        let reopened = WorkoutReflectionJournal { _ in file }
+        XCTAssertEqual(try reopened.dismissed(session: owner), [workout.id])
+        XCTAssertTrue(try reopened.isPaused(session: owner))
+        XCTAssertThrowsError(try reopened.isPaused(session: session(id: 2)))
+        try reopened.remove(workout.id, session: owner)
+        XCTAssertTrue(try reopened.dismissed(session: owner).isEmpty)
+        XCTAssertTrue(try reopened.isPaused(session: owner), "Pause outlives removing a response")
+        try reopened.clear(session: owner)
+        XCTAssertFalse(try reopened.isPaused(session: owner))
+    }
+
     private func draft(at epochSeconds: TimeInterval) -> StrengthWorkoutDraft {
         var workout = StrengthWorkoutDraft(title: "Lift", now: Date(timeIntervalSince1970: epochSeconds), timeZone: .gmt)
         for id in [1, 2] {

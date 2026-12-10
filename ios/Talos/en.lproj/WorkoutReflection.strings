@@ -23,3 +23,8 @@
 "reflection.cancel" = "Cancel";
 "reflection.retry" = "Try again";
 "reflection.storageFailed" = "Talos couldn't access your workout reflections.";
+"adaptive.suggest %@" = "Your last matching workout on %@ felt too hard. Try a lighter version today?";
+"adaptive.lighter" = "Make today lighter";
+"adaptive.keep" = "Keep the plan";
+"adaptive.pause" = "Stop suggesting";
+"adaptive.resume" = "Resume lighter-day suggestions";

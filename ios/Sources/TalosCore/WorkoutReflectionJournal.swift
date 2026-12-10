@@ -11,6 +11,8 @@ public final class WorkoutReflectionJournal {
     private struct History: Codable {
         let owner: String
         var entries: [WorkoutReflection]
+        var paused: Bool?
+        var dismissed: [UUID]?
     }
 
     public enum JournalError: Error, Equatable {
@@ -27,40 +29,60 @@ public final class WorkoutReflectionJournal {
     public func revision(for session: ClubSession) -> Int { revisions[session.owner] ?? 0 }
 
     public func entries(for session: ClubSession) throws -> [WorkoutReflection] {
+        try history(session).entries
+    }
+
+    public func isPaused(session: ClubSession) throws -> Bool { try history(session).paused == true }
+
+    public func dismissed(session: ClubSession) throws -> Set<UUID> { Set(try history(session).dismissed ?? []) }
+
+    public func setPaused(_ paused: Bool, session: ClubSession) throws {
+        var current = try history(session)
+        current.paused = paused ? true : nil
+        try write(current, for: session)
+    }
+
+    public func dismiss(_ evidence: UUID, session: ClubSession) throws {
+        var current = try history(session)
+        current.dismissed = Array(Set(current.dismissed ?? []).union([evidence]))
+        try write(current, for: session)
+    }
+
+    private func history(_ session: ClubSession) throws -> History {
         do {
             let data = try Data(contentsOf: file(session))
             let history = try JSONDecoder().decode(History.self, from: data)
             guard history.owner == session.owner else { throw JournalError.wrongAccount }
-            return history.entries
+            return history
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
-            return []
+            return History(owner: session.owner, entries: [])
         }
     }
 
     public func save(_ feeling: WorkoutReflection.After, for workout: WorkoutReflection.Workout,
                      session: ClubSession) throws {
-        var history = try entries(for: session)
-        history.removeAll { $0.id == workout.id }
-        history.append(WorkoutReflection(workout: workout, after: feeling))
+        var history = try history(session)
+        history.entries.removeAll { $0.id == workout.id }
+        history.entries.append(WorkoutReflection(workout: workout, after: feeling))
         try write(history, for: session)
     }
 
     public func edit(_ id: UUID, feeling: WorkoutReflection.After, session: ClubSession) throws {
-        var history = try entries(for: session)
-        guard let index = history.firstIndex(where: { $0.id == id }) else { throw JournalError.missingEntry }
-        history[index] = WorkoutReflection(workout: history[index].workout, after: feeling)
+        var history = try history(session)
+        guard let index = history.entries.firstIndex(where: { $0.id == id }) else { throw JournalError.missingEntry }
+        history.entries[index] = WorkoutReflection(workout: history.entries[index].workout, after: feeling)
         try write(history, for: session)
     }
 
     public func remove(_ id: UUID, session: ClubSession) throws {
-        var history = try entries(for: session)
-        let previousCount = history.count
-        history.removeAll { $0.id == id }
-        if history.count != previousCount { try write(history, for: session) }
+        var history = try history(session)
+        let previousCount = history.entries.count
+        history.entries.removeAll { $0.id == id }
+        if history.entries.count != previousCount { try write(history, for: session) }
     }
 
     public func clear(session: ClubSession) throws {
-        _ = try entries(for: session)
+        _ = try history(session)
         do {
             try FileManager.default.removeItem(at: file(session))
         } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {
@@ -74,13 +96,17 @@ public final class WorkoutReflectionJournal {
         return try fileForSession(session)
     }
 
-    private func write(_ entries: [WorkoutReflection], for session: ClubSession) throws {
-        if entries.isEmpty {
+    private func write(_ current: History, for session: ClubSession) throws {
+        if current.entries.isEmpty && current.paused != true {
             try clear(session: session)
             return
         }
-        let ordered = entries.sorted { $0.workout.startedAt > $1.workout.startedAt }
-        let history = History(owner: session.owner, entries: Array(ordered.prefix(30)))
+        let ordered = current.entries.sorted { $0.workout.startedAt > $1.workout.startedAt }
+        let kept = Array(ordered.prefix(30))
+        let ids = Set(kept.map(\.id))
+        let live = (current.dismissed ?? []).filter(ids.contains)
+        let history = History(owner: session.owner, entries: kept, paused: current.paused,
+                              dismissed: live.isEmpty ? nil : live)
         #if os(iOS)
         let protection: Data.WritingOptions = [.atomic, .completeFileProtection]
         #else
