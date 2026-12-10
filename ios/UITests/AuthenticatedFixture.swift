@@ -54,9 +54,9 @@ struct AuthenticatedFixture {
         let configuredServer = serverField.value as? String
         _ = try XCTUnwrap(configuredServer == server ? configuredServer : nil,
                           "Credentials must go to the disposable fixture.")
-        let email = app.textFields["Email"]
-        email.tap()
-        email.typeText(email ?? "athlete\(athlete)@demo.test")
+        let emailField = app.textFields["Email"]
+        emailField.tap()
+        emailField.typeText(email ?? "athlete\(athlete)@demo.test")
         let password = app.secureTextFields["Password"]
         password.tap()
         password.typeText("demo1234")
