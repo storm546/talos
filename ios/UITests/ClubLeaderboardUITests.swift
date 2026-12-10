@@ -15,7 +15,7 @@ final class ClubLeaderboardUITests: XCTestCase {
 
         let choice = app.buttons["leaderboard-opt-in"]
         let blocked = app.staticTexts["Your coach must confirm before you appear because you are under 18."]
-        _ = try XCTUnwrap(choice.waitForExistence(timeout: 12) ? choice : nil)
+        try revealOptIn(choice, in: app)
         XCTAssertFalse(choice.isSelected)
         try fixture.tap(choice)
         XCTAssertTrue(blocked.waitForExistence(timeout: 12))
@@ -25,6 +25,7 @@ final class ClubLeaderboardUITests: XCTestCase {
         app.terminate()
         app.launch()
         try app.open(XCTUnwrap(URL(string: "talos://tool/leaderboard")))
+        try revealOptIn(choice, in: app)
         XCTAssertTrue(blocked.waitForExistence(timeout: 12))
         XCTAssertTrue(choice.isSelected)
         try fixture.tap(choice)
@@ -34,5 +35,16 @@ final class ClubLeaderboardUITests: XCTestCase {
         )
         XCTAssertEqual(XCTWaiter.wait(for: [optedOut], timeout: 12), .completed)
         XCTAssertFalse(blocked.exists)
+    }
+
+    @MainActor
+    private func revealOptIn(_ choice: XCUIElement, in app: XCUIApplication) throws {
+        _ = try XCTUnwrap(choice.waitForExistence(timeout: 12) ? choice : nil)
+        let list = app.collectionViews.containing(.button, identifier: "leaderboard-opt-in").firstMatch
+        let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+        let end = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
+        for _ in 0..<4 where !choice.isHittable {
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0)
+        }
     }
 }
