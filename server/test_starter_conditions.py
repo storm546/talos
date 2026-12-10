@@ -100,6 +100,20 @@ def test_matching_gates_the_provider_and_shares_the_assistant_quota(api, auth, p
     assert len(requests) == 1
 
 
+def test_capability_check_reports_adult_athletes_only_without_calling_the_model(api, auth, provider):
+    client, path = api
+    requests, _ = provider
+    assert client.get(PATH).status_code == 401
+    assert client.get(PATH, headers=auth("coach")).status_code == 403
+    adult = client.get(PATH, headers=auth("athlete1"))
+    assert adult.status_code == 200 and adult.json() == {"available": True}
+    minor = client.get(PATH, headers=auth("athlete7"))
+    assert minor.status_code == 200 and minor.json() == {"available": False}
+    assert not requests
+    with main.database(path) as db:
+        assert db.execute("SELECT COUNT(*) FROM assistant_requests").fetchone()[0] == 0
+
+
 def test_invalid_input_never_reaches_model_or_echoes_private_fields(api, auth, provider):
     client, _ = api
     requests, _ = provider

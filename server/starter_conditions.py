@@ -50,6 +50,11 @@ def install(app, h):
         def nonblank(cls, value):
             return assistant_api.utf8_text(value).strip()
 
+    @app.get(PATH)
+    def capability(user=Depends(h.current_user)):
+        h.require_role(user, "athlete")
+        return {"available": not user["under_18"]}
+
     @app.post(PATH)
     def match(body: MatchRequest, user=Depends(h.current_user), db=Depends(h.get_db)):
         h.require_role(user, "athlete")
