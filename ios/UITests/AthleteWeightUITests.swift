@@ -11,22 +11,24 @@ final class AthleteWeightUITests: XCTestCase {
         try fixture.signIn(athlete: 3, name: "Иван Николов")
 
         let link = app.buttons["profile-athlete-weight"]
-        XCTAssertTrue(link.waitForExistence(timeout: 8))
-        tap(link, in: app)
+        guard require(link, "profile-athlete-weight", in: app) else { return }
+        link.tap()
+
         let addWeight = app.buttons["athlete-weight-add"]
-        XCTAssertTrue(addWeight.waitForExistence(timeout: 8))
-        tap(addWeight, in: app)
+        guard require(addWeight, "athlete-weight-add", in: app) else { return }
+        addWeight.tap()
+
         let editorBar = app.navigationBars["Log weigh-in"]
-        _ = try XCTUnwrap(editorBar.waitForExistence(timeout: 8) ? editorBar : nil,
-                          "The manual weigh-in editor must show its \"Log weigh-in\" navigation bar.")
+        guard require(editorBar, "weigh-in-editor-title", in: app, hittable: false) else { return }
         let field = app.textFields["athlete-weight-kg"]
-        XCTAssertTrue(field.waitForExistence(timeout: 8),
-                      "athlete-weight-kg not found after tapping add; hierarchy: \(app.debugDescription)")
+        guard require(field, "athlete-weight-kg", in: app) else { return }
         field.tap()
         field.typeText("87.3")
-        app.buttons["athlete-weight-save"].tap()
+        let save = app.buttons["athlete-weight-save"]
+        guard require(save, "athlete-weight-save", in: app) else { return }
+        save.tap()
         let receipt = app.alerts["Weigh-in saved"]
-        XCTAssertTrue(receipt.waitForExistence(timeout: 12))
+        guard require(receipt, "weigh-in-receipt", in: app, hittable: false) else { return }
         receipt.buttons["Done"].tap()
 
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "87.3 kg")).firstMatch
@@ -40,8 +42,8 @@ final class AthleteWeightUITests: XCTestCase {
         let profile = app.tabBars.buttons["Profile"]
         XCTAssertTrue(profile.waitForExistence(timeout: 8))
         profile.tap()
-        XCTAssertTrue(link.waitForExistence(timeout: 8))
-        tap(link, in: app)
+        guard require(link, "profile-athlete-weight-after-relaunch", in: app) else { return }
+        link.tap()
         XCTAssertTrue(app.staticTexts["Latest trend"].exists || app.staticTexts["Weight trend (kg)"].waitForExistence(timeout: 12))
         for _ in 0..<4 {
             if row.exists { break }
@@ -50,16 +52,21 @@ final class AthleteWeightUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 12), "The existing club weight must appear after relaunch.")
     }
 
+    /// Waits once for the element and fails with a screenshot and accessibility hierarchy attached.
+    /// No retry or scroll loop: a missing or unhittable element is reported at the step that failed.
     @MainActor
-    private func tap(_ element: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<5 {
-            if element.isHittable {
-                element.tap()
-                return
-            }
-            if !element.exists { _ = element.waitForExistence(timeout: 1) }
-            if !element.isHittable { app.swipeUp() }
-        }
-        XCTFail("Could not reach \(element).")
+    private func require(_ element: XCUIElement, _ step: String, in app: XCUIApplication, hittable: Bool = true) -> Bool {
+        let ready = element.waitForExistence(timeout: 8) && (!hittable || element.isHittable)
+        guard !ready else { return true }
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "\(step)-screenshot"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        let hierarchy = XCTAttachment(string: app.debugDescription)
+        hierarchy.name = "\(step)-hierarchy"
+        hierarchy.lifetime = .keepAlways
+        add(hierarchy)
+        XCTFail("\(step) was not \(hittable ? "hittable" : "visible") in the weigh-in flow; see attached screenshot and hierarchy.")
+        return false
     }
 }

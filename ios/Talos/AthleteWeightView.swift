@@ -65,6 +65,14 @@ private struct AthleteWeightScreen: View {
         let expected = request
         List {
             Section {
+                NavigationLink {
+                    manualEditor(on: manualDate(selectedDate ?? today))
+                } label: { athleteWeightText("athleteWeight.add") }
+                    .disabled(healthRequest != nil)
+                    .accessibilityIdentifier("athlete-weight-add")
+            }
+
+            Section {
                 DatePicker(selection: endDate, in: ...today, displayedComponents: .date) {
                     athleteWeightText("athleteWeight.through")
                 }
@@ -103,15 +111,6 @@ private struct AthleteWeightScreen: View {
                 }
             } else if failed != expected {
                 ProgressView { athleteWeightText("athleteWeight.loading") }
-            }
-        }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                NavigationLink {
-                    manualEditor(on: manualDate(selectedDate ?? today))
-                } label: { athleteWeightText("athleteWeight.add") }
-                    .disabled(healthRequest != nil)
-                    .accessibilityIdentifier("athlete-weight-add")
             }
         }
         .task(id: expected) { await load(expected) }
