@@ -1,5 +1,7 @@
 "layout.title" = "Персонализиране на Днес";
-"layout.hint" = "Изключете карта, за да я скриете.";
+"layout.hint" = "Докоснете карта, за да я покажете или скриете.";
+"layout.visible" = "Видима";
+"layout.hidden" = "Скрита";
 "layout.reorder" = "Пренареди";
 "layout.reorderHint" = "Плъзнете ръкохватките, за да промените реда на картите.";
 "layout.reorderDone" = "Готово";
