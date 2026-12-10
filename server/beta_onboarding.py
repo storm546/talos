@@ -37,12 +37,12 @@ def init_schema(db):
 
 def install(app, h):
     class BetaSignup(h.StrictModel):
-        invite: str = Field(min_length=43, max_length=43)
+        invite: str = Field(min_length=43, max_length=43, pattern=r"^[A-Za-z0-9_-]{43}$")
         name: str = Field(min_length=1, max_length=100)
         email: str = Field(min_length=3, max_length=254)
         password: str = Field(min_length=8, max_length=1024)
         under_18: bool
-        consent: bool
+        consent: bool = False
 
         _email = field_validator("email")(h.Login.valid_email.__func__)
         _name = field_validator("name")(h.NewUser.valid_name.__func__)
@@ -60,9 +60,8 @@ def install(app, h):
 
     @app.post("/api/auth/beta/signup", status_code=201)
     def beta_signup(body: BetaSignup, db=Depends(h.get_db)):
-        # Adults must affirmatively consent; minors create a pending account for staff or guardian consent.
-        if not body.consent:
-            raise HTTPException(422, "Consent is required to join the beta")
+        # A valid invite always creates the account. Consent is recorded only for an adult who opts in;
+        # otherwise the account waits for the existing staff consent gate before ordinary recording.
         digest = h.token_hash(body.invite)
         if live_invite(db, digest, time.time()) is None:
             raise HTTPException(403, INVITE_DETAIL)
@@ -80,7 +79,7 @@ def install(app, h):
         if invite is None:
             db.rollback()
             raise HTTPException(403, INVITE_DETAIL)
-        adult_consent = not body.under_18
+        adult_consent = body.consent and not body.under_18
         at = datetime.fromtimestamp(now, timezone.utc).isoformat()
         try:
             cursor = db.execute(

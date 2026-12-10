@@ -91,10 +91,26 @@ def test_duplicate_email_leaves_invite_usable(api, beta_club):
     assert response.status_code == 201
 
 
-def test_refused_consent_is_rejected_and_keeps_invite(api, beta_club):
+def test_declined_or_omitted_consent_still_creates_account_without_recording(api, beta_club):
     client, path = api
     token = make_invite(path, beta_club)
-    assert client.post("/api/auth/beta/signup", json=signup_body(token, consent=False)).status_code == 422
+    declined = client.post("/api/auth/beta/signup", json=signup_body(token, consent=False))
+    assert declined.status_code == 201
+    omitted = signup_body(make_invite(path, beta_club), email="omitted@demo.test")
+    del omitted["consent"]
+    assert client.post("/api/auth/beta/signup", json=omitted).status_code == 201
+    with main.database(path) as db:
+        rows = db.execute("SELECT email, consent_recorded, consent_by FROM users WHERE email IN (?, ?)",
+                          ("beta@demo.test", "omitted@demo.test")).fetchall()
+    assert len(rows) == 2
+    assert all(row["consent_recorded"] == 0 and row["consent_by"] is None for row in rows)
+
+
+def test_invite_token_must_match_generated_character_pattern(api, beta_club):
+    client, path = api
+    token = make_invite(path, beta_club)
+    assert client.post("/api/auth/beta/signup", json=signup_body("+" + token[1:])).status_code == 422
+    assert client.post("/api/auth/beta/signup", json=signup_body(token[:-1] + " ")).status_code == 422
     assert client.post("/api/auth/beta/signup", json=signup_body(token)).status_code == 201
 
 
