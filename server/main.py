@@ -1373,7 +1373,6 @@ def create_app(db_path=None):
         db.execute("DELETE FROM jumps WHERE athlete_id = ?", (user["id"],))
         db.execute("DELETE FROM form_sets WHERE athlete_id = ?", (user["id"],))
         audit(db, user["id"], "data_deleted", user["id"])
-        app.state.briefings.forget(user["id"])
 
     @app.delete("/api/me/data", status_code=204, dependencies=[Depends(current_user)])
     def delete_data(request: Request, db=Depends(get_db)):
