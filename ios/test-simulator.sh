@@ -61,7 +61,7 @@ if [[ "$mode" != --test-built ]]; then
 fi
 
 package_device_ipa() {
-    local products=$1 out_dir=$2
+    local products=$1 out_dir=$2 ipa_name=$3 personal_team=$4
     local app="$products/Talos.app" bundle_id platform executable staging
     [[ -d "$app" ]] || { echo "Missing Release device app: $app" >&2; exit 1; }
     bundle_id=$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist")
@@ -75,18 +75,39 @@ package_device_ipa() {
     staging=$(mktemp -d)
     mkdir "$staging/Payload"
     ditto "$app" "$staging/Payload/Talos.app"
+    if [[ "$personal_team" == 1 ]]; then
+        # Personal Team profiles cannot provision the widget extension; strip it from the staged copy only.
+        rm -rf "$staging/Payload/Talos.app/PlugIns/TodayWidget.appex"
+        [[ -f "$staging/Payload/Talos.app/$executable" ]] || { echo "Missing app executable after widget removal" >&2; exit 1; }
+        compgen -G "$staging/Payload/Talos.app/Frameworks/*.framework" >/dev/null || { echo "Missing frameworks after widget removal" >&2; exit 1; }
+        [[ ! -e "$staging/Payload/Talos.app/PlugIns/TodayWidget.appex" ]] || { echo "Widget still staged for Personal Team variant" >&2; exit 1; }
+    fi
     mkdir -p "$out_dir"
-    ditto -c -k --sequesterRsrc --keepParent "$staging/Payload" "$out_dir/Talos-unsigned.ipa"
+    ditto -c -k --sequesterRsrc --keepParent "$staging/Payload" "$out_dir/$ipa_name"
     rm -rf "$staging"
-    (cd "$out_dir" && shasum -a 256 Talos-unsigned.ipa > Talos-unsigned.ipa.sha256)
+    (cd "$out_dir" && shasum -a 256 "$ipa_name" > "$ipa_name.sha256")
 }
 
 case "$mode" in
     --prepare) exit ;;
     --device)
-        "${xcode[@]}" -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+        # Command-line settings override target settings, so keep the target's TALOS_CAMERA condition explicitly.
+        device_settings=()
+        personal_team=0
+        if [[ "${TALOS_PERSONAL_TEAM_BETA:-0}" == 1 ]]; then
+            personal_team=1
+            device_settings=(
+                'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) TALOS_CAMERA TALOS_PERSONAL_TEAM_BETA'
+                'CODE_SIGN_ENTITLEMENTS='
+            )
+        fi
+        "${xcode[@]}" -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO \
+            ${device_settings[@]+"${device_settings[@]}"} build
         if [[ -n "${TALOS_DEVICE_ARTIFACT_DIR:-}" ]]; then
-            package_device_ipa "$build_dir/DerivedData/Build/Products/Release-iphoneos" "$TALOS_DEVICE_ARTIFACT_DIR"
+            ipa_name=Talos-unsigned.ipa
+            [[ "$personal_team" == 1 ]] && ipa_name=Talos-personal-team.ipa
+            package_device_ipa "$build_dir/DerivedData/Build/Products/Release-iphoneos" \
+                "$TALOS_DEVICE_ARTIFACT_DIR" "$ipa_name" "$personal_team"
         fi
         exit
         ;;

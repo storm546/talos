@@ -39,6 +39,10 @@ on:
         description: Optional comma-separated XCTest paths in Target/Class/testMethod form
         type: string
         default: ''
+      personal_team_beta:
+        description: Build the unsigned Personal Team beta IPA without the widget (device stage only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -108,22 +112,33 @@ jobs:
         run: |
           udid=$(xcrun simctl create Talos-iPhone-17 com.apple.CoreSimulator.SimDeviceType.iPhone-17 com.apple.CoreSimulator.SimRuntime.iOS-26-4)
           echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
-      - name: ${{ inputs.stage == 'device' && 'Build unsigned iPhone release' || 'Compile the app and both XCTest targets' }}
+      - name: ${{ inputs.stage == 'device' && (inputs.personal_team_beta && 'Build unsigned Personal Team beta iPhone release' || 'Build unsigned iPhone release') || 'Compile the app and both XCTest targets' }}
         id: compile
         working-directory: ios
         env:
           TALOS_BUILD_RESULT: ${{ runner.temp }}/TalosBuild.xcresult
           TALOS_REUSE_MOVEMENT: ${{ steps.movement.outputs.cache-hit == 'true' && '1' || '0' }}
           TALOS_DEVICE_ARTIFACT_DIR: ${{ inputs.stage == 'device' && format('{0}/device-artifact', runner.temp) || '' }}
+          TALOS_PERSONAL_TEAM_BETA: ${{ inputs.stage == 'device' && inputs.personal_team_beta && '1' || '' }}
         run: ./test-simulator.sh ${{ inputs.stage == 'device' && '--device' || '--compile' }}
       - name: Upload unsigned iPhone IPA
-        if: inputs.stage == 'device'
+        if: inputs.stage == 'device' && !inputs.personal_team_beta
         uses: actions/upload-artifact@v4
         with:
           name: Talos-unsigned-ipa
           path: |
             ${{ runner.temp }}/device-artifact/Talos-unsigned.ipa
             ${{ runner.temp }}/device-artifact/Talos-unsigned.ipa.sha256
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload unsigned Personal Team beta IPA
+        if: inputs.stage == 'device' && inputs.personal_team_beta
+        uses: actions/upload-artifact@v4
+        with:
+          name: Talos-personal-team-beta-ipa
+          path: |
+            ${{ runner.temp }}/device-artifact/Talos-personal-team.ipa
+            ${{ runner.temp }}/device-artifact/Talos-personal-team.ipa.sha256
           if-no-files-found: error
           retention-days: 7
       - name: Save movement framework
