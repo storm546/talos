@@ -152,6 +152,35 @@ private fun weeklyReflectionChecks(host: MainActivity) {
         host.home()
         check(rating !in texts(host.page))
         check(host.page.findViewWithTag<View>("today-workout-reflections") != null)
+
+        val day = LocalDate.parse(todayLocal())
+        fun storeDates(offsets: List<Long>) {
+            val rows = offsets.mapIndexed { i, offset -> current.copy(clientId = "layout-$i", day = day.plusDays(offset).toString()).toJson() }
+            prefs.edit().putString(key, JSONArray(rows).toString()).commit()
+        }
+        fun dialogRoot() = android.view.inspector.WindowInspector.getGlobalWindowViews().last { it != host.window.decorView }
+        storeDates(listOf(-7, -6, -6, 0, 1))
+        host.hideCard("week", false)
+        check(host.weekPinEvidence(day) == 0) // duplicate, expired and future dates add no evidence
+        storeDates(listOf(-6, -1, 0))
+        check(host.weekPinEvidence(day) == 3)
+        host.hideCard("week", true)
+        check(host.weekPinEvidence(day) == 0)
+        host.hideCard("week", false)
+        host.setWorkoutLearning(owner, false)
+        check(host.weekPinEvidence(day) == 0)
+        host.setWorkoutLearning(owner, true)
+        val before = host.todayOrder()
+        host.arrangeAll(owner)
+        check(dialogRoot().findViewWithTag<View>("today-pin-week").performClick())
+        check(host.weekPinEvidence(day) == 0)
+        val page = views(host.page)
+        check(page.indexOfFirst { it.tag == "card-week" } in 0 until page.indexOfFirst { it.tag == "today-primary-action" })
+        host.arrangeAll(owner)
+        val chooseWeek = host.getString(R.string.today_arrange, host.getString(R.string.week_title))
+        check(views(dialogRoot()).first { it.contentDescription == chooseWeek }.performClick())
+        check(dialogRoot().findViewWithTag<View>("today-unpin-week").performClick())
+        check(host.weekPinEvidence(day) == 3 && host.todayOrder() == before)
     } finally {
         account.edit().putLong("user_id", owner.id).putString("server", owner.server).commit()
         host.hideCard("week", wasHidden)

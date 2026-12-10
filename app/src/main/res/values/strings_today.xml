@@ -66,4 +66,7 @@
     <string name="figure_style_vitruvian">Leonardo figure</string>
     <string name="figure_note">Colour shows your sets from the last 7 days. Assisting sets carry half the weight of direct sets.</string>
     <string name="figure_streak_short">%1$d WK</string>
+    <string name="today_week_pin_reason">You rated workouts on %1$d of the last seven days.</string>
+    <string name="today_week_pin">Show Week first on Today</string>
+    <string name="today_week_unpin">Return Week to its usual position</string>
 </resources>

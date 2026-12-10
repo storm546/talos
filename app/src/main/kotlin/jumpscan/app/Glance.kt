@@ -296,7 +296,7 @@ internal fun MainActivity.metricRow(key: String, label: String, reading: String?
 
 /** Rows for every metric that has something to show today, in the stored order; null when none has. */
 internal fun MainActivity.metricRows(keys: List<String>, data: JSONObject?, notes: (String) -> List<JSONObject>, title: (String) -> String,
-                                     parent: LinearLayout, weekRatings: String?, open: (String) -> Unit) {
+                                     parent: LinearLayout, weekRatings: String?, showEmptyWeek: Boolean = false, open: (String) -> Unit) {
     val group = settingsGroup(parent).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(10) }
     var first = true
     fun add(key: String, reading: String?, unit: String?, picture: View? = null, sub: String? = null) {
@@ -338,7 +338,7 @@ internal fun MainActivity.metricRows(keys: List<String>, data: JSONObject?, note
             if (streak != null) add(key, "${streak.getInt("weeks")}", getString(R.string.streak_unit),
                 sub = weeklyTraining(streak))
             else if (c != null) add(key, "${c.getInt("done")}", "/ ${c.getInt("days")}")
-            else if (weekRatings != null) add(key, null, null)
+            else if (weekRatings != null || showEmptyWeek) add(key, null, null)
         }
         "records" -> (data?.opt("records") as? JSONArray)?.objects()?.firstOrNull()?.let { newest ->
             add(key, recordValue(newest), null, sub = recordLabel(newest))

@@ -49,9 +49,25 @@ private fun Context.saveTodayLayout(owner: TodayAccount, order: List<String>, hi
 private fun fixedTodayCards(figure: Boolean) = if (figure) listOf("readiness", "training", "nutrition", "steps", "week")
     else listOf("readiness", "nutrition", "training")
 
-internal fun todayDrawOrder(keys: List<String>, figure: Boolean): List<String> {
+internal fun todayDrawOrder(keys: List<String>, figure: Boolean, weekFirst: Boolean = false): List<String> {
     val fixed = fixedTodayCards(figure)
-    return fixed.filter { it in keys } + keys.filterNot { it in fixed }
+    val ordered = fixed.filter { it in keys } + keys.filterNot { it in fixed }
+    return if (weekFirst && "week" in keys) listOf("week") + ordered.filterNot { it == "week" } else ordered
+}
+
+private fun Context.weekPinned(owner: TodayAccount?) = owner != null && todayPrefs().getBoolean(owner.layoutKey("weekFirst"), false)
+
+private fun Context.pinWeek(owner: TodayAccount, pin: Boolean) {
+    if (owner == todayLayoutOwner()) todayPrefs().edit().putBoolean(owner.layoutKey("weekFirst"), pin).apply()
+}
+
+internal fun Context.weekPinEvidence(day: LocalDate): Int {
+    val hidden = hiddenCards()
+    val keys = todayDrawOrder(todayOrder(), figureStyle() != "off", weekPinned(todayLayoutOwner())).filterNot { it in hidden }
+    if (!workoutLearningEnabled() || "week" !in keys || keys.first() == "week") return 0
+    val first = day.minusDays(6)
+    return workoutReflections().mapNotNull { runCatching { LocalDate.parse(it.day) }.getOrNull() }
+        .filter { it in first..day }.distinct().size.takeIf { it >= 3 } ?: 0
 }
 
 private fun Context.movableTodayCards(keys: List<String>) = keys.filterNot { it in fixedTodayCards(figureStyle() != "off") }
@@ -320,14 +336,15 @@ private fun MainActivity.drawTodayCards(cards: LinearLayout, data: JSONObject?) 
     val hidden = hiddenCards()
     val hideTargets = nutritionTargetsHidden()
     val keys = todayOrder().filterNot { it in hidden }
-    val visible = keys.toSet()
+    val pinned = "week" in keys && weekPinned(todayLayoutOwner())
+    val visible = if (pinned) keys.toSet() - "week" else keys.toSet()
     val day = LocalDate.parse(todayLocal())
-    val weekRatings = if ("week" in visible) {
+    val weekRatings = if ("week" in keys) {
         val weekStart = mondayOf(day).toString()
         workoutRatingSummary(reflections.filter { it.day in weekStart..day.toString() })
     } else null
     val section = TODAY_CARDS.joinToString { sectionOf(it, data).toString() } + healthSteps + data?.opt("figure") + figure +
-        todayPrefs().getString("figure_sex", "") + hasDraft + hasReflections + weekRatings + day + keys + hideTargets
+        todayPrefs().getString("figure_sex", "") + hasDraft + hasReflections + weekRatings + pinned + day + keys + hideTargets
     if (cards.getTag(R.id.today_sections) == section) return
     cards.setTag(R.id.today_sections, section)
     val briefing = cards.findViewWithTag<View>("today-briefing")
@@ -336,6 +353,10 @@ private fun MainActivity.drawTodayCards(cards: LinearLayout, data: JSONObject?) 
     val hiddenFactors = buildSet {
         if ("checkin" in hidden) add("wellbeing")
         if ("sleep" in hidden) add("sleep")
+    }
+    if (pinned) {
+        metricRows(listOf("week"), data, { findingsFor(it, data) }, { getString(cardTitle(it)) },
+            cards, weekRatings, showEmptyWeek = true) { openCard(it) }
     }
     val readiness = if ("readiness" !in visible) null else {
         val notes = findingsFor("readiness", data).takeIf { hiddenFactors.isEmpty() }.orEmpty()
@@ -360,7 +381,7 @@ private fun MainActivity.drawTodayCards(cards: LinearLayout, data: JSONObject?) 
         if (key == "nutrition" && hideTargets) emptyList() else findingsFor(key, data)
     }, cards) { openCard(it) }
     else if (fixedTodayCards(figure).any { it in visible }) figureCard(data, cards, visible) { openCard(it) }
-    metricRows(keys.filter { it !in setOf("readiness", "nutrition", "training") }, data, { findingsFor(it, data) },
+    metricRows(keys.filter { it in visible && it !in setOf("readiness", "nutrition", "training") }, data, { findingsFor(it, data) },
         { getString(cardTitle(it)) }, cards, weekRatings) { openCard(it) }
     cards.arrive()
 }
@@ -544,10 +565,22 @@ private fun MainActivity.phoneTools(showYoga: Boolean = true) {
 }
 
 /** The header menu's "Arrange cards": pick a visible card, then move or hide it in its own sheet. */
-private fun MainActivity.arrangeAll(owner: TodayAccount) {
+internal fun MainActivity.arrangeAll(owner: TodayAccount) {
     if (owner != todayLayoutOwner()) return
     bottomSheet(getString(R.string.today_arrange_all)) { dialog, panel ->
-        todayDrawOrder(todayOrder(), figureStyle() != "off").filterNot { it in hiddenCards() }.forEachIndexed { index, key ->
+        val day = LocalDate.parse(todayLocal())
+        val evidence = weekPinEvidence(day)
+        if (evidence > 0) {
+            text(getString(R.string.today_week_pin_reason, evidence), 14, parent = panel)
+            button(getString(R.string.today_week_pin), parent = panel, look = ActionTone.TONAL) {
+                dialog.dismiss()
+                if (owner == todayLayoutOwner() && weekPinEvidence(LocalDate.parse(todayLocal())) > 0) {
+                    pinWeek(owner, true)
+                    home()
+                }
+            }.tag = "today-pin-week"
+        }
+        todayDrawOrder(todayOrder(), figureStyle() != "off", weekPinned(owner)).filterNot { it in hiddenCards() }.forEachIndexed { index, key ->
             if (index > 0) divider(panel, inset = false)
             settingRow(cardIcon(key), getString(cardTitle(key)), null, panel) { dialog.dismiss(); arrangeSheet(key, owner) }
                 .contentDescription = getString(R.string.today_arrange, getString(cardTitle(key)))
@@ -564,7 +597,9 @@ private fun MainActivity.arrangeSheet(key: String, owner: TodayAccount) {
             dialog.dismiss()
             if (owner == todayLayoutOwner()) { action(); home() }
         }.apply { isEnabled = enabled }
-        if (at < 0) text(getString(R.string.today_card_fixed), 14, parent = panel)
+        if (key == "week" && weekPinned(owner)) {
+            choice(R.string.today_week_unpin, true) { pinWeek(owner, false) }.tag = "today-unpin-week"
+        } else if (at < 0) text(getString(R.string.today_card_fixed), 14, parent = panel)
         else {
             choice(R.string.today_move_up, at > 0) { moveCard(key, -1) }
             choice(R.string.today_move_down, at < order.lastIndex) { moveCard(key, 1) }
