@@ -11,13 +11,15 @@ final class StarterPreferencesUITests: XCTestCase {
         addTeardownBlock { @MainActor in
             try self.terminateIfRunning(app)
         }
+        app.launch()
         try openPreferences(in: app)
-        try reveal(asthma, in: app)
+        try reveal(asthma, in: app, centered: true)
         if asthma.value as? String == "1" { try toggle(asthma, to: "0") }
         try toggle(asthma, to: "1")
         try savePreferences(in: app)
 
         try terminateIfRunning(app)
+        app.launch()
         try openPreferences(in: app)
         try reveal(asthma, in: app)
         try requireValue("1", for: asthma, "The saved topic must be restored after relaunch.")
@@ -27,6 +29,7 @@ final class StarterPreferencesUITests: XCTestCase {
         try requireValue("0", for: asthma, "Clearing must switch off the saved topic.")
 
         try terminateIfRunning(app)
+        app.launch()
         try openPreferences(in: app)
         try reveal(asthma, in: app)
         try requireValue("0", for: asthma, "Clearing must stay cleared after relaunch.")
@@ -45,16 +48,19 @@ final class StarterPreferencesUITests: XCTestCase {
         addTeardownBlock { @MainActor in
             try self.terminateIfRunning(app)
         }
+        app.launch()
         try openPreferences(in: app)
         try clearPreferences(in: app)
         try reveal(simpleToday, in: app, towardTop: true)
         try requireValue("0", for: simpleToday, "Clearing must switch off Simple Today.")
         try toggle(simpleToday, to: "1")
         addTeardownBlock { @MainActor in
-            try self.terminateIfRunning(app)
+            if app.state != .runningForeground { app.activate() }
             try self.openPreferences(in: app)
             try self.clearPreferences(in: app)
             try self.tap(today)
+            let meal = app.navigationBars["Your next meal"]
+            if meal.exists { try self.tap(meal.buttons.firstMatch) }
             XCTAssertTrue(app.buttons["Strength toolkit"].waitForExistence(timeout: 5))
         }
 
@@ -87,12 +93,14 @@ final class StarterPreferencesUITests: XCTestCase {
 
     @MainActor
     private func openPreferences(in app: XCUIApplication) throws {
-        app.launch()
-        try tap(app.tabBars.buttons["Profile"])
-        let entry = app.buttons["profile-starter-preferences"]
-        try reveal(entry, in: app)
-        entry.tap()
+        let profile = app.tabBars.buttons["Profile"]
+        if !profile.isSelected { try tap(profile) }
         let title = app.navigationBars["Get started"]
+        if !title.exists {
+            let entry = app.buttons["profile-starter-preferences"]
+            try reveal(entry, in: app)
+            entry.tap()
+        }
         _ = try XCTUnwrap(title.waitForExistence(timeout: 8) ? title : nil, "Get started must open.")
     }
 
@@ -116,16 +124,25 @@ final class StarterPreferencesUITests: XCTestCase {
     }
 
     @MainActor
-    private func reveal(_ element: XCUIElement, in app: XCUIApplication, towardTop: Bool = false) throws {
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication,
+                        towardTop: Bool = false, centered: Bool = false) throws {
         let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
         let upper = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
-        let start = towardTop ? upper : lower
-        let end = towardTop ? lower : upper
+        // A row can report hittable while still overlapping the edge of the form.
+        let viewport = app.frame
+        let middle = viewport.insetBy(dx: 0, dy: viewport.height / 4)
+        func isReachable() -> Bool {
+            element.exists && element.isHittable && (!centered || middle.contains(element.frame))
+        }
         for _ in 0..<6 {
-            if element.exists && element.isHittable { return }
+            if isReachable() { return }
+            let frame = centered && element.exists ? element.frame : .null
+            let scrollUp = centered && !frame.isEmpty ? frame.midY < middle.midY : towardTop
+            let start = scrollUp ? upper : lower
+            let end = scrollUp ? lower : upper
             start.press(forDuration: 0.05, thenDragTo: end)
         }
-        _ = try XCTUnwrap(element.exists && element.isHittable ? element : nil, "Could not reach \(element).")
+        _ = try XCTUnwrap(isReachable() ? element : nil, "Could not reach \(element).")
     }
 
     @MainActor
