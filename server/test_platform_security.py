@@ -6,15 +6,27 @@ secret ever reaches a log or an error body.
 """
 
 import re
+import secrets
 import time
 
 from server import main
 from server.test_server import api, auth, template, user_id
 
 
-# The only routes a caller may reach without a token. Everything else must
-# require a session, return 401 here, and never leak a payload.
-PUBLIC = {"/", "/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json", "/api/auth/login"}
+# The only (method, path) pairs a caller may reach without a token. Everything
+# else must require a session, return 401 here, and never leak a payload. The
+# beta pair is the invite bootstrap: the join page is static HTML and signup
+# is gated by a live invite token in the body, not by a session.
+PUBLIC = {
+    ("GET", "/"),
+    ("GET", "/docs"),
+    ("GET", "/docs/oauth2-redirect"),
+    ("GET", "/redoc"),
+    ("GET", "/openapi.json"),
+    ("POST", "/api/auth/login"),
+    ("GET", "/beta/join"),
+    ("POST", "/api/auth/beta/signup"),
+}
 
 # The auth dependency runs before path-parameter validation, so a bare "1" in
 # place of every parameter is enough to reach it and observe the refusal.
@@ -37,8 +49,8 @@ def test_every_route_refuses_unauthenticated_access(api):
     for method, path in _unwrap(client.app.routes):
         concrete = re.sub(r"\{[^}]*\}", "1", path)
         response = client.request(method, concrete, json={} if method in _BODY_METHODS else None)
-        if path in PUBLIC:
-            # Public entry points work without a token (login validates its body).
+        if (method, path) in PUBLIC:
+            # Public entry points work without a token (login and signup validate their bodies).
             assert response.status_code != 401, f"{method} {path} should be public, got {response.status_code}"
         else:
             assert response.status_code == 401, f"{method} {path} accepted or leaked an unauthenticated call: {response.status_code}"
@@ -46,8 +58,17 @@ def test_every_route_refuses_unauthenticated_access(api):
 
 def test_public_allowlist_is_exactly_the_documented_routes(api):
     client, _ = api
-    documented = {path for _, path in _unwrap(client.app.routes)} & PUBLIC
+    documented = set(_unwrap(client.app.routes)) & PUBLIC
     assert documented == PUBLIC
+
+
+def test_structurally_valid_unknown_invite_provisions_nothing(api):
+    client, path = api
+    body = {"invite": secrets.token_urlsafe(32), "name": "Unknown Invite", "email": "unknown-invite@demo.test",
+            "password": "long-password", "under_18": False, "consent": True}
+    assert client.post("/api/auth/beta/signup", json=body).status_code == 403
+    with main.database(path) as db:
+        assert db.execute("SELECT COUNT(*) FROM users WHERE email = 'unknown-invite@demo.test'").fetchone()[0] == 0
 
 
 def test_delete_data_removes_assistant_usage_rows_but_not_others(api, auth):
