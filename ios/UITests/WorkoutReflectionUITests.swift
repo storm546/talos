@@ -10,7 +10,7 @@ final class WorkoutReflectionUITests: XCTestCase {
         app.launch()
         try fixture.signIn()
 
-        app.tabBars.buttons["Training"].tap()
+        app.tabBars.buttons["Move"].tap()
         tap(app.buttons["Workout history"], in: app)
         tap(app.buttons["strength-tracking-link"], in: app)
         tap(app.buttons["strength-start"], in: app)

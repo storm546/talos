@@ -9,7 +9,7 @@ final class WorkoutTemplateUITests: XCTestCase {
         let app = fixture.app
         app.launch()
         try fixture.signIn(athlete: 2, name: "Борис Петров")
-        try fixture.tap(app.tabBars.buttons["Training"])
+        try fixture.tap(app.tabBars.buttons["Move"])
         try fixture.tap(app.buttons["Workout history"])
         try fixture.tap(app.buttons["strength-tracking-link"])
 
@@ -34,7 +34,7 @@ final class WorkoutTemplateUITests: XCTestCase {
         let app = fixture.app
         app.launch()
         try fixture.signIn(athlete: 4, name: "Виктория Георгиева")
-        try fixture.tap(app.tabBars.buttons["Training"])
+        try fixture.tap(app.tabBars.buttons["Move"])
         try fixture.tap(app.buttons["Workout history"])
         try fixture.tap(app.buttons["strength-tracking-link"])
 

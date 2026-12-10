@@ -10,7 +10,7 @@ final class StrengthWorkoutUITests: XCTestCase {
         app.launch()
         try fixture.signIn()
 
-        let launch = app.tabBars.buttons["Training"]
+        let launch = app.tabBars.buttons["Move"]
         XCTAssertTrue(launch.waitForExistence(timeout: 15))
         func openWorkout() {
             launch.tap()

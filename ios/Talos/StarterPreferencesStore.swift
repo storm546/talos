@@ -128,6 +128,7 @@ enum StarterPreferencesStore {
             return false
         }
         UserDefaults.standard.removeObject(forKey: legacyKey(owner))
+        EverydayPlan.clear(owner: owner)
         return true
     }
 }

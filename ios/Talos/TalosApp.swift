@@ -53,9 +53,9 @@ private struct TalosTabs: View {
     var body: some View {
         TabView(selection: $selection) {
             tab(.today, "tab.today", "gauge.with.dots.needle.67percent") { TodayView(requestSignIn: presentSignIn) }
-            tab(.technique, "tab.technique", "viewfinder") { TechniqueView(requestSignIn: presentSignIn) }
+            tab(.training, "tab.training", "figure.walk") { TrainingView() }
             tab(.food, "tab.food", "fork.knife") { FoodView() }
-            tab(.training, "tab.training", "dumbbell") { TrainingView() }
+            tab(.technique, "tab.technique", "viewfinder") { TechniqueView(requestSignIn: presentSignIn) }
             tab(.profile, "tab.profile", "person.crop.circle") { ProfileView(requestSignIn: presentSignIn) }
         }
         .tint(scheme == .dark ? Color(red: 1, green: 0.83, blue: 0) : Color(red: 0.48, green: 0.35, blue: 0))
@@ -285,8 +285,10 @@ private struct FoodView: View {
                 NutritionTodayView()
             } else {
                 List {
+                    NavigationLink { StarterFoodView(owner: account.session?.owner) } label: {
+                        Label("everyday.nextMeal", systemImage: "fork.knife")
+                    }
                     shoppingList
-                    Text("food.guest").foregroundStyle(.secondary)
                 }
             }
         }
@@ -312,6 +314,11 @@ private struct TrainingView: View {
 
     var body: some View {
         List {
+            if account.session == nil {
+                NavigationLink {
+                    StarterWorkoutView(owner: nil, sessionID: account.sessionID, preferences: StarterPreferencesStore.load(owner: nil))
+                } label: { Label("everyday.moveBreak", systemImage: "figure.walk") }
+            }
             NavigationLink {
                 ToolkitView()
             } label: {

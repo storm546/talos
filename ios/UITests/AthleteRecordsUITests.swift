@@ -10,7 +10,7 @@ final class AthleteRecordsUITests: XCTestCase {
         app.launch()
         try fixture.signIn()
 
-        let training = app.tabBars.buttons["Training"]
+        let training = app.tabBars.buttons["Move"]
         XCTAssertTrue(training.wait(for: \.isHittable, toEqual: true, timeout: 8))
         training.tap()
         let records = app.buttons["training-records-link"]

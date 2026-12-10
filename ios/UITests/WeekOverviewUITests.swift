@@ -35,7 +35,7 @@ final class WeekOverviewUITests: XCTestCase {
         app.terminate()
         app.launch()
         app.open(try XCTUnwrap(URL(string: "talos://tool/plans")))
-        XCTAssertTrue(app.tabBars.buttons["Training"].wait(for: \.isSelected, toEqual: true, timeout: 10))
+        XCTAssertTrue(app.tabBars.buttons["Move"].wait(for: \.isSelected, toEqual: true, timeout: 10))
         XCTAssertTrue(range.waitForExistence(timeout: 8))
         XCTAssertEqual(range.label, historical)
         XCTAssertTrue(next.isEnabled)

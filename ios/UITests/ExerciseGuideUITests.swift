@@ -13,7 +13,7 @@ final class ExerciseGuideUITests: XCTestCase {
             XCTAssertTrue(app.wait(for: .notRunning, timeout: 10), "Talos must stop before the next test.")
         }
 
-        let training = app.tabBars.buttons["Training"]
+        let training = app.tabBars.buttons["Move"]
         XCTAssertTrue(training.waitForExistence(timeout: 10))
         training.tap()
         let link = app.buttons["training-guide-library-link"]

@@ -69,7 +69,9 @@ final class TodayLayoutUITests: XCTestCase {
         XCTAssertTrue(sleepLink.waitForNonExistence(timeout: 8), "The hidden choice must survive relaunch.")
 
         // The quick actions do not depend on the card layout.
-        for _ in 0..<6 where !jump.isHittable { app.swipeDown() }
+        let tests = app.buttons["Performance tests"]
+        for _ in 0..<6 where !tests.isHittable { app.swipeDown() }
+        try fixture.tap(tests)
         try fixture.tap(jump)
         XCTAssertTrue(jumpScreen.waitForExistence(timeout: 8))
     }

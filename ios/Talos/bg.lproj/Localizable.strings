@@ -1,7 +1,7 @@
 "tab.today" = "Днес";
 "tab.technique" = "Техника";
 "tab.food" = "Храна";
-"tab.training" = "Тренировка";
+"tab.training" = "Движение";
 "tab.profile" = "Профил";
 "common.ok" = "Добре";
 "common.cancel" = "Отказ";
@@ -124,3 +124,44 @@
 "today.factor.learning %lld %lld" = "Събиране на данни, %1$lld от %2$lld дни";
 "today.factor.missing" = "Няма въведени данни днес";
 "today.sleepHours %@" = "%@ часа сън";
+
+"everyday.title" = "Моят ден";
+
+"everyday.prompt" = "Какво би ти се отразило добре днес?";
+
+"everyday.choose" = "Избери нещо за днес";
+
+"everyday.change" = "Промени избора";
+
+"everyday.clear" = "Изчисти днешния избор";
+
+"everyday.mark" = "Отбележи като изпълнено";
+
+"everyday.done" = "Изпълнено днес";
+
+"everyday.undo" = "Отмени отбелязването";
+
+"everyday.walk" = "Разходка";
+
+"everyday.stretch" = "Почивка за разтягане";
+
+"everyday.meal" = "Приготвяне на познато ястие";
+
+"everyday.rest" = "Време за почивка";
+
+"everyday.week %lld" = "Дни с изпълнен избор през последната седмица: %lld";
+
+"everyday.club" = "Вход в клуб";
+
+
+"everyday.mobility" = "Леко разтягане и йога";
+
+"everyday.nextMeal" = "Планирай следващото хранене";
+
+"everyday.moveBreak" = "Раздвижи се";
+"everyday.personalHome" = "Отвори личния екран Днес";
+"everyday.clubHome" = "Отвори клубния екран Днес";
+"everyday.saveFailure" = "Изборът на начален екран не бе запазен.";
+"everyday.performanceTools" = "Спортни тестове";
+"everyday.healthApps" = "Здравни приложения и файлове";
+"everyday.equipment" = "Моето оборудване";

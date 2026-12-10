@@ -1,7 +1,7 @@
 "tab.today" = "Today";
 "tab.technique" = "Technique";
 "tab.food" = "Food";
-"tab.training" = "Training";
+"tab.training" = "Move";
 "tab.profile" = "Profile";
 "common.ok" = "OK";
 "common.cancel" = "Cancel";
@@ -124,3 +124,44 @@
 "today.factor.learning %lld %lld" = "Learning, %1$lld of %2$lld days";
 "today.factor.missing" = "Not entered today";
 "today.sleepHours %@" = "%@ hours of sleep";
+
+"everyday.title" = "My day";
+
+"everyday.prompt" = "What would feel good today?";
+
+"everyday.choose" = "Choose something for today";
+
+"everyday.change" = "Change my choice";
+
+"everyday.clear" = "Clear today’s choice";
+
+"everyday.mark" = "Mark as done";
+
+"everyday.done" = "Done for today";
+
+"everyday.undo" = "Undo completion";
+
+"everyday.walk" = "Go for a walk";
+
+"everyday.stretch" = "Take a stretch break";
+
+"everyday.meal" = "Make a familiar meal";
+
+"everyday.rest" = "Take time to rest";
+
+"everyday.week %lld" = "Days you followed through in the last week: %lld";
+
+"everyday.club" = "Sign in to a club";
+
+
+"everyday.mobility" = "Gentle stretching and yoga";
+
+"everyday.nextMeal" = "Plan my next meal";
+
+"everyday.moveBreak" = "Take a movement break";
+"everyday.personalHome" = "Use personal Today";
+"everyday.clubHome" = "Use club Today";
+"everyday.saveFailure" = "Couldn’t save your home screen choice.";
+"everyday.performanceTools" = "Performance tests";
+"everyday.healthApps" = "Health apps and files";
+"everyday.equipment" = "My equipment";

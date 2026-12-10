@@ -7,7 +7,7 @@ final class YogaPracticeUITests: XCTestCase {
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-app.language", "en"]
         app.launch()
 
-        let training = app.tabBars.buttons["Training"]
+        let training = app.tabBars.buttons["Move"]
         XCTAssertTrue(training.waitForExistence(timeout: 10))
         training.tap()
         tap(app.buttons["yoga-training-link"], in: app)

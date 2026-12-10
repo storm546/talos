@@ -45,6 +45,7 @@ struct TodayView: View {
     @State private var savedLayout = TodayLayout()
     @State private var layoutOwner: String?
     @State private var customizing = false
+    @State private var modeSaveFailed = false
     @State private var starterPreferences: (sessionID: UUID, value: StarterPreferences)?
 
     private var day: String { talosDay(date) }
@@ -71,7 +72,7 @@ struct TodayView: View {
         Group {
             if preferences == nil {
                 Color.clear
-            } else if preferences?.simpleToday == true {
+            } else if account.session == nil || preferences?.simpleToday == true {
                 simpleToday
             } else if let session = account.session, session.user.role == "athlete" {
                 let hasDraft = StrengthWorkoutStore.journal.hasDraft(for: session)
@@ -99,22 +100,26 @@ struct TodayView: View {
                             }
                             .accessibilityIdentifier("today-log-rest")
                         }
-                        NavigationLink {
-                            ReadinessJumpView { revision += 1 }
-                        } label: {
-                            Label {
-                                readinessJumpText("readinessJump.title")
-                            } icon: {
-                                Image(systemName: "figure.jumprope")
+                        DisclosureGroup {
+                            NavigationLink {
+                                ReadinessJumpView { revision += 1 }
+                            } label: {
+                                Label {
+                                    readinessJumpText("readinessJump.title")
+                                } icon: {
+                                    Image(systemName: "figure.jumprope")
+                                }
                             }
-                        }
-                        .accessibilityIdentifier("today-readiness-jump")
+                            .accessibilityIdentifier("today-readiness-jump")
+                        } label: { Text("everyday.performanceTools") }
                         AssistantLink(prompt: "assistant.todayDraft")
 
                         ForEach(layout.visible) { card in
                             cardView(card, session: session, action: action)
                         }
                         figureCard(session: session)
+                        Button("everyday.personalHome") { setPersonalHome(true) }
+                            .accessibilityIdentifier("everyday-personal-home")
                         if let summary {
                             ForEach(Array(visibleFindings(summary).enumerated()), id: \.offset) { _, finding in
                                 DisclosureGroup {
@@ -182,6 +187,7 @@ struct TodayView: View {
         .background(colorScheme == .dark ? Color(red: 0.071, green: 0.075, blue: 0.082) :
                         Color(red: 0.906, green: 0.898, blue: 0.878))
         .navigationTitle("tab.today")
+        .alert("everyday.saveFailure", isPresented: $modeSaveFailed) { Button("common.ok", role: .cancel) {} }
         .onAppear(perform: reloadStarterPreferences)
         .onChange(of: account.sessionID) { reloadStarterPreferences() }
         .navigationDestination(for: Destination.self) { selected in
@@ -212,20 +218,30 @@ struct TodayView: View {
     private var simpleToday: some View {
         let owner = account.session?.owner
         return List {
+            if preferences?.untrackedMovement != true { EverydayPlanSection(owner: owner) }
             Section {
                 starterWorkoutLink
                 link("today-starter-food") { StarterFoodView(owner: owner) } label: {
                     iconLabel(Text("starter.today.food", tableName: "StarterWorkout"), "fork.knife")
                 }
+                NavigationLink { YogaPracticeView() } label: { Label("everyday.mobility", systemImage: "figure.mind.and.body") }
             }
+            PersonalWellbeingSection(owner: owner)
             Section {
+                link("everyday-health-sources") { HealthReviewView() } label: {
+                    iconLabel(Text("everyday.healthApps"), "heart.text.square")
+                }
+                link("everyday-equipment") { GymEquipmentView(onSaved: {}) } label: {
+                    iconLabel(Text("everyday.equipment"), "dumbbell")
+                }
                 link("today-starter-preferences") { StarterPreferencesView(owner: owner) } label: {
-                    iconLabel(Text("prefs.title", tableName: "StarterPreferences"), "figure.walk")
+                    iconLabel(Text("prefs.title", tableName: "StarterPreferences"), "slider.horizontal.3")
                 }
                 if owner == nil {
-                    Button(action: requestSignIn) {
-                        Label("profile.signIn", systemImage: "person.crop.circle")
-                    }
+                    Button(action: requestSignIn) { Label("everyday.club", systemImage: "person.crop.circle") }
+                } else {
+                    Button("everyday.clubHome") { setPersonalHome(false) }
+                        .accessibilityIdentifier("everyday-club-home")
                 }
             }
         }
@@ -236,6 +252,16 @@ struct TodayView: View {
             iconLabel(Text("starter.today", tableName: "StarterWorkout"), "figure.strengthtraining.functional")
         }
         .accessibilityIdentifier("today-starter-workout")
+    }
+
+    private func setPersonalHome(_ enabled: Bool) {
+        guard let owner = account.session?.owner, var next = preferences else { return }
+        next.simpleToday = enabled
+        if StarterPreferencesStore.save(next, owner: owner) {
+            reloadStarterPreferences()
+        } else {
+            modeSaveFailed = true
+        }
     }
 
     private func reloadStarterPreferences() {

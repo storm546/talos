@@ -2,6 +2,52 @@ import XCTest
 
 final class TalosLaunchTests: XCTestCase {
     @MainActor
+    func testPersonalDayWorksWithoutClubAndSurvivesRelaunch() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-app.language", "en"]
+        app.launch()
+        let choose = app.buttons["everyday-choose"]
+        _ = try XCTUnwrap(choose.waitForExistence(timeout: 10) ? choose : nil)
+        choose.tap()
+        let clear = app.buttons["Clear today’s choice"]
+        if clear.exists { clear.tap(); choose.tap() }
+        app.buttons["Go for a walk"].tap()
+        app.buttons["everyday-toggle"].tap()
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Done for today"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["everyday-selected"].label, "Go for a walk")
+        app.buttons["everyday-toggle"].tap()
+        XCTAssertTrue(app.buttons["Mark as done"].exists || app.buttons["everyday-toggle"].label == "Mark as done")
+        choose.tap()
+        clear.tap()
+        XCTAssertTrue(app.buttons["everyday-choose"].exists)
+        XCTAssertFalse(app.staticTexts["everyday-selected"].exists)
+    }
+
+    @MainActor
+    func testGuestCanSaveWellbeingAndOpenHealthSources() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-app.language", "en"]
+        app.launch()
+        func open(_ control: XCUIElement) throws {
+            for _ in 0..<7 where !control.isHittable { app.swipeUp() }
+            _ = try XCTUnwrap(control.isHittable ? control : nil)
+            control.tap()
+        }
+        let edit = app.buttons["personal-wellbeing-edit"]
+        try open(edit)
+        let energy = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Energy'")).firstMatch
+        try open(energy)
+        try open(app.buttons["4"])
+        try open(app.buttons["Save check-in"])
+        app.launch()
+        for _ in 0..<7 where !edit.isHittable { app.swipeUp() }
+        XCTAssertEqual(edit.label, "Edit today’s check-in")
+        try open(app.buttons["everyday-health-sources"])
+        XCTAssertTrue(app.navigationBars["Apple Health"].waitForExistence(timeout: 8))
+    }
+
+    @MainActor
     func testGuestShoppingListSurvivesRelaunch() {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-app.language", "en"]
@@ -37,7 +83,7 @@ final class TalosLaunchTests: XCTestCase {
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-app.language", "en"]
         app.launch()
 
-        let training = app.tabBars.buttons["Training"]
+        let training = app.tabBars.buttons["Move"]
         XCTAssertTrue(training.waitForExistence(timeout: 10))
         training.tap()
         app.buttons["Timers"].tap()
