@@ -172,6 +172,10 @@ class PreflightTests(unittest.TestCase):
                 '    let name = "not XCTest"\n'
                 "}\n"
             )
+            (tests / "MissingBraceTests.swift").write_text(
+                "final class MissingBraceTests: XCTestCase\n"
+                '    let name = "unbraced"\n'
+            )
             errors = check.check_xctest_name_properties()
             self.assertEqual(len(errors), 2, errors)
             self.assertIn("ExampleTests.swift:2: ExampleTests inherits XCTestCase.name", errors[0])
