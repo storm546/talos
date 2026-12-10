@@ -22,9 +22,7 @@ final class TodayLayoutUITests: XCTestCase {
             _ = try XCTUnwrap(sleepToggle.wait(for: \.isHittable, toEqual: true, timeout: 8) ? sleepToggle : nil)
             let value = visible ? "1" : "0"
             if sleepToggle.value as? String != value {
-                // SwiftUI can expose the whole row. Tap the switch at its trailing edge.
-                sleepToggle.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
-                    .withOffset(CGVector(dx: -26, dy: 0)).tap()
+                sleepToggle.tap()
             }
             let expected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value),
                                                      object: sleepToggle)

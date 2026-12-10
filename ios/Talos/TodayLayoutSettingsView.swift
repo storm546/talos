@@ -4,20 +4,35 @@ import TalosCore
 struct TodayLayoutSettingsView: View {
     @Binding var layout: TodayLayout
     @Environment(\.dismiss) private var dismiss
+    @State private var editMode: EditMode = .inactive
 
     init(layout: Binding<TodayLayout>) { _layout = layout }
 
     var body: some View {
         NavigationStack {
             List {
-                Section { todayLayoutText("layout.hint").foregroundStyle(.secondary) }
+                Section {
+                    todayLayoutText(editMode.isEditing ? "layout.reorderHint" : "layout.hint")
+                        .foregroundStyle(.secondary)
+                }
                 Section {
                     ForEach(layout.ordered) { card in
-                        Toggle(isOn: Binding(
-                            get: { !layout.hidden.contains(card) },
-                            set: { layout.setHidden(!$0, card: card) }
-                        )) { todayCardText(card) }
-                            .accessibilityIdentifier("today-layout-toggle-\(card.id)")
+                        HStack {
+                            todayCardText(card)
+                                .accessibilityHidden(!editMode.isEditing)
+                            if !editMode.isEditing {
+                                Spacer()
+                                Toggle(isOn: Binding(
+                                    get: { !layout.hidden.contains(card) },
+                                    set: { layout.setHidden(!$0, card: card) }
+                                )) { todayCardText(card) }
+                                    .toggleStyle(.switch)
+                                    .labelsHidden()
+                                    .fixedSize()
+                                    .accessibilityIdentifier("today-layout-toggle-\(card.id)")
+                            }
+                        }
+                        .moveDisabled(!editMode.isEditing)
                     }
                     .onMove { layout.move($0, to: $1) }
                 }
@@ -26,10 +41,17 @@ struct TodayLayoutSettingsView: View {
                         .disabled(layout == TodayLayout())
                 }
             }
-            .environment(\.editMode, .constant(.active))
+            .environment(\.editMode, $editMode)
             .navigationTitle(todayLayoutText("layout.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button {
+                        withAnimation { editMode = editMode.isEditing ? .inactive : .active }
+                    } label: {
+                        todayLayoutText(editMode.isEditing ? "layout.reorderDone" : "layout.reorder")
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button { dismiss() } label: { todayLayoutText("layout.close") }
                 }
