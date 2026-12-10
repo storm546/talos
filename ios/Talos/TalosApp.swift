@@ -368,6 +368,8 @@ private struct ProfileView: View {
     @AppStorage("app.appearance") private var appearance = "system"
     @State private var signOutError = false
     @State private var confirmErase = false
+    /// The account the destructive confirmation was shown for.
+    @State private var eraseSessionID: UUID?
     @State private var eraseStartError = false
 
     private var erasureNotice: LocalizedStringKey? {
@@ -376,6 +378,7 @@ private struct ProfileView: View {
         case .pending, .interrupted: "profile.erasePending"
         case .rejected: "profile.eraseRejected"
         case .unconfirmed: "profile.eraseUnconfirmed"
+        case .erased: "profile.eraseDone"
         }
     }
 
@@ -384,9 +387,10 @@ private struct ProfileView: View {
             Section("profile.account") {
                 if let notice = erasureNotice {
                     Text(notice).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("profile-erase-status")
                     if account.erasurePending {
                         Button("profile.eraseRetry") { Task { await account.retryAthleteErasure() } }
-                            .disabled(account.erasure == .pending)
+                            .disabled(account.erasure != .interrupted)
                             .accessibilityIdentifier("profile-erase-retry")
                     }
                 }
@@ -421,7 +425,10 @@ private struct ProfileView: View {
                             Label { Text("export.title", tableName: "AthleteDataExport") } icon: { Image(systemName: "square.and.arrow.up") }
                         }
                         .accessibilityIdentifier("profile-export-data-link")
-                        Button("profile.eraseData", role: .destructive) { confirmErase = true }
+                        Button("profile.eraseData", role: .destructive) {
+                            eraseSessionID = account.sessionID
+                            confirmErase = true
+                        }
                             .accessibilityIdentifier("profile-erase-athlete-data")
                         NavigationLink { PendingTechniqueJumpsView() } label: { jumpUploadText("jumpUpload.title") }
                         NavigationLink { PendingFieldMeasurementsView() } label: { fieldText("field.pendingTitle") }
@@ -487,10 +494,13 @@ private struct ProfileView: View {
         .navigationTitle("tab.profile")
         .confirmationDialog("profile.eraseTitle", isPresented: $confirmErase, titleVisibility: .visible) {
             Button("profile.eraseConfirm", role: .destructive) {
+                guard let id = eraseSessionID else { return }
+                eraseSessionID = nil
                 Task {
-                    do { try await account.beginAthleteErasure() } catch { eraseStartError = true }
+                    do { try await account.beginAthleteErasure(for: id) } catch { eraseStartError = true }
                 }
             }
+            .accessibilityIdentifier("profile-erase-confirm")
             Button("common.cancel", role: .cancel) {}
         } message: {
             Text("profile.eraseMessage")

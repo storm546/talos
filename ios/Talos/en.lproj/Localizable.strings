@@ -21,6 +21,7 @@
 "profile.eraseRejected" = "The server did not erase the athlete data. Your session was kept and nothing on this device was removed.";
 "profile.eraseUnconfirmed" = "Records on this device were erased and this device is signed out. The server rejected the session, so its erasure result is unconfirmed.";
 "profile.eraseStartError" = "Could not start the erasure because the erasure record could not be saved. Nothing was sent or removed.";
+"profile.eraseDone" = "Athlete data was erased from the server and this device. This device is signed out.";
 "profile.preferences" = "Preferences";
 "profile.language" = "Language";
 "profile.appearance" = "Appearance";

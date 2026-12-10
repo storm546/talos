@@ -17,7 +17,12 @@ final class ClubAccount {
         case interrupted
         /// The server answered 401. Local records were erased, but the remote result is unconfirmed.
         case unconfirmed
+        /// The server confirmed the erasure and local records were removed.
+        case erased
     }
+
+    /// Local purge could not finish. The marker and retry session are kept.
+    private struct LocalPurgeFailed: Error {}
 
     enum ErasureBlocked: Error {
         case pending
@@ -49,7 +54,7 @@ final class ClubAccount {
         // A marker, or a failed marker lookup, quarantines the stored session before any UI can use it.
         if let stored, (try? AthleteErasureMarker.contains(owner: stored.owner)) != false {
             retrySession = stored
-            erasure = .pending
+            erasure = .interrupted
             TodayOfflineCache.snapshot.beginSession(nil)
         } else {
             session = stored
@@ -64,11 +69,21 @@ final class ClubAccount {
         let newSession = try await api.login(email: email, password: password)
         try Task.checkCancellation()
         guard start == sessionID, isCurrent(), !erasurePending else { throw CancellationError() }
+        try finishOrphanErasure(for: newSession)
         try store(newSession)
         TodayOfflineCache.snapshot.beginSession(newSession)
         assistant = AssistantChat()
         sessionID = UUID()
         session = newSession
+        erasure = .idle
+    }
+
+    /// Finishes a local purge interrupted after the Keychain item was removed and before the marker was cleared.
+    /// Uses only the new sign-in's owner and makes no request, so the new token is never sent for erasure.
+    private func finishOrphanErasure(for value: ClubSession) throws {
+        guard try AthleteErasureMarker.contains(owner: value.owner) else { return }
+        try purgeLocal(value)
+        try AthleteErasureMarker.clear(owner: value.owner)
     }
 
     func setHealthSteps(_ enabled: Bool, for id: UUID) throws {
@@ -120,8 +135,9 @@ final class ClubAccount {
 
     /// Starts the athlete-only erasure after the user confirmed it. The marker is written before the request.
     /// Throws when the marker cannot be written; in that case nothing is sent and the session stays usable.
-    func beginAthleteErasure() async throws {
-        guard !erasurePending, let current = session, current.user.role == "athlete" else { return }
+    /// `id` is the `sessionID` captured when the confirmation was shown; a different account is not erased.
+    func beginAthleteErasure(for id: UUID) async throws {
+        guard id == sessionID, !erasurePending, let current = session, current.user.role == "athlete" else { return }
         try AthleteErasureMarker.set(owner: current.owner)
         retrySession = current
         quarantine()
@@ -129,9 +145,9 @@ final class ClubAccount {
         await runErasure(current)
     }
 
-    /// Resumes a pending erasure with the Keychain session kept for this purpose.
+    /// Resumes an interrupted erasure. `.pending` is excluded so repeated taps cannot run two DELETE requests.
     func retryAthleteErasure() async {
-        guard erasurePending, let pending = retrySession else { return }
+        guard erasure == .interrupted, let pending = retrySession else { return }
         erasure = .pending
         await runErasure(pending)
     }
@@ -151,7 +167,7 @@ final class ClubAccount {
 
         switch outcome {
         case .erased:
-            finishLocalErasure(target, then: .idle)
+            finishLocalErasure(target, then: .erased)
         case .unauthorized:
             finishLocalErasure(target, then: .unconfirmed)
         case .rejected:
@@ -174,7 +190,7 @@ final class ClubAccount {
     /// Any failure keeps the marker and the retry session so the erasure can be finished later.
     private func finishLocalErasure(_ target: ClubSession, then result: Erasure) {
         do {
-            try AthleteLocalDataErasure.erase(session: target)
+            try purgeLocal(target)
             let deleted = SecItemDelete(Self.key as CFDictionary)
             if deleted != errSecItemNotFound { try Self.check(deleted) }
             try AthleteErasureMarker.clear(owner: target.owner)
@@ -184,6 +200,13 @@ final class ClubAccount {
         }
         retrySession = nil
         erasure = result
+    }
+
+    /// Removes the account's files, legacy and current starter preferences, and the Today widget snapshot.
+    private func purgeLocal(_ target: ClubSession) throws {
+        try AthleteLocalDataErasure.erase(session: target)
+        guard StarterPreferencesStore.clear(owner: target.owner) else { throw LocalPurgeFailed() }
+        TodayWidgetBridge.clear()
     }
 
     /// Clears the live session and its scoped state while keeping the Keychain item.
