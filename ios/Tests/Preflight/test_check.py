@@ -152,6 +152,32 @@ class PreflightTests(unittest.TestCase):
             self.assertIn("A.swift:9: type StarterTopic shadows TalosCore.StarterTopic", errors[0])
             self.assertIn("B.swift:8: duplicate type Local (also", errors[1])
 
+    def test_xctest_class_scope_name_property_is_reported(self):
+        with tempfile.TemporaryDirectory() as root, patch.object(check, "IOS", Path(root)):
+            tests = Path(root) / "AppTests"
+            tests.mkdir()
+            (tests / "ExampleTests.swift").write_text(
+                "final class ExampleTests: XCTestCase {\n"
+                '    let name = "stored"\n'
+                "    var name: String { \"computed\" }\n"
+                '    override var name: String { "allowed" }\n'
+                "    struct Support {\n"
+                "        let name: String\n"
+                "    }\n"
+                "    func testLocal() {\n"
+                '        let name = "local"\n'
+                "    }\n"
+                "}\n"
+                "final class PlainTests {\n"
+                '    let name = "not XCTest"\n'
+                "}\n"
+            )
+            errors = check.check_xctest_name_properties()
+            self.assertEqual(len(errors), 2, errors)
+            self.assertIn("ExampleTests.swift:2: ExampleTests inherits XCTestCase.name", errors[0])
+            self.assertIn("athleteFixtureName", errors[0])
+            self.assertIn("ExampleTests.swift:3: ExampleTests inherits XCTestCase.name", errors[1])
+
     def test_targeted_retry_requires_the_selected_method(self):
         selection = "TalosUITests/ExampleUITests/testFailedJourney"
         test = {"nodeType": "Test Case", "name": "testFailedJourney()", "result": "Passed"}

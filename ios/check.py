@@ -18,6 +18,8 @@ FORMAT = re.compile(r"%%|%(?:([1-9][0-9]*)\$)?[-+# 0]*\d*(?:\.\d+)?(ll|l|hh|h|z|
 TEST = re.compile(r"^    func (test\w+)\b(?P<body>.*?)(?=^    (?:@\w+|(?:(?:private|fileprivate|static) )*func )|\Z)", re.M | re.S)
 XCTEST_TARGETS = {"TalosAppTests": "AppTests", "TalosUITests": "UITests"}
 XCTEST_CLASS = re.compile(r"^\s*(?:final )?class (\w+)\s*:\s*XCTestCase\b", re.M)
+XCTEST_NAME_PROPERTY = re.compile(r"^[^\S\n]*((?:@?\w+(?:\([^)\n]*\))?[^\S\n]+)*)(?:let|var)[^\S\n]+name\b", re.M)
+XCTEST_NAME_EXEMPT = re.compile(r"\b(?:override|static|class)\b")
 TEXT_HELPER = re.compile(r'\bfunc (\w+Text)\(_ key: LocalizedStringKey\) -> Text\s*\{\s*(?:return )?Text\(key, tableName: "(\w+)"\)')
 TEXT_CALL = re.compile(r'\b(\w+Text)\("([\w.-]+)"\)')
 TABLE_CALL = re.compile(r'\bText\("([\w.-]+)",\s*tableName: "(\w+)"\)')
@@ -228,6 +230,32 @@ def check_duplicate_types():
     return errors
 
 
+def check_xctest_name_properties():
+    """XCTestCase already declares name; a direct class-scope let/var name cannot compile."""
+    errors = []
+    for folder in ("AppTests", "UITests", "Tests"):
+        for path in sorted((IOS / folder).rglob("*.swift")):
+            source = path.read_text(encoding="utf-8-sig")
+            code = SWIFT_TRIVIA.sub(lambda match: re.sub(r"[^\r\n]", " ", match[0]), source)
+            for test_class in XCTEST_CLASS.finditer(code):
+                opening = code.index("{", test_class.end())
+                depth = 0
+                for closing, character in enumerate(code[opening:], opening):
+                    depth += (character == "{") - (character == "}")
+                    if depth == 0:
+                        break
+                body = code[opening:closing + 1]
+                for prop in XCTEST_NAME_PROPERTY.finditer(body):
+                    if XCTEST_NAME_EXEMPT.search(prop[1]) or body.count("{", 0, prop.start()) - body.count("}", 0, prop.start()) != 1:
+                        continue  # override/static/class members and nested or method-local declarations are fine
+                    line = code.count("\n", 0, opening + prop.start()) + 1
+                    errors.append(
+                        f"{path}:{line}: {test_class[1]} inherits XCTestCase.name; rename this property to a specific "
+                        f"fixture name such as athleteFixtureName"
+                    )
+    return errors
+
+
 def xctests_in(source):
     declarations = XCTEST_CLASS.split(source)
     for name, body in zip(declarations[1::2], declarations[2::2]):
@@ -320,7 +348,8 @@ def main():
                 parser.exit(1, "\n".join(report) + "\n")
             print("Authenticated iOS tests passed.")
             return
-        errors = check_localizations(fix=options.fix) + check_core_imports(fix=options.fix) + check_duplicate_types()
+        errors = (check_localizations(fix=options.fix) + check_core_imports(fix=options.fix) + check_duplicate_types()
+                  + check_xctest_name_properties())
         journeys = authenticated_tests()
         if errors:
             parser.exit(1, "\n".join(errors) + "\n")
