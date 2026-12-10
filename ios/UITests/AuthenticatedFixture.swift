@@ -25,16 +25,14 @@ struct AuthenticatedFixture {
             return true
         }
         test.addTeardownBlock { [app] in
-            try await Self.restoreGuest(app)
+            try await Self.cleanUp(app)
         }
     }
 
     func signIn(athlete: Int = 1, name: String = "Александра Иванова") throws {
         let profile = app.tabBars.buttons["Profile"]
         try ensureGuest()
-        let signIn = app.buttons["Sign in"].firstMatch
-        _ = try XCTUnwrap(signIn.waitForExistence(timeout: 8) ? signIn : nil)
-        signIn.tap()
+        try tap(app.buttons["Sign in"].firstMatch)
         try submitSignIn(athlete: athlete)
 
         // The password prompt can appear after the sign-in sheet closes.
@@ -92,26 +90,38 @@ struct AuthenticatedFixture {
         element.tap()
     }
 
-    private static func restoreGuest(_ app: XCUIApplication) throws {
-        try dismissPasswordPrompt(in: app, timeout: 1)
-        let profile = app.tabBars.buttons["Profile"]
-        let cancelSignIn = app.navigationBars["Sign in"].buttons["Cancel"]
-        if cancelSignIn.isHittable { cancelSignIn.tap() }
-        // Keep the current process when possible. A failed journey can leave a modal over the tabs.
-        if app.state != .runningForeground || !profile.wait(for: \.isHittable, toEqual: true, timeout: 3) {
-            app.launch()
+    private static func cleanUp(_ app: XCUIApplication) throws {
+        // A journey can end with a sheet covering the tab bar. Start on a fresh Today root.
+        app.terminate()
+        _ = try XCTUnwrap(app.wait(for: .notRunning, timeout: 10) ? true : nil,
+                          "Talos must stop before relaunching for sign-out.")
+        defer {
+            app.terminate()
+            XCTAssertTrue(app.wait(for: .notRunning, timeout: 10), "Talos must stop before the next test.")
         }
-        _ = try XCTUnwrap(profile.wait(for: \.isHittable, toEqual: true, timeout: 10) ? profile : nil,
-                         "Profile must open to restore the fixture's guest state.")
-        profile.tap()
+        app.launch()
+        try dismissPasswordPrompt(in: app, timeout: 1)
+        try restoreGuest(app)
+    }
+
+    private static func restoreGuest(_ app: XCUIApplication) throws {
+        let profile = app.tabBars.buttons["Profile"]
+        try openProfile()
         let signOut = app.buttons["Sign out"]
         if signOut.exists {
             signOut.tap()
-            _ = try XCTUnwrap(profile.wait(for: \.isHittable, toEqual: true, timeout: 10) ? profile : nil)
-            profile.tap()
+            try openProfile()
         }
         let signIn = app.buttons["Sign in"].firstMatch
         _ = try XCTUnwrap(signIn.waitForExistence(timeout: 5) ? signIn : nil, "The fixture must return to guest mode.")
+
+        func openProfile() throws {
+            _ = try XCTUnwrap(profile.wait(for: \.isHittable, toEqual: true, timeout: 10) ? profile : nil,
+                              "Profile must be tappable to restore the fixture's guest state.")
+            profile.tap()
+            let root = app.navigationBars["Profile"]
+            _ = try XCTUnwrap(root.waitForExistence(timeout: 5) ? root : nil, "The Profile root must be visible.")
+        }
     }
 
     private static func dismissPasswordPrompt(in app: XCUIApplication, timeout: TimeInterval = 2) throws {
