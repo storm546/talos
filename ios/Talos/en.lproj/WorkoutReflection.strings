@@ -26,5 +26,7 @@
 "adaptive.suggest %@" = "Your last matching workout on %@ felt too hard. Try a lighter version today?";
 "adaptive.lighter" = "Make today lighter";
 "adaptive.keep" = "Keep the plan";
-"adaptive.pause" = "Stop suggesting";
-"adaptive.resume" = "Resume lighter-day suggestions";
+"adaptive.enable" = "Suggest lighter days from my workout ratings";
+"adaptive.outcome.easy %@" = "You took a lighter version on %@ and rated it easy.";
+"adaptive.outcome.manageable %@" = "You took a lighter version on %@ and rated it manageable.";
+"adaptive.outcome.tooHard %@" = "You took a lighter version on %@ and still rated it too hard.";

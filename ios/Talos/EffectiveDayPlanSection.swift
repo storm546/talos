@@ -23,7 +23,16 @@ struct EffectiveDayPlanSection: View {
     @State private var saving = false
     @State private var revision = 0
     @State private var lighterSuggestion: AdaptiveWorkout.Suggestion?
-    @State private var paused = false
+    @State private var lastOutcome: (day: String, after: WorkoutReflection.After)?
+    @AppStorage private var enabled: Bool
+
+    init(session: ClubSession, start: @escaping (EffectiveDayPlan, Int) -> Void,
+         loaded: @escaping (EffectiveDayPlan, Bool) -> Void) {
+        self.session = session
+        self.start = start
+        self.loaded = loaded
+        _enabled = AppStorage(wrappedValue: false, "adaptive.workouts." + session.owner)
+    }
 
     private var day: String { talosDay(date) }
     private var language: String { locale.language.languageCode?.identifier == "bg" ? "bg" : "en" }
@@ -42,20 +51,24 @@ struct EffectiveDayPlanSection: View {
                     VStack(alignment: .leading, spacing: 6) {
                         let evidence = lighterSuggestion.evidenceDay
                         workoutReflectionText("adaptive.suggest \(evidence)")
-                        Button { save(.lighter, reason: .tired, day: plan.day) } label: {
+                        NavigationLink {
+                            DayPlanAdjustmentView(currentMode: .lighter) { mode, reason in
+                                save(mode, reason: reason, day: plan.day, accepting: lighterSuggestion, plan: plan)
+                            }
+                        } label: {
                             workoutReflectionText("adaptive.lighter").frame(minHeight: 44)
                         }
                         Button { dismiss(lighterSuggestion) } label: {
                             workoutReflectionText("adaptive.keep").frame(minHeight: 44)
                         }
-                        Button { setPaused(true, plan) } label: {
-                            workoutReflectionText("adaptive.pause").frame(minHeight: 44)
-                        }
                     }
                     .buttonStyle(.borderless)
                     .accessibilityIdentifier("adaptive-suggestion")
-                } else if paused, plan.mode == nil {
-                    Button { setPaused(false, plan) } label: { workoutReflectionText("adaptive.resume") }
+                }
+                if enabled, let lastOutcome, !snapshot.offline, plan.mode == nil {
+                    outcomeText(lastOutcome.day, lastOutcome.after)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("adaptive-last-outcome")
                 }
                 if plan.mode == .rest {
                     planText("dayPlan.rest")
@@ -98,12 +111,17 @@ struct EffectiveDayPlanSection: View {
             } else {
                 ProgressView()
             }
+            Toggle(isOn: $enabled) { workoutReflectionText("adaptive.enable") }
+                .accessibilityIdentifier("adaptive-enable")
             if changeFailed { planText("dayPlan.saveFailed").foregroundStyle(.secondary) }
         } header: {
             planText("dayPlan.title")
         }
         .disabled(saving)
         .task(id: request) { await load(request) }
+        .onChange(of: enabled) { _, _ in
+            if let snapshot { refreshSuggestion(snapshot.plan) }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 date = Date()
@@ -163,17 +181,19 @@ struct EffectiveDayPlanSection: View {
     }
 
     private func refreshSuggestion(_ plan: EffectiveDayPlan) {
+        lighterSuggestion = nil
+        lastOutcome = nil
         let journal = WorkoutReflectionStore.journal
-        guard plan.mode == nil, plan.plans.count == 1, let workout = plan.plans.first,
-              let history = try? journal.entries(for: session), let isPaused = try? journal.isPaused(session: session),
-              let hidden = try? journal.dismissed(session: session) else {
-            lighterSuggestion = nil
-            return
-        }
-        paused = isPaused
-        lighterSuggestion = AdaptiveWorkout.suggestion(planExerciseIDs: workout.items.map(\.exerciseId), day: plan.day,
-                                                       history: history, dismissed: hidden, paused: isPaused,
-                                                       hasAdjustment: false, hasActiveDraft: false)
+        guard enabled, plan.mode == nil, plan.plans.count == 1, let workout = plan.plans.first,
+              let history = try? journal.entries(for: session), let hidden = try? journal.dismissed(session: session),
+              let taken = try? journal.accepted(session: session) else { return }
+        let ids = workout.items.map(\.exerciseId)
+        lastOutcome = AdaptiveWorkout.lastOutcome(planExerciseIDs: ids, day: plan.day, accepted: taken, history: history)
+        // An unreadable draft shelf counts as active: never prompt over work in progress.
+        let drafting: Bool
+        do { drafting = try StrengthWorkoutStore.journal.shelf(for: session).draft != nil } catch { drafting = true }
+        lighterSuggestion = AdaptiveWorkout.suggestion(planExerciseIDs: ids, day: plan.day, history: history,
+                                                       dismissed: hidden, hasAdjustment: false, hasActiveDraft: drafting)
     }
 
     private func dismiss(_ suggestion: AdaptiveWorkout.Suggestion) {
@@ -181,12 +201,16 @@ struct EffectiveDayPlanSection: View {
         lighterSuggestion = nil
     }
 
-    private func setPaused(_ value: Bool, _ plan: EffectiveDayPlan) {
-        try? WorkoutReflectionStore.journal.setPaused(value, session: session)
-        refreshSuggestion(plan)
+    private func outcomeText(_ day: String, _ after: WorkoutReflection.After) -> Text {
+        switch after {
+        case .easy: workoutReflectionText("adaptive.outcome.easy \(day)")
+        case .manageable: workoutReflectionText("adaptive.outcome.manageable \(day)")
+        case .tooHard: workoutReflectionText("adaptive.outcome.tooHard \(day)")
+        }
     }
 
-    private func save(_ choice: EffectiveDayPlan.Mode?, reason: EffectiveDayPlan.Reason?, day selectedDay: String) {
+    private func save(_ choice: EffectiveDayPlan.Mode?, reason: EffectiveDayPlan.Reason?, day selectedDay: String,
+                      accepting evidence: AdaptiveWorkout.Suggestion? = nil, plan: EffectiveDayPlan? = nil) {
         guard !saving, account.session == session, choice == nil || reason != nil else { return }
         guard selectedDay == talosDay(Date()) else {
             date = Date()
@@ -206,6 +230,13 @@ struct EffectiveDayPlanSection: View {
             do {
                 if let choice, let reason {
                     try await api.adjustDayPlan(selectedDay, mode: choice, reason: reason, session: session)
+                    if choice == .lighter, let evidence, let plan, plan.plans.count == 1, enabled,
+                       account.sessionID == sessionID, account.session == session {
+                        let ids = plan.plans[0].items.map(\.exerciseId)
+                        try? WorkoutReflectionStore.journal.accept(evidence.evidenceID, day: selectedDay,
+                                                                   exerciseIDs: ids, session: session)
+                        lighterSuggestion = nil
+                    }
                 } else {
                     try await api.clearDayPlanAdjustment(selectedDay, session: session)
                 }

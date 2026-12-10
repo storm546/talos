@@ -11,8 +11,15 @@ public final class WorkoutReflectionJournal {
     private struct History: Codable {
         let owner: String
         var entries: [WorkoutReflection]
-        var paused: Bool?
         var dismissed: [UUID]?
+        var accepted: [Accepted]?
+    }
+
+    /// A lighter day taken from a suggestion. The outcome is the rating saved for the same day and routine.
+    public struct Accepted: Codable, Equatable, Sendable {
+        public let evidenceID: UUID
+        public let day: String
+        public let exerciseIDs: [Int]
     }
 
     public enum JournalError: Error, Equatable {
@@ -32,13 +39,18 @@ public final class WorkoutReflectionJournal {
         try history(session).entries
     }
 
-    public func isPaused(session: ClubSession) throws -> Bool { try history(session).paused == true }
+    public func accepted(session: ClubSession) throws -> [Accepted] { try history(session).accepted ?? [] }
 
     public func dismissed(session: ClubSession) throws -> Set<UUID> { Set(try history(session).dismissed ?? []) }
 
-    public func setPaused(_ paused: Bool, session: ClubSession) throws {
+    /// Remembers the accepted evidence so it never prompts again, one record per day and routine.
+    public func accept(_ evidence: UUID, day: String, exerciseIDs: [Int], session: ClubSession) throws {
         var current = try history(session)
-        current.paused = paused ? true : nil
+        guard current.entries.contains(where: { $0.id == evidence }) else { throw JournalError.missingEntry }
+        current.dismissed = Array(Set(current.dismissed ?? []).union([evidence]))
+        var list = (current.accepted ?? []).filter { !($0.day == day && $0.exerciseIDs == exerciseIDs) }
+        list.append(Accepted(evidenceID: evidence, day: day, exerciseIDs: exerciseIDs))
+        current.accepted = list
         try write(current, for: session)
     }
 
@@ -97,7 +109,7 @@ public final class WorkoutReflectionJournal {
     }
 
     private func write(_ current: History, for session: ClubSession) throws {
-        if current.entries.isEmpty && current.paused != true {
+        if current.entries.isEmpty {
             try clear(session: session)
             return
         }
@@ -105,8 +117,9 @@ public final class WorkoutReflectionJournal {
         let kept = Array(ordered.prefix(30))
         let ids = Set(kept.map(\.id))
         let live = (current.dismissed ?? []).filter(ids.contains)
-        let history = History(owner: session.owner, entries: kept, paused: current.paused,
-                              dismissed: live.isEmpty ? nil : live)
+        let linked = (current.accepted ?? []).filter { ids.contains($0.evidenceID) }
+        let history = History(owner: session.owner, entries: kept, dismissed: live.isEmpty ? nil : live,
+                              accepted: linked.isEmpty ? nil : linked)
         #if os(iOS)
         let protection: Data.WritingOptions = [.atomic, .completeFileProtection]
         #else
