@@ -267,6 +267,7 @@ struct StrengthWorkoutView: View {
             Button(role: .destructive) {
                 ask(.discardDraft(draft.id))
             } label: { strengthText("strength.discard") }
+            .accessibilityIdentifier("strength-discard-draft")
         }
     }
 
