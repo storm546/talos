@@ -117,10 +117,11 @@ public struct NutritionPlan: Sendable {
 public extension ClubAPI {
     func nutritionPlan(session: ClubSession) async throws -> NutritionPlan {
         let root = try validateNutritionPlan(session)
-        async let goal: NutritionPlan.Progress = request(root + "/goal", token: session.token)
-        async let program: NutritionPlan.Coaching = request(root + "/program", token: session.token)
-        async let target: NutritionPlan.ActiveTarget = request(root + "/target", token: session.token)
-        return try await NutritionPlan(progress: goal, coaching: program, active: target, athleteID: session.user.id)
+        // These reads share the server's limited pool for expensive requests.
+        let goal: NutritionPlan.Progress = try await request(root + "/goal", token: session.token)
+        let program: NutritionPlan.Coaching = try await request(root + "/program", token: session.token)
+        let target: NutritionPlan.ActiveTarget = try await request(root + "/target", token: session.token)
+        return try NutritionPlan(progress: goal, coaching: program, active: target, athleteID: session.user.id)
     }
 
     func saveNutritionGoal(_ goal: NutritionPlan.GoalWrite, session: ClubSession) async throws {
