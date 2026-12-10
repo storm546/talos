@@ -9,6 +9,7 @@ struct PersonalWellbeingSection: View {
     let onSaved: () -> Void
     @Environment(ClubAccount.self) private var account
     @Environment(\.scenePhase) private var phase
+    @Environment(\.locale) private var locale
     @State private var journal = PersonalWellbeing()
     @State private var days = PersonalWellbeing.days(at: .now)
     @State private var editing: Edit?
@@ -23,9 +24,24 @@ struct PersonalWellbeingSection: View {
     var body: some View {
         Section {
             if loadedID == account.sessionID, owner == account.session?.owner {
+                if let day = days.first, let rating = journal.entry(day) {
+                    VStack(alignment: .leading) {
+                        if let sleep = rating.sleep {
+                            Text("well.todaySleep \(sleep)", tableName: "PersonalWellbeing")
+                        }
+                        if let energy = rating.energy {
+                            Text("well.todayEnergy \(energy)", tableName: "PersonalWellbeing")
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
                 if let weekly = journal.weeklyEnergy(days: days) {
                     let average = weekly.average.formatted(.number.precision(.fractionLength(1)))
-                    Text("well.week \(average) \(weekly.count)", tableName: "PersonalWellbeing")
+                    if weekly.count == 1 {
+                        Text("well.weekOne \(average)", tableName: "PersonalWellbeing")
+                    } else {
+                        Text("well.week \(average) \(weekly.count)", tableName: "PersonalWellbeing")
+                    }
                 }
                 if let sample = journal.sleepEnergyPattern(days: days) {
                     let higher = sample.higherMean.formatted(.number.precision(.fractionLength(1)))
@@ -37,38 +53,37 @@ struct PersonalWellbeingSection: View {
                         Text(journal.entry(day) == nil ? "well.checkIn" : "well.editToday", tableName: "PersonalWellbeing")
                     }.accessibilityIdentifier("personal-wellbeing-edit")
                 }
-                DisclosureGroup {
-                    ForEach(Array(days.prefix(7)), id: \.self) { day in
-                        Button {
-                            editing = Edit(day: day)
-                        } label: {
-                            HStack {
-                                Text(verbatim: day)
-                                Spacer()
-                                Text(journal.entry(day) == nil ? "well.add" : "well.edit", tableName: "PersonalWellbeing")
+                if days.contains(where: { journal.entry($0) != nil }) {
+                    DisclosureGroup {
+                        ForEach(Array(days.dropFirst().prefix(6)), id: \.self) { day in
+                            Button {
+                                editing = Edit(day: day)
+                            } label: {
+                                HStack {
+                                    Text(verbatim: athleteHistoryDate(day, locale: locale))
+                                    Spacer()
+                                    Text(journal.entry(day) == nil ? "well.add" : "well.edit", tableName: "PersonalWellbeing")
+                                }
                             }
                         }
-                    }
-                    if days.contains(where: { journal.entry($0) != nil }) {
                         Button(role: .destructive) { confirmingClear = true } label: {
                             Text("well.clear", tableName: "PersonalWellbeing")
                         }
-                    }
-                } label: { Text("well.history", tableName: "PersonalWellbeing") }
+                    } label: { Text("well.history", tableName: "PersonalWellbeing") }
+                }
             }
             if issue {
                 Text("well.storageIssue", tableName: "PersonalWellbeing")
                 Button { reload() } label: { Text("well.retry", tableName: "PersonalWellbeing") }
             }
         } header: { Text("well.title", tableName: "PersonalWellbeing") }
-        footer: { Text("well.private", tableName: "PersonalWellbeing") }
         .onChange(of: account.sessionID, initial: true) { _, _ in editing = nil; confirmingClear = false; reload() }
         .onChange(of: phase) { _, phase in if phase == .active { reload() } }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in reload() }
         .sheet(item: $editing) { item in
-            WellbeingEditor(day: item.day, rating: journal.entry(item.day)) { rating in
-                guard days.prefix(7).contains(item.day) else { return false }
-                return update { $0.set(rating, day: item.day, days: days) }
+            WellbeingEditor(day: item.day, days: Array(days.prefix(7)), journal: journal) { day, rating in
+                guard days.prefix(7).contains(day) else { return false }
+                return update { $0.set(rating, day: day, days: days) }
             }
         }
         .confirmationDialog(Text("well.clearConfirm", tableName: "PersonalWellbeing"), isPresented: $confirmingClear) {
@@ -121,17 +136,21 @@ struct PersonalWellbeingSection: View {
 }
 
 private struct WellbeingEditor: View {
-    let day: String
-    let rating: PersonalWellbeing.Rating?
-    let save: (PersonalWellbeing.Rating?) -> Bool
+    @State private var day: String
+    let days: [String]
+    let journal: PersonalWellbeing
+    let save: (String, PersonalWellbeing.Rating?) -> Bool
+    @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     @State private var sleep: Int?
     @State private var energy: Int?
     @State private var issue = false
 
-    init(day: String, rating: PersonalWellbeing.Rating?, save: @escaping (PersonalWellbeing.Rating?) -> Bool) {
-        self.day = day
-        self.rating = rating
+    init(day: String, days: [String], journal: PersonalWellbeing, save: @escaping (String, PersonalWellbeing.Rating?) -> Bool) {
+        _day = State(initialValue: day)
+        self.days = days
+        self.journal = journal
+        let rating = journal.entry(day)
         self.save = save
         _sleep = State(initialValue: rating?.sleep)
         _energy = State(initialValue: rating?.energy)
@@ -141,17 +160,29 @@ private struct WellbeingEditor: View {
         NavigationStack {
             Form {
                 Section {
+                    Picker(selection: $day) {
+                        ForEach(days, id: \.self) { date in
+                            Text(verbatim: athleteHistoryDate(date, locale: locale)).tag(date)
+                        }
+                    } label: { Text("well.day", tableName: "PersonalWellbeing") }
+                    .onChange(of: day) { _, selected in
+                        sleep = journal.entry(selected)?.sleep
+                        energy = journal.entry(selected)?.energy
+                        issue = false
+                    }
                     field("well.sleep", selection: $sleep)
                     field("well.energy", selection: $energy)
                 } footer: { Text("well.scale", tableName: "PersonalWellbeing") }
-                if let entry = PersonalWellbeing.Rating(sleep: sleep, energy: energy) {
-                    Button { commit(entry) } label: { Text("well.save", tableName: "PersonalWellbeing") }
-                }
-                if rating != nil {
-                    Button(role: .destructive) { commit(nil) } label: { Text("well.remove", tableName: "PersonalWellbeing") }
-                }
+                Section {
+                    if let entry = PersonalWellbeing.Rating(sleep: sleep, energy: energy) {
+                        Button { commit(entry) } label: { Text("well.save", tableName: "PersonalWellbeing") }
+                    }
+                    if journal.entry(day) != nil {
+                        Button(role: .destructive) { commit(nil) } label: { Text("well.remove", tableName: "PersonalWellbeing") }
+                    }
+                } footer: { Text("well.private", tableName: "PersonalWellbeing") }
                 if issue { Text("well.storageIssue", tableName: "PersonalWellbeing") }
-            }.navigationTitle(day)
+            }.navigationTitle(Text("well.title", tableName: "PersonalWellbeing"))
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("common.cancel") { dismiss() } } }
         }
     }
@@ -164,6 +195,6 @@ private struct WellbeingEditor: View {
     }
 
     private func commit(_ value: PersonalWellbeing.Rating?) {
-        if save(value) { dismiss() } else { issue = true }
+        if save(day, value) { dismiss() } else { issue = true }
     }
 }
