@@ -30,3 +30,17 @@
 "prefs.clear.confirm" = "Clear";
 "prefs.clear.failed" = "Couldn’t clear your choices. Tap Clear my choices to try again.";
 "prefs.cancel" = "Cancel";
+"match.title" = "Suggestions from your note";
+"match.intro" = "Optional. Describe your condition in your own words and Talos will suggest topics for you to review. Nothing is sent until you confirm.";
+"match.note" = "Describe your condition";
+"match.find" = "Suggest topics";
+"match.consent.title" = "Send this note to your club?";
+"match.consent.message" = "Your note is sent once to your club’s server to suggest topics. Talos does not keep it on this phone. Nothing is added to your choices until you select suggestions and add them.";
+"match.consent.send" = "Send note";
+"match.loading" = "Looking for topics…";
+"match.unavailable" = "Suggestions are unavailable right now. Choose your topics above instead.";
+"match.empty" = "No topics matched this note. Choose your topics above instead.";
+"match.review" = "Select the topics that apply, then add them to your choices.";
+"match.apply" = "Add selected topics";
+"match.added" = "Added to your choices. Tap Save to keep them.";
+"match.dismiss" = "Clear note and suggestions";
