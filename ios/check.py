@@ -31,6 +31,7 @@ SWIFT_IMPORT = re.compile(r"^[^\S\n]*(?:(?:@\w+|public|package|internal|filepriv
 TYPE_DECLARATION = re.compile(
     r"^[^\S\n]*((?:(?:@\w+(?:\([^)\n]*\))?|public|open|internal|fileprivate|private|package|final|indirect)[^\S\n]+)*)"
     r"(?:struct|enum|class|actor|protocol|typealias)[^\S\n]+([A-Z]\w*)", re.M)
+IPHONE_SHARDS = 3
 CONDITIONAL = re.compile(r"^[^\S\n]*#(if|endif)\b", re.M)
 SWIFT_TRIVIA = re.compile(r'//[^\n]*|/\*[\s\S]*?\*/|"""[\s\S]*?"""|' + STRING)
 
@@ -282,6 +283,40 @@ def authenticated_tests():
     return tests
 
 
+def xctest_paths(folder, target):
+    return list(dict.fromkeys(
+        f"{target}/{name}" for path in sorted((IOS / folder).rglob("*.swift")) for name, _ in xctests_in(path.read_text())
+    ))
+
+
+def iphone_record(label, paths, *, release_checks, auth_fixture):
+    return {
+        "label": label,
+        "only_test": ",".join(paths),
+        "auth_fixture": str(int(auth_fixture)),
+        "release_checks": release_checks,
+    }
+
+
+def iphone_records(selections):
+    fixtures = authenticated_tests()
+    if selections or os.environ.get("TALOS_CI_SHARD_FULL") != "1":
+        return [iphone_record("iphone", selections, release_checks=not selections,
+                              auth_fixture=not selections or not fixtures.isdisjoint(selections))]
+    # AppTests share the first shard; UI XCTests are dealt round robin in sorted order.
+    shards = [[] for _ in range(IPHONE_SHARDS)]
+    shards[0].extend(xctest_paths("AppTests", "TalosAppTests"))
+    for index, test in enumerate(sorted(xctest_paths("UITests", "TalosUITests"))):
+        shards[index % IPHONE_SHARDS].append(test)
+    if not all(shards):
+        raise ValueError(f"Full iOS sharding needs at least {IPHONE_SHARDS} XCTests")
+    return [
+        iphone_record(f"iphone-{number}", paths, release_checks=number == 1,
+                      auth_fixture=not fixtures.isdisjoint(paths))
+        for number, paths in enumerate(shards, 1)
+    ]
+
+
 def validate_selection(selection):
     parts = selection.split("/")
     if len(parts) != 3 or parts[0] not in XCTEST_TARGETS:
@@ -357,8 +392,10 @@ def main():
             parser.exit(1, "\n".join(errors) + "\n")
         if output := os.environ.get("GITHUB_OUTPUT"):
             needs_fixture = not selections or not journeys.isdisjoint(selections)
+            matrix = {"include": iphone_records(selections)}
             with Path(output).open("a") as stream:
                 stream.write(f"auth_fixture={int(needs_fixture)}\n")
+                stream.write(f"iphone_matrix={json.dumps(matrix, separators=(',', ':'))}\n")
         print(f"Localization checks passed. Found {len(journeys)} authenticated UI tests.")
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")

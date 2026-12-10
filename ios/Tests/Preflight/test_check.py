@@ -1,4 +1,5 @@
 import codecs
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -217,6 +218,46 @@ class PreflightTests(unittest.TestCase):
             with self.subTest(invalid=invalid):
                 with self.assertRaises(ValueError):
                     check.validate_selections(invalid)
+
+    def test_full_iphone_shards_cover_each_xctest_once(self):
+        with tempfile.TemporaryDirectory() as root, patch.object(check, "IOS", Path(root)), \
+                patch.dict(os.environ, {"TALOS_CI_SHARD_FULL": "1"}):
+            app = Path(root) / "AppTests"
+            tests = Path(root) / "UITests"
+            app.mkdir()
+            tests.mkdir()
+            (app / "ExampleTests.swift").write_text(
+                "final class ExampleTests: XCTestCase {\n    func testUnit() {\n    }\n}\n")
+            (tests / "ExampleUITests.swift").write_text(
+                "final class ExampleUITests: XCTestCase {\n"
+                "    func testFixture() throws {\n        let fixture = try AuthenticatedFixture(self)\n    }\n"
+                "    func testPlainTwo() {\n    }\n"
+                "    func testPlainOne() {\n    }\n"
+                "    func testPlainThree() {\n    }\n"
+                "}\n")
+            records = check.iphone_records([])
+        self.assertEqual([record["label"] for record in records], ["iphone-1", "iphone-2", "iphone-3"])
+        self.assertEqual([record["release_checks"] for record in records], [True, False, False])
+        self.assertEqual([record["auth_fixture"] for record in records], ["1", "0", "0"])
+        self.assertEqual(records[0]["only_test"], ",".join((
+            "TalosAppTests/ExampleTests/testUnit",
+            "TalosUITests/ExampleUITests/testFixture",
+            "TalosUITests/ExampleUITests/testPlainTwo",
+        )))
+        covered = [path for record in records for path in record["only_test"].split(",")]
+        self.assertEqual(sorted(covered), sorted(set(covered)))
+        self.assertEqual(len(covered), 5)
+        self.assertIn("TalosUITests/ExampleUITests/testPlainOne", records[1]["only_test"].split(","))
+        self.assertIn("TalosUITests/ExampleUITests/testPlainThree", records[2]["only_test"].split(","))
+
+    def test_explicit_selection_keeps_a_single_iphone_record(self):
+        selection = "TalosUITests/TalosLaunchTests/testGuestShoppingListSurvivesRelaunch"
+        with patch.dict(os.environ, {"TALOS_CI_SHARD_FULL": "1"}), \
+                patch.object(check, "authenticated_tests", return_value={selection}):
+            records = check.iphone_records([selection])
+        self.assertEqual(records, [{
+            "label": "iphone", "only_test": selection, "auth_fixture": "1", "release_checks": False,
+        }])
 
 
 if __name__ == "__main__":
