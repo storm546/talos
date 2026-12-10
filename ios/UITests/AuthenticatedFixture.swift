@@ -76,7 +76,10 @@ struct AuthenticatedFixture {
         // Credential errors and any other status text are not retried.
         let transientFailure = app.staticTexts["Sign-in failed. Check your connection and server address."]
         var retriedTransientFailure = false
-        let deadline = ProcessInfo.processInfo.systemUptime + 20
+        // ClubAPI allows 30 seconds for the request. Leave time for the simulator
+        // to report the result and dismiss any password prompt.
+        let attemptTimeout: TimeInterval = 45
+        var deadline = ProcessInfo.processInfo.systemUptime + attemptTimeout
         repeat {
             try Self.dismissPasswordPrompt(in: app)
             if signInScreen.waitForNonExistence(timeout: 1) {
@@ -91,6 +94,7 @@ struct AuthenticatedFixture {
                 retriedTransientFailure = true
                 if !submit.isHittable { app.swipeUp() }
                 try tap(submit)
+                deadline = ProcessInfo.processInfo.systemUptime + attemptTimeout
             }
         } while ProcessInfo.processInfo.systemUptime < deadline
         _ = try XCTUnwrap(signInScreen.exists ? nil : true,
