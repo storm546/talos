@@ -2,6 +2,66 @@ import XCTest
 
 final class TalosLaunchTests: XCTestCase {
     @MainActor
+    func testTodaySuggestionRespondsToCheckInAndRespectsMyChoice() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-app.language", "en"]
+        app.launch()
+        let choose = app.buttons["everyday-choose"]
+        let suggestion = app.buttons["everyday-suggestion"]
+        let pause = app.buttons["everyday-suggestions-pause"]
+        let edit = app.buttons["personal-wellbeing-edit"]
+        func top() {
+            for _ in 0..<7 where !choose.isHittable { app.swipeDown() }
+        }
+        func openCheckIn() throws {
+            for _ in 0..<7 where !edit.isHittable { app.swipeUp() }
+            _ = try XCTUnwrap(edit.isHittable ? edit : nil)
+            edit.tap()
+        }
+        func setEnergy(_ number: String) throws {
+            try openCheckIn()
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Energy'")).firstMatch.tap()
+            app.buttons[number].tap()
+            app.buttons["Save check-in"].tap()
+            top()
+        }
+        XCTAssertTrue(choose.waitForExistence(timeout: 10))
+        if app.staticTexts["everyday-selected"].exists {
+            choose.tap()
+            app.buttons["Clear today’s choice"].tap()
+        }
+        if pause.exists && pause.label == "Resume Today suggestions" { pause.tap() }
+        try setEnergy("2")
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
+        XCTAssertEqual(suggestion.label, "Take time to rest")
+        pause.tap()
+        XCTAssertFalse(suggestion.exists)
+        app.launch()
+        XCTAssertTrue(pause.waitForExistence(timeout: 10))
+        XCTAssertEqual(pause.label, "Resume Today suggestions")
+        pause.tap()
+        XCTAssertEqual(suggestion.label, "Take time to rest")
+        try setEnergy("4")
+        XCTAssertFalse(app.staticTexts["You rated your energy 2 out of 5 today. Would you like some time to rest?"].exists)
+        try setEnergy("1")
+        try openCheckIn()
+        app.buttons["Delete check-in"].tap()
+        top()
+        XCTAssertFalse(app.staticTexts["You rated your energy 1 out of 5 today. Would you like some time to rest?"].exists)
+        try setEnergy("1")
+        suggestion.tap()
+        XCTAssertEqual(app.staticTexts["everyday-selected"].label, "Take time to rest")
+        choose.tap()
+        app.buttons["Make a familiar meal"].tap()
+        XCTAssertEqual(app.staticTexts["everyday-selected"].label, "Make a familiar meal")
+        XCTAssertFalse(suggestion.exists)
+        choose.tap()
+        app.buttons["Clear today’s choice"].tap()
+        try openCheckIn()
+        app.buttons["Delete check-in"].tap()
+    }
+
+    @MainActor
     func testPersonalDayWorksWithoutClubAndSurvivesRelaunch() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-app.language", "en"]

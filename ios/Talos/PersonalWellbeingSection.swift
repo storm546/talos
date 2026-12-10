@@ -6,6 +6,7 @@ import UIKit
 @MainActor
 struct PersonalWellbeingSection: View {
     let owner: String?
+    let onSaved: () -> Void
     @Environment(ClubAccount.self) private var account
     @Environment(\.scenePhase) private var phase
     @State private var journal = PersonalWellbeing()
@@ -75,12 +76,12 @@ struct PersonalWellbeingSection: View {
         }
     }
 
-    private func file() throws -> URL {
+    private static func file(owner: String?) throws -> URL {
         try StrengthWorkoutStore.protectedFile(in: "PersonalWellbeing", owner: owner.map { "account\n" + $0 } ?? "guest")
     }
 
-    private func read() throws -> PersonalWellbeing {
-        do { return try JSONDecoder().decode(PersonalWellbeing.self, from: Data(contentsOf: file())) }
+    static func read(owner: String?) throws -> PersonalWellbeing {
+        do { return try JSONDecoder().decode(PersonalWellbeing.self, from: Data(contentsOf: file(owner: owner))) }
         catch let e as CocoaError where e.code == .fileReadNoSuchFile { return PersonalWellbeing() }
     }
 
@@ -91,7 +92,7 @@ struct PersonalWellbeingSection: View {
         days = PersonalWellbeing.days(at: .now)
         guard owner == account.session?.owner else { return }
         do {
-            journal = try read()
+            journal = try Self.read(owner: owner)
             let prior = journal
             journal.trim(to: days)
             if journal != prior { try write(journal) }
@@ -100,17 +101,18 @@ struct PersonalWellbeingSection: View {
     }
 
     private func write(_ value: PersonalWellbeing) throws {
-        try JSONEncoder().encode(value).write(to: file(), options: [.atomic, .completeFileProtection])
+        try JSONEncoder().encode(value).write(to: Self.file(owner: owner), options: [.atomic, .completeFileProtection])
     }
 
     private func update(_ change: (inout PersonalWellbeing) -> Void) -> Bool {
         guard owner == account.session?.owner, loadedID == account.sessionID else { return false }
         do {
-            var current = try read()
+            var current = try Self.read(owner: owner)
             change(&current)
             try write(current)
             journal = current
             issue = false
+            onSaved()
             return true
         } catch { issue = true; return false }
     }

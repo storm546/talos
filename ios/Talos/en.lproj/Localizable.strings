@@ -168,3 +168,7 @@
 "everyday.openWalk" = "Open walk tracker";
 "everyday.openStretch" = "Open stretching and yoga";
 "everyday.openMeal" = "Open meal ideas";
+"everyday.lowEnergy %lld" = "You rated your energy %lld out of 5 today. Would you like some time to rest?";
+"everyday.repeated %lld" = "You marked this choice done on %lld recent days. Choose it again today?";
+"everyday.pause" = "Pause Today suggestions";
+"everyday.resume" = "Resume Today suggestions";

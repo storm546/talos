@@ -12,8 +12,42 @@ public enum EverydayPlan {
         public init(_ action: Action, done: Bool = false) { self.action = action; self.done = done }
     }
 
+    public enum Suggestion: Equatable, Sendable {
+        case lowEnergy(Int)
+        case repeated(Action, days: Int)
+
+        public var action: Action {
+            switch self {
+            case .lowEnergy: .rest
+            case let .repeated(action, _): action
+            }
+        }
+    }
+
     private static func key(_ owner: String?) -> String {
         owner.map { "everyday.days.account." + $0 } ?? "everyday.days.guest"
+    }
+
+    public static func pauseKey(owner: String?) -> String {
+        owner.map { "everyday.suggestionsPaused.account." + $0 } ?? "everyday.suggestionsPaused.guest"
+    }
+
+    public static func suggestion(owner: String?, energy: Int?, now: Date = .now,
+                                  zone: TimeZone = .current, defaults: UserDefaults = .standard) -> Suggestion? {
+        guard !defaults.bool(forKey: pauseKey(owner: owner)) else { return nil }
+        let span = week(now, zone: zone)
+        let values = rows(owner: owner, defaults: defaults)
+        guard decode(values[span.upperBound]) == nil else { return nil }
+        if let energy, (1...2).contains(energy) { return .lowEnergy(energy) }
+
+        var counts: [Action: Int] = [:]
+        for (day, value) in values where span.contains(day) && day < span.upperBound {
+            if let choice = decode(value), choice.done { counts[choice.action, default: 0] += 1 }
+        }
+        guard let highest = counts.values.max(), highest >= 2 else { return nil }
+        let leaders = counts.filter { $0.value == highest }
+        guard leaders.count == 1, let winner = leaders.first else { return nil }
+        return .repeated(winner.key, days: highest)
     }
 
     private static func rows(owner: String?, defaults: UserDefaults) -> [String: String] {

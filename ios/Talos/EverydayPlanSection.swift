@@ -5,12 +5,15 @@ import UIKit
 @MainActor
 struct EverydayPlanSection: View {
     let owner: String?
+    let wellbeingRevision: Int
     @Environment(ClubAccount.self) private var account
     @Environment(\.scenePhase) private var scenePhase
     @State private var date = Date()
     @State private var choice: EverydayPlan.Choice?
     @State private var completedDays = 0
     @State private var choosing = false
+    @State private var suggestion: EverydayPlan.Suggestion?
+    @State private var paused = false
     private var day: String { talosDay(date) }
 
     var body: some View {
@@ -35,8 +38,29 @@ struct EverydayPlanSection: View {
                 }.accessibilityIdentifier("everyday-toggle")
                 Button("everyday.change") { choosing = true }.accessibilityIdentifier("everyday-choose")
             } else {
-                Text("everyday.prompt")
+                if let suggestion {
+                    switch suggestion {
+                    case let .lowEnergy(value):
+                        Text("everyday.lowEnergy \(value)")
+                    case let .repeated(_, days):
+                        Text("everyday.repeated \(days)")
+                    }
+                    Button {
+                        guard suggestion == currentSuggestion(at: .now) else { refresh(); return }
+                        save(.init(suggestion.action))
+                    } label: { actionLabel(suggestion.action) }
+                    .accessibilityIdentifier("everyday-suggestion")
+                } else {
+                    Text("everyday.prompt")
+                }
                 Button("everyday.choose") { choosing = true }.accessibilityIdentifier("everyday-choose")
+                if paused || suggestion != nil {
+                    Button(paused ? "everyday.resume" : "everyday.pause") {
+                        guard owner == account.session?.owner else { return }
+                        UserDefaults.standard.set(!paused, forKey: EverydayPlan.pauseKey(owner: owner))
+                        refresh()
+                    }.accessibilityIdentifier("everyday-suggestions-pause")
+                }
             }
             if completedDays > 0 {
                 Text("everyday.week \(completedDays)").foregroundStyle(.secondary)
@@ -52,6 +76,7 @@ struct EverydayPlanSection: View {
             Button("common.cancel", role: .cancel) {}
         }
         .onAppear(perform: refresh)
+        .onChange(of: wellbeingRevision) { _, _ in refresh() }
         .onChange(of: account.sessionID) { _, _ in choosing = false; refresh() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { refresh() } }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
@@ -79,5 +104,13 @@ struct EverydayPlanSection: View {
         date = Date()
         choice = EverydayPlan.choice(owner: owner, day: day)
         completedDays = EverydayPlan.completedDays(owner: owner, now: date)
+        paused = UserDefaults.standard.bool(forKey: EverydayPlan.pauseKey(owner: owner))
+        suggestion = currentSuggestion(at: date)
+    }
+
+    private func currentSuggestion(at now: Date) -> EverydayPlan.Suggestion? {
+        guard owner == account.session?.owner, !paused, choice == nil,
+              let journal = try? PersonalWellbeingSection.read(owner: owner) else { return nil }
+        return EverydayPlan.suggestion(owner: owner, energy: journal.entry(talosDay(now))?.energy, now: now)
     }
 }

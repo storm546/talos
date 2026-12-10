@@ -41,6 +41,7 @@ struct TodayView: View {
     @State private var revision = 0
 
     @State private var healthRefresh = 0
+    @State private var wellbeingRevision = 0
     @State private var layout = TodayLayout()
     @State private var savedLayout = TodayLayout()
     @State private var layoutOwner: String?
@@ -218,7 +219,10 @@ struct TodayView: View {
     private var simpleToday: some View {
         let owner = account.session?.owner
         return List {
-            if preferences?.untrackedMovement != true { EverydayPlanSection(owner: owner) }
+            if preferences?.untrackedMovement != true {
+                EverydayPlanSection(owner: owner, wellbeingRevision: wellbeingRevision)
+                    .id(account.sessionID)
+            }
             Section {
                 starterWorkoutLink
                 link("today-starter-food") { StarterFoodView(owner: owner) } label: {
@@ -226,7 +230,7 @@ struct TodayView: View {
                 }
                 NavigationLink { YogaPracticeView() } label: { Label("everyday.mobility", systemImage: "figure.mind.and.body") }
             }
-            PersonalWellbeingSection(owner: owner)
+            PersonalWellbeingSection(owner: owner) { wellbeingRevision += 1 }
             Section {
                 link("everyday-health-sources") { HealthReviewView() } label: {
                     iconLabel(Text("everyday.healthApps"), "heart.text.square")
