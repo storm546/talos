@@ -59,6 +59,22 @@ class PreflightTests(unittest.TestCase):
             self.assertIn("Example.swift:3: missing localization Example/missing.key", errors[0])
             self.assertIn("Example.swift:4: missing localization Example/another.key", errors[1])
 
+    def test_interpolated_localization_value_key_family_is_reported(self):
+        with tempfile.TemporaryDirectory() as root:
+            app = Path(root)
+            (app / "Example.swift").write_text(
+                'let exactKey = "prefs.age.\\(band.rawValue)"\n'
+                'String(localized: String.LocalizationValue(exactKey), table: "Example")\n'
+                'String(localized: String.LocalizationValue("prefs.age.\\(band.rawValue)"), table: "Example")\n'
+                'String(localized: String.LocalizationValue("prefs.age.unspecified"), table: "Example")\n'
+                'String(localized: String.LocalizationValue("missing.kind.\\(kind.rawValue)"), table: "Example")\n'
+                'String(localized: "prefs.count \\(count)", table: "Example")\n'
+            )
+            errors = check.check_dynamic_localization_keys(app, {"Example": {"prefs.age.unspecified"}})
+            self.assertEqual(len(errors), 1, errors)
+            self.assertIn("Example.swift:3: String.LocalizationValue treats", errors[0])
+            self.assertIn("exactKey", errors[0])
+
     def test_new_authenticated_test_must_pass(self):
         with tempfile.TemporaryDirectory() as root, patch.object(check, "IOS", Path(root)):
             tests = Path(root) / "UITests"
