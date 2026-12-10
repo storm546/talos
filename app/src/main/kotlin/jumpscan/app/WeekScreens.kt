@@ -226,7 +226,7 @@ internal fun MainActivity.adjustmentSheet(current: JSONObject?, initialMode: Str
         later(view, {
             api.send(method, "/api/me/days/$day/adjustment", body)
             invalidateAdjustedDayPlan(owner, LocalDate.parse(day))
-            clearWorkoutChoice(owner)
+            if (body?.optString("mode") != "lighter") clearWorkoutChoice(owner, LocalDate.parse(day))
             true
         }) { saved ->
             if (saved == true) {

@@ -139,6 +139,7 @@ internal fun Context.loadDayPlan(request: DayPlanRequest, language: String): Day
         val plan = body.dayPlan(day)
         synchronized(dayPlanLock) {
             if (request.acceptForCache(this)) {
+                if (plan.mode != "lighter") clearWorkoutChoice(owner, day)
                 dayPlanPrefs().edit().putString("server", owner.server).putLong("user", owner.id)
                     .putString("body", body.toString()).putLong("at", System.currentTimeMillis()).apply()
             }

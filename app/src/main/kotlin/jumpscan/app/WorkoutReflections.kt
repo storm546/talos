@@ -53,8 +53,11 @@ private val TodayAccount.reflectionKey get() = "$id:$server"
 private fun Context.reflectionPrefs() = getSharedPreferences("workout_reflections", Context.MODE_PRIVATE)
 private fun Context.reflectionOwner() = todayAccount()?.takeIf { it.id > 0 }
 
-internal fun Context.workoutReflections(): List<WorkoutReflection> {
-    val owner = reflectionOwner() ?: return emptyList()
+private val workoutMemoryLock = Any()
+
+internal fun Context.workoutReflections() = reflectionOwner()?.let { workoutReflections(it) }.orEmpty()
+
+private fun Context.workoutReflections(owner: TodayAccount): List<WorkoutReflection> {
     val raw = reflectionPrefs().getString(owner.reflectionKey, null) ?: return emptyList()
     return runCatching { JSONArray(raw).objects() }.getOrDefault(emptyList()).mapNotNull { row ->
         runCatching {
@@ -70,7 +73,6 @@ internal fun Context.workoutReflections(): List<WorkoutReflection> {
 }
 
 private fun Context.saveReflections(owner: TodayAccount, rows: List<WorkoutReflection>) {
-    if (owner != reflectionOwner()) return
     val edit = reflectionPrefs().edit()
     // Keep the 30 most recent sessions so the on-device history stays small.
     if (rows.isEmpty()) edit.remove(owner.reflectionKey).remove("choice:${owner.reflectionKey}").remove("keep:${owner.reflectionKey}")
@@ -106,10 +108,10 @@ internal fun Context.workoutSuggestion(items: List<JSONObject>, day: LocalDate,
 }
 
 internal fun Context.resolveWorkoutSuggestion(owner: TodayAccount, source: WorkoutReflection, day: LocalDate,
-                                             planId: Long, mode: String?) {
-    if (owner != reflectionOwner() || day != LocalDate.now() || !workoutLearningEnabled()) return
+                                             planId: Long, mode: String?) = synchronized(workoutMemoryLock) {
+    if (owner != reflectionOwner() || day != LocalDate.now() || !workoutLearningEnabled()) return@synchronized
     val rows = workoutReflections()
-    if (rows.none { it.clientId == source.clientId && it.after == WorkoutFeeling.TOO_HARD }) return
+    if (rows.none { it.clientId == source.clientId && it.after == WorkoutFeeling.TOO_HARD }) return@synchronized
     saveReflections(owner, rows.map { if (it.clientId == source.clientId) it.copy(dismissed = true) else it })
     val prefs = reflectionPrefs().edit()
     if (mode == null) prefs.putString("keep:${owner.reflectionKey}", day.toString())
@@ -118,8 +120,19 @@ internal fun Context.resolveWorkoutSuggestion(owner: TodayAccount, source: Worko
     prefs.apply()
 }
 
-internal fun Context.clearWorkoutChoice(owner: TodayAccount) {
-    reflectionPrefs().edit().remove("choice:${owner.reflectionKey}").apply()
+internal fun Context.clearWorkoutChoice(owner: TodayAccount, day: LocalDate) = synchronized(workoutMemoryLock) {
+    val key = "choice:${owner.reflectionKey}"
+    val raw = reflectionPrefs().getString(key, null) ?: return@synchronized
+    val choice = runCatching { JSONObject(raw) }.getOrNull() ?: return@synchronized
+    if (choice.optString("day") != day.toString()) return@synchronized
+    val source = choice.optString("source")
+    val rows = workoutReflections(owner)
+    if (rows.any { it.day == day.toString() && it.lighterSource == source }) {
+        saveReflections(owner, rows.map {
+            if (it.day == day.toString() && it.lighterSource == source) it.copy(lighterSource = null) else it
+        })
+    }
+    reflectionPrefs().edit().remove(key).apply()
 }
 
 internal fun Context.lighterWorkoutSource(day: LocalDate, plan: Long): String? {
@@ -131,6 +144,12 @@ internal fun Context.lighterWorkoutSource(day: LocalDate, plan: Long): String? {
         choice.optString("day") == day.toString() && choice.optLong("plan") == plan &&
             workoutReflections().any { row -> row.clientId == it }
     }
+}
+
+internal fun WorkoutDraft.currentLighterSource(context: Context): String? {
+    val plan = planId ?: return null
+    val date = runCatching { LocalDate.parse(day) }.getOrNull() ?: return null
+    return lighterSource?.takeIf { it == context.lighterWorkoutSource(date, plan) }
 }
 
 internal fun WorkoutDraft.previousReflection(rows: List<WorkoutReflection>, completedOnly: Boolean): WorkoutReflection? {
@@ -181,7 +200,7 @@ internal fun MainActivity.afterWorkoutReflection(draft: WorkoutDraft, parent: Li
                 updateReflection(owner, WorkoutReflection(draft.clientId, OffsetDateTime.parse(draft.startedAt).toInstant().toEpochMilli(),
                     draft.day, draft.title, work, draft.beforeFeeling, feeling,
                     routine = if (workoutLearningEnabled()) draft.exercises.filter { ex -> ex.sets.any { it.done } }.map { it.id } else emptyList(),
-                    lighterSource = draft.lighterSource.takeIf { workoutLearningEnabled() }), feeling)
+                    lighterSource = draft.currentLighterSource(this)), feeling)
                 draw()
             }.tag = "workout-feeling-${feeling.name}"
         }
@@ -246,7 +265,7 @@ internal fun MainActivity.workoutReflectionHistory(onChanged: () -> Unit = {}) {
             confirmSheet(R.string.reflection_clear_all, R.string.reflection_clear_confirm) {
                 dialog.dismiss()
                 if (owner == reflectionOwner()) {
-                    saveReflections(owner, emptyList())
+                    synchronized(workoutMemoryLock) { saveReflections(owner, emptyList()) }
                     onChanged()
                     workoutReflectionHistory(onChanged)
                 }
@@ -269,9 +288,12 @@ internal fun MainActivity.workoutReflectionHistory(onChanged: () -> Unit = {}) {
     }
 }
 
-private fun MainActivity.updateReflection(owner: TodayAccount, entry: WorkoutReflection, choice: WorkoutFeeling?) {
-    val rest = workoutReflections().filterNot { it.clientId == entry.clientId }
-    saveReflections(owner, if (choice == null) rest else rest + entry.copy(after = choice))
+private fun MainActivity.updateReflection(owner: TodayAccount, entry: WorkoutReflection, choice: WorkoutFeeling?) = synchronized(workoutMemoryLock) {
+    if (owner != reflectionOwner()) return@synchronized
+    val rows = workoutReflections(owner)
+    val existing = rows.firstOrNull { it.clientId == entry.clientId }
+    val rest = rows.filterNot { it.clientId == entry.clientId }
+    saveReflections(owner, if (choice == null) rest else rest + (existing ?: entry).copy(after = choice))
 }
 
 private fun MainActivity.previousReflectionText(entry: WorkoutReflection) = getString(R.string.reflection_previous,
