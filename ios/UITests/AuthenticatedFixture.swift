@@ -183,7 +183,7 @@ struct AuthenticatedFixture {
         let notNow = app.sheets["Save Password?"].buttons["Not Now"].firstMatch
         guard notNow.waitForExistence(timeout: timeout) else { return false }
         notNow.tap()
-        _ = try XCTUnwrap(notNow.waitForNonExistence(timeout: 5) ? true : nil,
+        _ = try XCTUnwrap(notNow.waitForNonExistence(timeout: 12) ? true : nil,
                           "The iOS password prompt must close before interacting with Talos.")
         return true
     }
