@@ -110,11 +110,13 @@ private struct AthleteWeightScreen: View {
                 NavigationLink {
                     manualEditor(on: manualDate(selectedDate ?? today))
                 } label: { athleteWeightText("athleteWeight.add") }
+                    .disabled(healthRequest != nil)
                     .accessibilityIdentifier("athlete-weight-add")
             }
         }
         .task(id: expected) { await load(expected) }
         .refreshable {
+            guard account.sessionID == owner else { return }
             today = .now
             await load(request)
         }
@@ -204,6 +206,7 @@ private struct AthleteWeightScreen: View {
                     NavigationLink {
                         manualEditor(on: date)
                     } label: { readingRow(reading) }
+                        .disabled(healthRequest != nil)
                         .accessibilityHint(athleteWeightText("athleteWeight.editHint"))
                 } else {
                     readingRow(reading)
@@ -240,11 +243,14 @@ private struct AthleteWeightScreen: View {
         AthleteWeightHistory.editableDates(now: today).contains(date) ? date : today
     }
 
+    @ViewBuilder
     private func manualEditor(on date: Date) -> some View {
-        HealthWeightView(date: date, recordedWeights: history?.knownWeights ?? [:]) {
-            revision += 1
+        if account.sessionID == owner {
+            HealthWeightView(date: date, recordedWeights: history?.knownWeights ?? [:]) {
+                if account.sessionID == owner { revision += 1 }
+            }
+            .privacySensitive()
         }
-        .privacySensitive()
     }
 
     private func readHealth(_ id: UUID) async {
