@@ -262,6 +262,7 @@ struct TodayView: View {
                         .accessibilityIdentifier("everyday-club-home")
                 }
             }
+        }
         .onAppear { date = Date() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { date = Date() } }
         .onReceive(NotificationCenter.default.publisher(for: EverydayPlan.didChange).receive(on: RunLoop.main)) { _ in
@@ -270,7 +271,7 @@ struct TodayView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             date = Date()
         }
-        }
+    }
 
     private func personalFoodLink(owner: String?) -> some View {
         link("today-starter-food") { StarterFoodView(owner: owner) } label: {
@@ -284,7 +285,6 @@ struct TodayView: View {
 
     private func personalWellbeing(owner: String?) -> some View {
         PersonalWellbeingSection(owner: owner) { wellbeingRevision += 1 }
-    }
     }
 
     private var starterWorkoutLink: some View {
