@@ -1,7 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="wb_title">Sleep and energy</string>
-    <string name="wb_intro">Optional. Rate a day only if you want to. Kept on this phone, last 42 days.</string>
+    <string name="wb_intro">Optional. These ratings stay on this phone for six weeks.</string>
+    <string name="wb_add_today">Add today’s check-in</string>
+    <string name="wb_edit_today">Edit today’s check-in</string>
+    <string name="wb_recent">Edit recent days</string>
+    <string name="wb_today_sleep">Sleep today: %1$d/5</string>
+    <string name="wb_today_energy">Energy today: %1$d/5</string>
+    <string name="wb_saved">Check-in saved.</string>
+    <string name="wb_close">Close editor</string>
     <string name="wb_day">Day</string>
     <string name="wb_sleep">Sleep quality</string>
     <string name="wb_energy">Energy</string>
@@ -12,13 +19,14 @@
     <string name="wb_sleep_high">very good</string>
     <string name="wb_energy_low">very low</string>
     <string name="wb_energy_high">very high</string>
-    <string name="wb_save">Save day</string>
-    <string name="wb_remove">Remove this day</string>
-    <string name="wb_clear">Clear all</string>
+    <string name="wb_save">Save check-in</string>
+    <string name="wb_remove">Delete check-in</string>
+    <string name="wb_clear">Delete all check-ins</string>
     <string name="wb_clear_confirm">Clear all sleep and energy ratings on this phone? This cannot be undone.</string>
     <string name="wb_choose">Choose at least one rating first.</string>
-    <string name="wb_unknown">Average energy, last 7 days: unknown (no ratings yet).</string>
-    <string name="wb_mean">Average energy, last 7 days: %1$s from %2$d rated days.</string>
-    <string name="wb_abstain">No sleep and energy pattern to show yet.</string>
+    <plurals name="wb_mean">
+        <item quantity="one">Average energy over the last 7 days: %1$s/5 from one rated day.</item>
+        <item quantity="other">Average energy over the last 7 days: %1$s/5 from %2$d rated days.</item>
+    </plurals>
     <string name="wb_pattern">Over the past six weeks, your average energy rating was %3$s out of 5 on %1$d days you rated sleep higher (4–5) and %4$s out of 5 on %2$d days you rated sleep lower (1–2).</string>
 </resources>

@@ -126,74 +126,135 @@ internal fun MainActivity.personalWellbeingCard(parent: LinearLayout, onEnergyCh
     val locale = resources.configuration.locales[0] ?: Locale.getDefault()
     val panel = card(parent).apply { tag = "wellbeing-card" }
     section(R.string.wb_title, panel)
-    text(getString(R.string.wb_intro), 14, parent = panel)
     val live = { owner == todayAccount() }
-    val today = { LocalDate.now() }
-    val days = (0L..6L).map { today().minusDays(it) }
-    val start = today()
+    val start = LocalDate.now()
+    val days = (0L..6L).map { start.minusDays(it) }
+    val todayRatings = text("", 16, parent = panel).apply { tag = "wellbeing-today" }
     val summary = text("", 15, parent = panel).apply { tag = "wellbeing-summary" }
     val pattern = text("", 14, parent = panel).apply { tag = "wellbeing-pattern" }
+    val editor = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        visibility = View.GONE
+        tag = "wellbeing-editor"
+    }
+    text(getString(R.string.wb_intro), 14, parent = editor)
     val picker = Spinner(this).apply {
         tag = "wellbeing-day"
+        minimumHeight = dp(48)
         contentDescription = getString(R.string.wb_day)
         adapter = ArrayAdapter(this@personalWellbeingCard, android.R.layout.simple_spinner_dropdown_item,
             days.map { localDate(it.toString(), locale) })
     }
-    panel.addView(picker, LinearLayout.LayoutParams(-1, -2))
+    editor.addView(picker, LinearLayout.LayoutParams(-1, -2))
 
     fun scale(name: String, tag: String, low: Int, high: Int): RadioGroup {
-        text(getString(R.string.wb_scale, name), 15, parent = panel)
+        text(getString(R.string.wb_scale, name), 15, parent = editor)
         val group = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL; this.tag = tag }
         (1..5).forEach { n ->
             group.addView(RadioButton(this).apply {
                 id = View.generateViewId(); text = n.toString(); this.tag = "$tag-$n"
                 contentDescription = getString(R.string.wb_value, name, n, 5)
-            })
+                minHeight = dp(48)
+            }, RadioGroup.LayoutParams(0, -2, 1f))
         }
-        panel.addView(group, LinearLayout.LayoutParams(-1, -2))
-        text(getString(R.string.wb_endpoints, getString(low), getString(high)), 12, parent = panel)
+        editor.addView(group, LinearLayout.LayoutParams(-1, -2))
+        text(getString(R.string.wb_endpoints, getString(low), getString(high)), 12, parent = editor)
         return group
     }
     val sleep = scale(getString(R.string.wb_sleep), "wellbeing-sleep", R.string.wb_sleep_low, R.string.wb_sleep_high)
     val energy = scale(getString(R.string.wb_energy), "wellbeing-energy", R.string.wb_energy_low, R.string.wb_energy_high)
     fun value(group: RadioGroup, tag: String) = (1..5).firstOrNull { group.findViewWithTag<RadioButton>("$tag-$it")?.isChecked == true } ?: 0
     fun selected() = days[picker.selectedItemPosition.coerceIn(0, 6)]
-    fun refresh(edited: Boolean = true) {
-        val data = wellbeingDays()
-        if (edited) onEnergyChanged?.invoke(data[today()]?.energy)
-        val s = summarizeWellbeing(data, today())
-        summary.text = if (s.energyMean == null) getString(R.string.wb_unknown)
-            else getString(R.string.wb_mean, String.format(locale, "%.1f", s.energyMean), s.energyDays)
-        val p = s.pattern
-        pattern.text = if (p == null) getString(R.string.wb_abstain) else getString(R.string.wb_pattern, p.goodDays, p.lowDays,
-            String.format(locale, "%.1f", p.goodEnergy), String.format(locale, "%.1f", p.lowEnergy))
+    val status = text("", 14, parent = editor).apply {
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        visibility = View.GONE
+    }
+    fun statusMessage(message: Int) {
+        status.text = getString(message)
+        status.visibility = View.VISIBLE
     }
     fun load() {
         val row = wellbeingDays()[selected()] ?: WellbeingDay()
         sleep.clearCheck(); energy.clearCheck()
         if (row.sleep > 0) sleep.findViewWithTag<RadioButton>("wellbeing-sleep-${row.sleep}").isChecked = true
         if (row.energy > 0) energy.findViewWithTag<RadioButton>("wellbeing-energy-${row.energy}").isChecked = true
+        status.visibility = View.GONE
     }
-    picker.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-        override fun onItemSelected(p: AdapterView<*>?, v: View?, i: Int, id: Long) { if (live()) load() }
-        override fun onNothingSelected(p: AdapterView<*>?) {}
+    val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    panel.addView(actions)
+    panel.addView(editor)
+    fun open(index: Int) {
+        if (!live()) return
+        actions.visibility = View.GONE
+        editor.visibility = View.VISIBLE
+        picker.setSelection(index)
+        load()
+        if (!picker.isInTouchMode) picker.requestFocus()
     }
-    button(getString(R.string.wb_save), primary = true, parent = panel) {
+    val edit = button(getString(R.string.wb_add_today), parent = actions) { open(0) }.apply { tag = "wellbeing-edit" }
+    val history = button(getString(R.string.wb_recent), look = ActionTone.TEXT, parent = actions) {
+        open(1)
+    }.apply { tag = "wellbeing-recent" }
+    fun refresh(edited: Boolean = true) {
+        val today = LocalDate.now()
+        val data = wellbeingDays(today)
+        val row = data[today]
+        if (edited) onEnergyChanged?.invoke(row?.energy?.takeIf { it in 1..5 })
+        todayRatings.text = listOfNotNull(
+            row?.sleep?.takeIf { it in 1..5 }?.let { getString(R.string.wb_today_sleep, it) },
+            row?.energy?.takeIf { it in 1..5 }?.let { getString(R.string.wb_today_energy, it) }
+        ).joinToString("\n")
+        todayRatings.visibility = if (row == null) View.GONE else View.VISIBLE
+        edit.setText(if (row == null) R.string.wb_add_today else R.string.wb_edit_today)
+        history.visibility = if (data.isEmpty()) View.GONE else View.VISIBLE
+        val s = summarizeWellbeing(data, today)
+        summary.visibility = if (s.energyMean == null) View.GONE else View.VISIBLE
+        if (s.energyMean != null) {
+            summary.text = resources.getQuantityString(R.plurals.wb_mean, s.energyDays,
+                String.format(locale, "%.1f", s.energyMean), s.energyDays)
+        }
+        val p = s.pattern
+        pattern.visibility = if (p == null) View.GONE else View.VISIBLE
+        if (p != null) pattern.text = getString(R.string.wb_pattern, p.goodDays, p.lowDays,
+            String.format(locale, "%.1f", p.goodEnergy), String.format(locale, "%.1f", p.lowEnergy))
+    }
+    lateinit var remove: View
+    lateinit var clear: View
+    fun updateEditor() {
+        load()
+        val data = wellbeingDays()
+        remove.visibility = if (data.containsKey(selected())) View.VISIBLE else View.GONE
+        clear.visibility = if (data.isEmpty()) View.GONE else View.VISIBLE
+    }
+    button(getString(R.string.wb_save), primary = true, parent = editor) {
         if (!live()) return@button
-        if (saveWellbeing(selected(), WellbeingDay(value(sleep, "wellbeing-sleep"), value(energy, "wellbeing-energy")), start)) refresh()
-        else summary.text = getString(R.string.wb_choose)
+        val rating = WellbeingDay(value(sleep, "wellbeing-sleep"), value(energy, "wellbeing-energy"))
+        if (saveWellbeing(selected(), rating, LocalDate.now())) {
+            refresh(); updateEditor(); statusMessage(R.string.wb_saved)
+        } else statusMessage(R.string.wb_choose)
     }.tag = "wellbeing-save"
-    button(getString(R.string.wb_remove), parent = panel) {
-        if (live() && removeWellbeing(selected(), start)) { load(); refresh() }
-    }.tag = "wellbeing-remove"
-    button(getString(R.string.wb_clear), look = ActionTone.TEXT, parent = panel) {
+    remove = button(getString(R.string.wb_remove), parent = editor) {
+        if (live() && removeWellbeing(selected(), LocalDate.now())) { refresh(); updateEditor() }
+    }.apply { tag = "wellbeing-remove" }
+    clear = button(getString(R.string.wb_clear), look = ActionTone.TEXT, parent = editor) {
         if (!live()) return@button
         AlertDialog.Builder(this).setMessage(R.string.wb_clear_confirm)
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.wb_clear) { _, _ ->
                 // The dialog may outlive an account switch; never clear another athlete's days.
-                if (live()) { clearWellbeing(); load(); refresh() }
+                if (live()) { clearWellbeing(); refresh(); updateEditor() }
             }.show()
-    }.tag = "wellbeing-clear"
-    load(); refresh(edited = false)
+    }.apply { tag = "wellbeing-clear" }
+    button(getString(R.string.wb_close), look = ActionTone.TEXT, parent = editor) {
+        editor.visibility = View.GONE
+        actions.visibility = View.VISIBLE
+        if (!edit.isInTouchMode) edit.requestFocus()
+        edit.post { edit.requestRectangleOnScreen(android.graphics.Rect(0, 0, edit.width, edit.height), true) }
+    }.tag = "wellbeing-close"
+    picker.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+        override fun onItemSelected(p: AdapterView<*>?, v: View?, i: Int, id: Long) { if (live()) updateEditor() }
+        override fun onNothingSelected(p: AdapterView<*>?) {}
+    }
+    updateEditor()
+    refresh(edited = false)
 }

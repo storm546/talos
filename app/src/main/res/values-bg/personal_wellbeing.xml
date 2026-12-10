@@ -1,7 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="wb_title">Сън и енергия</string>
-    <string name="wb_intro">По желание. Оценявай ден само ако искаш. Пази се на този телефон, последните 42 дни.</string>
+    <string name="wb_intro">По желание. Оценките остават на този телефон шест седмици.</string>
+    <string name="wb_add_today">Добави запис за днес</string>
+    <string name="wb_edit_today">Промени днешния запис</string>
+    <string name="wb_recent">Промени запис за предишен ден</string>
+    <string name="wb_today_sleep">Сън днес: %1$d/5</string>
+    <string name="wb_today_energy">Енергия днес: %1$d/5</string>
+    <string name="wb_saved">Записът е запазен.</string>
+    <string name="wb_close">Затвори редактора</string>
     <string name="wb_day">Ден</string>
     <string name="wb_sleep">Качество на съня</string>
     <string name="wb_energy">Енергия</string>
@@ -12,13 +19,14 @@
     <string name="wb_sleep_high">много добър</string>
     <string name="wb_energy_low">много ниска</string>
     <string name="wb_energy_high">много висока</string>
-    <string name="wb_save">Запази деня</string>
-    <string name="wb_remove">Премахни този ден</string>
-    <string name="wb_clear">Изчисти всичко</string>
+    <string name="wb_save">Запази записа</string>
+    <string name="wb_remove">Изтрий записа</string>
+    <string name="wb_clear">Изтрий всички записи</string>
     <string name="wb_clear_confirm">Да се изчистят всички оценки за сън и енергия на този телефон? Това не може да се върне.</string>
     <string name="wb_choose">Първо избери поне една оценка.</string>
-    <string name="wb_unknown">Средна енергия, последните 7 дни: неизвестна (още няма оценки).</string>
-    <string name="wb_mean">Средна енергия, последните 7 дни: %1$s от %2$d оценени дни.</string>
-    <string name="wb_abstain">Засега няма закономерност в оценките ти за съня и енергията.</string>
+    <plurals name="wb_mean">
+        <item quantity="one">Средна енергия през последните 7 дни: %1$s/5 за един оценен ден.</item>
+        <item quantity="other">Средна енергия през последните 7 дни: %1$s/5 за %2$d оценени дни.</item>
+    </plurals>
     <string name="wb_pattern">През последните шест седмици средната ти оценка за енергията е %3$s от 5 за %1$d дни с висока оценка на съня (4–5) и %4$s от 5 за %2$d дни с ниска оценка (1–2).</string>
 </resources>

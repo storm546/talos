@@ -66,6 +66,7 @@ internal fun everydayChecks(test: Instrumentation) {
             guest.setEverydayChoice(today, null)
             check(guest.everydayChoice(today.minusDays(7)) == null)
             test.waitForIdleSync()
+            tap("wellbeing-edit")
             tap("wellbeing-energy-4")
             test.runOnMainSync {
                 check(host.page.findViewWithTag<android.widget.RadioButton>("wellbeing-energy-4").isChecked) {
@@ -77,6 +78,7 @@ internal fun everydayChecks(test: Instrumentation) {
                 "Saving energy should persist the chosen rating, got ${context.wellbeingDays()[today]}"
             }
             test.runOnMainSync { host.home() }
+            tap("wellbeing-edit")
             val energy = host.page.findViewWithTag<android.widget.RadioButton>("wellbeing-energy-4")
             check(energy.isChecked) { "Guest energy rating should survive reopening Today" }
             tab(R.string.tab_food)

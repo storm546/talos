@@ -63,6 +63,12 @@ internal fun checkEverydaySuggestions(test: Instrumentation, host: MainActivity)
     }
     check(sectionIndex("starter-workout-open") < sectionIndex("wellbeing-card"))
     offer(null)
+    test.runOnMainSync {
+        for (tag in listOf("wellbeing-day", "wellbeing-recent", "wellbeing-today", "wellbeing-summary", "wellbeing-pattern")) {
+            check(!host.page.findViewWithTag<View>(tag).isShown) { "$tag should be hidden before the first check-in" }
+        }
+    }
+    touch("wellbeing-edit")
     touch("wellbeing-energy-1")
     touch("wellbeing-save")
     offer(R.string.everyday_rest)
@@ -78,8 +84,15 @@ internal fun checkEverydaySuggestions(test: Instrumentation, host: MainActivity)
     offer(null)
     touch("everyday-suggestions-pause")
     offer(R.string.everyday_rest)
+    test.runOnMainSync {
+        val todayText = host.page.findViewWithTag<TextView>("wellbeing-today")
+        check(todayText.text == host.getString(R.string.wb_today_energy, 2))
+        check(host.page.findViewWithTag<View>("wellbeing-summary").isShown)
+        check(!host.page.findViewWithTag<View>("wellbeing-pattern").isShown)
+    }
+    touch("wellbeing-recent")
     val picker = host.page.findViewWithTag<Spinner>("wellbeing-day")
-    test.runOnMainSync { picker.setSelection(1) }
+    check(picker.selectedItemPosition == 1)
     touch("wellbeing-energy-5")
     touch("wellbeing-save")
     check(picker.selectedItemPosition == 1)
@@ -93,6 +106,7 @@ internal fun checkEverydaySuggestions(test: Instrumentation, host: MainActivity)
     check(guest.everydayChoice(today) == EverydayChoice(EverydayAction.REST, false))
     check(sectionIndex("wellbeing-card") < sectionIndex("starter-food-open"))
     check(sectionIndex("starter-food-open") < sectionIndex("starter-workout-open"))
+    touch("wellbeing-edit")
     touch("wellbeing-energy-4")
     touch("wellbeing-save")
     check(guest.everydayChoice(today) == EverydayChoice(EverydayAction.REST, false))
