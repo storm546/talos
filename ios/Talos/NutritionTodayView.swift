@@ -167,6 +167,7 @@ struct NutritionTodayView: View {
                 loaded = nil
                 revision += 1
             }
+            .scrollDismissesKeyboard(.immediately)
         }
         .sheet(item: $mealCopy) { preview in
             RepeatMealReview(meal: preview.meal, destination: preview.selection.day) {
