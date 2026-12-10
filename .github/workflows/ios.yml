@@ -57,24 +57,30 @@ jobs:
     timeout-minutes: 8
     outputs:
       auth_fixture: ${{ steps.check.outputs.auth_fixture }}
+      iphone_matrix: ${{ steps.check.outputs.iphone_matrix }}
     steps:
       - uses: actions/checkout@v4
       - name: Check localization, Swift and fixture integrity
         id: check
         env:
           TALOS_ONLY_TESTING: ${{ inputs.only_test }}
+          TALOS_CI_SHARD_FULL: ${{ (github.event_name != 'workflow_dispatch' || (inputs.stage == 'full' && !inputs.only_test)) && '1' || '' }}
         run: ./ios/check.sh
 
   iphone:
+    name: ${{ matrix.label }}
     needs: preflight
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.stage != 'preflight' }}
     runs-on: macos-26
     timeout-minutes: ${{ fromJSON((github.event_name != 'workflow_dispatch' || inputs.stage == 'full') && !inputs.only_test && '90' || '55') }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.preflight.outputs.iphone_matrix) }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
       HOMEBREW_NO_AUTO_UPDATE: '1'
       TALOS_RUN_FULL: ${{ github.event_name != 'workflow_dispatch' || inputs.stage == 'full' }}
-      TALOS_AUTH_FIXTURE: ${{ needs.preflight.outputs.auth_fixture }}
+      TALOS_AUTH_FIXTURE: ${{ matrix.auth_fixture }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -162,7 +168,7 @@ jobs:
           path: ios/build/SourcePackages
           key: ${{ steps.packages.outputs.cache-primary-key }}
       - name: Test the shared movement core
-        if: env.TALOS_RUN_FULL == 'true' && !inputs.only_test
+        if: env.TALOS_RUN_FULL == 'true' && !inputs.only_test && matrix.release_checks
         working-directory: ios
         run: ./test-simulator.sh --movement-tests
       - uses: actions/setup-python@v6
@@ -177,10 +183,10 @@ jobs:
         timeout-minutes: ${{ inputs.only_test && 25 || 65 }}
         working-directory: ios
         env:
-          TALOS_ONLY_TESTING: ${{ inputs.only_test }}
+          TALOS_ONLY_TESTING: ${{ matrix.only_test }}
         run: ./test-simulator.sh --test-built
       - name: Build unsigned iPhone release
-        if: env.TALOS_RUN_FULL == 'true' && !inputs.only_test
+        if: env.TALOS_RUN_FULL == 'true' && !inputs.only_test && matrix.release_checks
         working-directory: ios
         env:
           TALOS_REUSE_MOVEMENT: '1'
@@ -189,7 +195,7 @@ jobs:
         if: failure() && inputs.stage != 'device'
         uses: actions/upload-artifact@v4
         with:
-          name: Talos-simulator-result
+          name: ${{ (github.event_name != 'workflow_dispatch' || (inputs.stage == 'full' && !inputs.only_test)) && format('Talos-simulator-result-{0}', matrix.label) || 'Talos-simulator-result' }}
           path: |
             ${{ runner.temp }}/TalosBuild.xcresult
             ${{ runner.temp }}/Talos.xcresult
