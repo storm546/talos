@@ -10,6 +10,9 @@ final class StarterPreferencesUITests: XCTestCase {
         let asthma = { app.switches["Asthma"] }
 
         openPreferences(in: app)
+        addTeardownBlock { @MainActor in
+            self.terminateIfRunning(app)
+        }
         XCTAssertTrue(asthma().waitForExistence(timeout: 5))
         if asthma().value as? String == "1" { asthma().tap() }
         asthma().tap()
@@ -46,6 +49,8 @@ final class StarterPreferencesUITests: XCTestCase {
         openPreferences(in: app)
         clearPreferences(in: app)
         addTeardownBlock { @MainActor in
+            guard app.state == .runningForeground else { return }
+            defer { self.terminateIfRunning(app) }
             app.terminate()
             self.openPreferences(in: app)
             self.clearPreferences(in: app)
@@ -78,6 +83,14 @@ final class StarterPreferencesUITests: XCTestCase {
         food.tap()
         XCTAssertTrue(pick.waitForExistence(timeout: 5))
         XCTAssertFalse(undo.exists)
+    }
+
+    @MainActor
+    private func terminateIfRunning(_ app: XCUIApplication) {
+        let state = app.state
+        guard state != .notRunning, state != .unknown else { return }
+        app.terminate()
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 10), "Talos must stop before the next test.")
     }
 
     @MainActor

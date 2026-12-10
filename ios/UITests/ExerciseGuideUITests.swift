@@ -6,6 +6,12 @@ final class ExerciseGuideUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-app.language", "en"]
         app.launch()
+        addTeardownBlock { @MainActor in
+            let state = app.state
+            guard state != .notRunning, state != .unknown else { return }
+            app.terminate()
+            XCTAssertTrue(app.wait(for: .notRunning, timeout: 10), "Talos must stop before the next test.")
+        }
 
         let training = app.tabBars.buttons["Training"]
         XCTAssertTrue(training.waitForExistence(timeout: 10))
