@@ -106,6 +106,7 @@ internal fun MainActivity.starterWorkout(pinnedMinutes: Int? = null) {
             text(getString(R.string.cg_movement_preview))
             button(getString(R.string.cg_return_today), primary = true) { home() }.tag = "starter-workout-rest"
             starterConditionGuidance(selected, movement = true)
+            guestTechniqueLink()
             return
         }
         val last = store.getInt(LAST, 0)
@@ -136,6 +137,7 @@ internal fun MainActivity.starterWorkout(pinnedMinutes: Int? = null) {
         button(getString(R.string.sw_adjust), look = ActionTone.TEXT) {
             gettingStarted()
         }
+        guestTechniqueLink()
         return
     }
 
@@ -185,4 +187,5 @@ internal fun MainActivity.starterWorkout(pinnedMinutes: Int? = null) {
             advance(false, finish = true)
         }.tag = "starter-workout-end"
     }
+    guestTechniqueLink()
 }

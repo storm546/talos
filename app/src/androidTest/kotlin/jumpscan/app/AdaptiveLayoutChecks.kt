@@ -48,9 +48,10 @@ internal fun adaptiveLayoutChecks(test: Instrumentation) {
                 check(bottom.visibility == View.VISIBLE && rail.visibility == View.GONE)
                 check(shell.width == window.width - window.paddingLeft - window.paddingRight)
                 check(bottom.findViewWithTag<Button>(selected).isSelected)
+                val technique = "navigation-tab-${R.string.ui_technique}"
+                check(bottom.findViewWithTag<View>(technique) == null && rail.findViewWithTag<View>(technique) == null)
                 if (host.resources.configuration.fontScale >= 1.5f) {
-                    val labels = listOf(R.string.ui_today, R.string.ui_technique, R.string.tab_food,
-                        R.string.tab_training, R.string.ui_profile)
+                    val labels = listOf(R.string.ui_today, R.string.tab_training, R.string.tab_food, R.string.ui_profile)
                     labels.forEach { label ->
                         val tab = bottom.findViewWithTag<Button>("navigation-tab-$label")
                         check(tab.lineCount == 1) { "Wrapped navigation label: ${tab.text}" }
@@ -80,6 +81,14 @@ internal fun adaptiveLayoutChecks(test: Instrumentation) {
                 check(bottom.visibility == View.VISIBLE && rail.visibility == View.GONE)
                 check(shell.width == window.width - window.paddingLeft - window.paddingRight)
                 check(host.page === page && input.text.toString() == "unsaved draft")
+
+                account.edit().putString("token", "navigation-fixture").commit()
+                host.layout(host.getString(R.string.ui_technique), "form")
+                for (location in listOf("navigation-bottom", "navigation-rail")) {
+                    val navigation = host.window.decorView.findViewWithTag<View>(location)
+                    check(navigation.findViewWithTag<Button>(technique).isSelected)
+                    check(navigation.findViewWithTag<Button>("navigation-tab-${R.string.ui_profile}") != null)
+                }
             }
         } finally { test.runOnMainSync { host.finish() } }
     }

@@ -1255,11 +1255,12 @@ results through a fixture server. The end-to-end vision check uses a public-doma
 The app groups its tools around camera-based exercise analysis, food and training. Today displays health
 metrics with an explanation.
 
-- **Navigation:** five tabs: Today, Technique (camera: exercise form, jump test, range of motion, balance, speed,
+- **Navigation:** signed-in users have five tabs: Today, Technique (camera: exercise form, jump test, range of motion, balance, speed,
   their history and the diagnostics), Food (the day's diary, then photo of a meal, barcode, cooking from a pantry
   photo, recipes, weight and goal), Training (start a workout, programs, templates, then plans, cardio, interval
   timer, calculators, records and load) and Profile (check-in, body measurements, the assistant, club sessions,
-  messages and leaderboard, Health Connect, settings). The Tools page is gone; every tool keeps its key, so
+  messages and leaderboard, Health Connect, settings). Android guests have four tabs (Today, Move, Food, and Profile).
+  Move includes a labeled Technique action in both the standard and personalized movement screens. The Tools page is gone; every tool keeps its key, so
   `talos://tool/<key>` links and launcher shortcuts still work (an unknown key opens Today).
 - **Findings (`server/insights.py`):** `GET /api/me/today` takes `language` (`bg` or `en`) and returns `findings`:
   `{card, tone (good | info | watch), title, text}`. Rules only, computed from the same route functions as the cards,

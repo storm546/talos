@@ -115,6 +115,26 @@ internal fun everydayChecks(test: Instrumentation) {
             }
             tab(R.string.tab_training)
             screen("gym")
+            tap("guest-technique")
+            screen("form")
+            test.runOnMainSync { host.onBackPressed() }
+            screen("gym")
+            test.runOnMainSync {
+                guest.edit().putBoolean("enabled", true).putStringSet("condition_topics", setOf("joint_pain")).commit()
+                host.home()
+            }
+            tab(R.string.tab_training)
+            screen("starter_workout")
+            tap("guest-technique")
+            screen("form")
+            test.runOnMainSync { host.openTool("rom"); host.onBackPressed() }
+            screen("form")
+            test.runOnMainSync { host.onBackPressed() }
+            screen("starter_workout")
+            test.runOnMainSync {
+                guest.edit().remove("enabled").remove("condition_topics").commit()
+                host.guestTraining()
+            }
             tap("guest-tool-timer")
             screen("interval_timer")
             test.runOnMainSync { host.onBackPressed() }

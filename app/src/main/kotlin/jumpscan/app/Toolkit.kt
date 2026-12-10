@@ -77,6 +77,7 @@ internal fun MainActivity.guestTraining() {
     } else {
         button(getString(R.string.yoga_title), look = ActionTone.TONAL) { yogaHome() }.tag = "guest-tool-yoga"
     }
+    guestTechniqueLink()
     button(getString(R.string.sign_in), look = ActionTone.TEXT) { login() }.tag = "guest-training-sign-in"
 }
 

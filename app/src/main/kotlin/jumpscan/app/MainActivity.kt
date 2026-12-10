@@ -96,7 +96,8 @@ class MainActivity : Activity() {
         athleteId() > 0L -> bodyScope()
         else -> null
     }
-    private var previousTab = -1
+    private var previousTab: String? = null
+    private var guestTechniqueOrigin: String? = null
     private var screen = "login"
     private var progress: Dial? = null
     private var progressText: TextView? = null
@@ -122,7 +123,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        previousTab = TABS.indexOf(savedInstanceState?.getString("previous_tab"))
+        previousTab = savedInstanceState?.getString("previous_tab")
+        guestTechniqueOrigin = savedInstanceState?.getString("guest_technique_origin")
         val restoredDay = savedInstanceState?.getString("diary_scope")
             ?.takeIf { it == diaryScope() }?.let { savedInstanceState.getString("diary_day") }
         if (savedInstanceState?.getString("screen") == "starter_shopping") shoppingReturnDay = restoredDay
@@ -248,6 +250,7 @@ class MainActivity : Activity() {
     private fun openDeepLink(intent: Intent): Boolean {
         val link = intent.data?.takeIf { it.scheme == "talos" && it.host == "tool" } ?: return false
         intent.data = null
+        guestTechniqueOrigin = null
         openTool(link.pathSegments.firstOrNull().orEmpty())
         return true
     }
@@ -290,7 +293,8 @@ class MainActivity : Activity() {
             screen == "busy" && diary != null -> "nutrition"
             else -> screen
         })
-        outState.putString("previous_tab", TABS.getOrNull(previousTab))
+        outState.putString("previous_tab", previousTab)
+        outState.putString("guest_technique_origin", guestTechniqueOrigin)
         diary?.takeIf { it.scope != null }?.let {
             outState.putString("diary_day", it.day)
             outState.putString("diary_scope", it.scope)
@@ -351,6 +355,14 @@ class MainActivity : Activity() {
 
     internal fun stage(height: Int) = LinearLayout.LayoutParams(-1, dp(height)).apply { marginStart = -dp(18); marginEnd = -dp(18) }
 
+    internal fun guestTechniqueLink() {
+        if (token().isNotEmpty()) return
+        button(getString(R.string.ui_technique), look = ActionTone.TEXT) {
+            guestTechniqueOrigin = screen
+            formHome()
+        }.tag = "guest-technique"
+    }
+
     internal fun layout(title: String, name: String, headline: Boolean = true, menu: ((View) -> Unit)? = null) {
         if (name != "food_photo_review" && !(screen == "food_photo_review" && name == "busy" && photoReviewDraft?.sending == true))
             photoReviewDraft = null
@@ -372,16 +384,26 @@ class MainActivity : Activity() {
             setBackgroundColor(getColor(R.color.paper))
             addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         }
-        val tabs = listOf(UiTile(R.string.ui_today, "home") { home() },
-            UiTile(R.string.tab_training, "training") {
+        val tabs = buildMap {
+            put("home", UiTile(R.string.ui_today, "home") { home() })
+            put("gym", UiTile(R.string.tab_training, "training") {
                 if (starterProfile().enabled && hasStarterGuidance(movement = true)) starterWorkout() else openTool("workout")
-            }, UiTile(R.string.tab_food, "food") {
+            })
+            put("nutrition", UiTile(R.string.tab_food, "food") {
                 if (starterProfile().enabled && hasStarterGuidance(movement = false)) starterFood() else openTool("nutrition")
-            }, UiTile(R.string.ui_technique, "form") { formHome() }, UiTile(R.string.ui_profile, "profile") { profile() })
-        val selected = TABS.indexOf(name)
-        val bottom = if (selected >= 0) navigation(tabs, selected, previousTab) else null
-        val rail = if (selected >= 0) navigation(tabs, selected, previousTab, rail = true) else null
-        if (selected >= 0) previousTab = selected
+            })
+            if (token().isNotEmpty()) put("form", UiTile(R.string.ui_technique, "form") { formHome() })
+            put("profile", UiTile(R.string.ui_profile, "profile") { profile() })
+        }
+        val selected = tabs.keys.indexOf(name)
+        val previous = tabs.keys.indexOf(previousTab)
+        val items = tabs.values.toList()
+        val bottom = if (selected >= 0) navigation(items, selected, previous) else null
+        val rail = if (selected >= 0) navigation(items, selected, previous, rail = true) else null
+        if (selected >= 0) {
+            previousTab = name
+            guestTechniqueOrigin = null
+        }
         val window = adaptiveWindow(shell, bottom, rail)
         window.setOnApplyWindowInsetsListener { view, insets ->
             if (Build.VERSION.SDK_INT >= 30) {
@@ -397,7 +419,7 @@ class MainActivity : Activity() {
         setContentView(window)
         page.arrive()
         window.requestApplyInsets()
-        val tab = name in TABS
+        val tab = selected >= 0
         val backable = !tab && name !in listOf("login", "busy", "frames")
         // Conventional app bar: back arrow and a one-line title on nested screens; tabs get a one-line title.
         // Only Today (its own greeting) and the pre-sign-in screens keep the wordmark.
@@ -1907,24 +1929,29 @@ class MainActivity : Activity() {
             "frames" -> { cancelWork(); edits = null; result() }
             "login" -> when {
                 analysis != null -> result()
-                token().isEmpty() && TABS.getOrNull(previousTab) == "nutrition" -> guestFood()
-                token().isEmpty() && TABS.getOrNull(previousTab) == "gym" -> guestTraining()
+                token().isEmpty() && previousTab == "nutrition" -> guestFood()
+                token().isEmpty() && previousTab == "gym" -> guestTraining()
                 else -> home()
             }
-            "starter_food" -> if (token().isEmpty() && TABS.getOrNull(previousTab) == "nutrition") guestFood() else home()
-            "starter_workout" -> if (token().isEmpty() && TABS.getOrNull(previousTab) == "gym") guestTraining() else home()
+            "starter_food" -> if (token().isEmpty() && previousTab == "nutrition") guestFood() else home()
+            "starter_workout" -> if (token().isEmpty() && previousTab == "gym") guestTraining() else home()
             "starter_shopping" -> shoppingReturnDay?.let { day ->
                 if (token().isEmpty()) guestFood() else nutritionHome(day)
             } ?: starterFood()
             "checkin", "feedback", "body", "assistant" -> profile()
             "sleep_checkin" -> sleepDetail()
             "history_detail" -> history()
+            "form" -> when (guestTechniqueOrigin) {
+                "gym" -> guestTraining()
+                "starter_workout" -> starterWorkout()
+                else -> home()
+            }
             "technique_history" -> formHome()
             "technique_detail" -> techniqueHistory()
             "form_video", "form_detail", "form_result" -> leaveFormExercise()
             "nutrition", "gym" -> home()
             "yoga_practice" -> yogaHome()
-            "yoga" -> if (TABS.getOrNull(previousTab) == "gym") openTool("workout") else home()
+            "yoga" -> if (previousTab == "gym") openTool("workout") else home()
             "jump", "history", "field_rom", "field_balance", "field_speed" -> formHome()
             "field_result" -> if (token().isEmpty() && lastField?.body?.optString("kind") == "cardio") cardioHome() else formHome()
             "workout_pick" -> workoutActive()
@@ -1934,7 +1961,7 @@ class MainActivity : Activity() {
             "phone_walk" -> if (PhoneWalkSession.current?.owner === starterStore()) home() else cardioHome()
             "calculators", "interval_timer", "cardio" -> when {
                 token().isNotEmpty() -> workoutStart()
-                TABS.getOrNull(previousTab) == "gym" -> guestTraining()
+                previousTab == "gym" -> guestTraining()
                 else -> home()
             }
             "workout_summary", "records", "training", "sessions",
@@ -1957,9 +1984,6 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 }
-
-/** Bottom-bar screens: Today, the three parts (form, food, training) and Profile. */
-internal val TABS = listOf("home", "gym", "nutrition", "form", "profile")
 
 /** Dashboard DIGITS precision, without a rounded negative zero. */
 internal fun metricNumber(value: Double, key: String, locale: Locale): String {
