@@ -97,7 +97,7 @@ def test_briefing_phrases_only_findings_and_skips_minors_with_an_external_model(
 
     def reply(request):
         sent.append(json.loads(request.content))
-        return model_reply("A steady day.")
+        return model_reply("[0]")
 
     uid, headers = make_athlete(client, auth)
     assert client.get("/api/me/briefing", headers=headers).json()["text"] is None  # no model configured
@@ -106,17 +106,17 @@ def test_briefing_phrases_only_findings_and_skips_minors_with_an_external_model(
     mock_phrase_transport(monkeypatch, reply)
     first = client.get("/api/me/briefing", params={"language": "en"}, headers=headers).json()
     second = client.get("/api/me/briefing", params={"language": "en"}, headers=headers).json()
-    assert first["text"] == "A steady day." == second["text"] and first["phrased_by"] == "local_model" and len(sent) == 1
+    assert first["text"] == first["findings"][0]["text"] == second["text"] and first["phrased_by"] == "local_model" and len(sent) == 1
     facts = json.loads(sent[0]["messages"][1]["content"])
-    assert set(facts) == {"findings", "plan_today"} and facts["findings"] == [
+    assert set(facts) == {"findings"} and facts["findings"] == [
         {k: f[k] for k in ("card", "tone", "title", "text")} for f in first["findings"]]
-    assert "never mention injury" in sent[0]["messages"][0]["content"]
+    assert "zero-based indices" in sent[0]["messages"][0]["content"]
     # New findings (a food log): the previous text comes back at once, marked stale, while a new one is written.
     food = client.get("/api/foods", params={"q": "банан"}, headers=headers).json()
     assert food and client.post("/api/food-logs", headers=headers, json={"day": day(), "meal": "snack", "food_id": food[0]["id"],
                                                                          "grams": 120, "client_id": "f1"}).status_code == 201
     stale = client.get("/api/me/briefing", params={"language": "en"}, headers=headers).json()
-    assert stale["text"] == "A steady day." and stale["stale"] is True
+    assert stale["text"] == first["text"] and stale["stale"] is True
     for _ in range(50):
         if not client.app.state.briefings.pending:
             break
@@ -138,7 +138,7 @@ def test_briefing_after_erasure_cannot_return_the_old_summary(api, auth, monkeyp
     monkeypatch.setenv("JUMPSCAN_LLM_URL", "http://127.0.0.1:9")
     monkeypatch.setenv("JUMPSCAN_LLM_MODEL", "local")
     replies = iter(["Old nutrition summary.", "Fresh summary."])
-    monkeypatch.setattr(insights, "phrase", lambda *args, **kwargs: (next(replies), "local_model"))
+    monkeypatch.setattr(insights, "selected_briefing", lambda *args, **kwargs: (next(replies), "local_model"))
     assert client.get("/api/me/briefing", headers=headers).json()["text"] == "Old nutrition summary."
     # Another server worker can process the erase against the same database.
     with TestClient(main.create_app(path)) as other:
@@ -155,7 +155,7 @@ def test_separate_apps_keep_their_own_briefings(api, auth, monkeypatch, tmp_path
     monkeypatch.setenv("JUMPSCAN_LLM_URL", "http://127.0.0.1:9")
     monkeypatch.setenv("JUMPSCAN_LLM_MODEL", "local")
     replies = iter(["First club.", "Second club."])
-    monkeypatch.setattr(insights, "phrase", lambda *args, **kwargs: (next(replies), "local_model"))
+    monkeypatch.setattr(insights, "selected_briefing", lambda *args, **kwargs: (next(replies), "local_model"))
     assert client.get("/api/me/briefing", headers=headers).json()["text"] == "First club."
     with TestClient(main.create_app(second_db)) as other:
         assert other.get("/api/me/briefing", headers=headers).json()["text"] == "Second club."
@@ -175,7 +175,7 @@ def test_briefing_in_flight_at_erasure_cannot_restore_previous_text(api, auth, m
             return "Before erasure.", "local_model"
         return "After erasure.", "local_model"
 
-    monkeypatch.setattr(insights, "phrase", phrase)
+    monkeypatch.setattr(insights, "selected_briefing", phrase)
     with ThreadPoolExecutor(max_workers=1) as pool:
         first = pool.submit(client.get, "/api/me/briefing", headers=headers)
         try:
