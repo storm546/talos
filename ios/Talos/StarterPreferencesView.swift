@@ -50,10 +50,12 @@ struct StarterPreferencesView: View {
                 Toggle(isOn: $draft.movementPlan) { prefsText("prefs.movement") }
                 Toggle(isOn: $draft.foodPlan) { prefsText("prefs.food") }
                 Toggle(isOn: $draft.simpleToday) { prefsText("prefs.simpleToday") }
+                    .accessibilityIdentifier("starter-preferences-simple-today")
             }
             Section {
                 ForEach(shownTopics) { topic in
                     Toggle(isOn: binding(topic)) { starterTopicText(topic) }
+                        .accessibilityIdentifier("starter-preferences-topic-\(topic.rawValue)")
                 }
             } header: { prefsText("prefs.topics") }
             if draft.movementPlan && draft.topics.contains(where: { StarterGuidanceView.hasGuidance($0, movement: true) }) {
