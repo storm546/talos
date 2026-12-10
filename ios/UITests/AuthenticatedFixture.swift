@@ -68,12 +68,22 @@ struct AuthenticatedFixture {
         try tap(submit)
 
         let signInScreen = app.navigationBars["Sign in"]
+        // A single resubmit covers the transient connection failure the club can report on the first attempt.
+        // Credential errors and any other status text are not retried.
+        let transientFailure = app.staticTexts["Sign-in failed. Check your connection and server address."]
+        var retriedTransientFailure = false
         let deadline = ProcessInfo.processInfo.systemUptime + 20
         repeat {
             try Self.dismissPasswordPrompt(in: app)
             if signInScreen.waitForNonExistence(timeout: 1) {
                 try Self.dismissPasswordPrompt(in: app)
                 return
+            }
+            let stillFixture = (app.textFields["Club server URL"].value as? String) == server
+            if !retriedTransientFailure, stillFixture, transientFailure.exists, submit.isEnabled {
+                retriedTransientFailure = true
+                if !submit.isHittable { app.swipeUp() }
+                try tap(submit)
             }
         } while ProcessInfo.processInfo.systemUptime < deadline
         _ = try XCTUnwrap(signInScreen.exists ? nil : true,
