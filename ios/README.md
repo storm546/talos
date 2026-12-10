@@ -14,11 +14,13 @@ Run these commands from `ios/`.
 ./test-simulator.sh --test-built # Run the existing simulator build
 ```
 
-GitHub Actions runs the fast checks on Linux before allocating a Mac. The Mac compiles all app and test code before starting the club fixture or running UI tests. It reuses the Kotlin framework when its inputs and Xcode version match. Failed builds and simulator runs attach their Xcode result bundles to the workflow.
+GitHub Actions runs the fast checks on Linux before allocating a Mac. The Mac compiles all app and test code before starting the club fixture or running UI tests. It reuses the Kotlin framework when its inputs and Xcode version match. Failed builds and simulator runs, including simulator step timeouts, upload any available Xcode result bundles and fixture logs.
 
 Run `./check.sh --fix` for the same repairs followed by Swift validation. Review the resulting diff before committing. Duplicate or missing translations and format argument mismatches still produce file-level diagnostics for review. Preflight also reports duplicate unconditional, module-visible top-level Swift types within a module and app or test types that shadow public `TalosCore` types. CI checks sources without editing them.
 
 A manual workflow run can stop after `preflight` or `compile`. Pushes and pull requests run the full workflow. For an Apple SDK compile check from Linux, use `gh workflow run ios.yml --ref ios/port -f stage=compile`.
+
+Full runs allow 90 minutes for the Mac job and 65 minutes for simulator tests. The 34 serialized UI journeys outlasted the previous 55-minute job limit in run `48442470588`. The separate simulator limit leaves time for setup and for the unsigned release build or failure diagnostics. Compile-only and focused runs keep the 55-minute job limit, and focused simulator tests have a 25-minute limit.
 
 XCTest failures show the rerun path (`Target/Class/testMethod`) in the workflow summary. To rerun it on a hosted Mac, use `gh workflow run ios.yml --ref ios/port -f only_test=Target/Class/testMethod`. Separate paths with commas to run several tests in one build. Linux validates every path and starts the club fixture if any selected test needs it. For tests that work without the fixture, set `TALOS_ONLY_TESTING` to the same selection with `--test-built` to reuse a local simulator build. The full pull-request check still runs every required journey.
 

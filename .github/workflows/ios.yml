@@ -65,7 +65,7 @@ jobs:
     needs: preflight
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.stage != 'preflight' }}
     runs-on: macos-26
-    timeout-minutes: 55
+    timeout-minutes: ${{ fromJSON((github.event_name != 'workflow_dispatch' || inputs.stage == 'full') && !inputs.only_test && '90' || '55') }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
       HOMEBREW_NO_AUTO_UPDATE: '1'
@@ -147,6 +147,7 @@ jobs:
         run: python3 -m pip install -r server/requirements.txt
       - name: Test Talos on iPhone 17
         if: env.TALOS_RUN_FULL == 'true'
+        timeout-minutes: ${{ inputs.only_test && 25 || 65 }}
         working-directory: ios
         env:
           TALOS_ONLY_TESTING: ${{ inputs.only_test }}
