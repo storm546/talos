@@ -3,53 +3,126 @@ import TalosCore
 
 private func starterText(_ key: LocalizedStringKey) -> Text { Text(key, tableName: "StarterWorkout") }
 
-/// Guest-only guided workouts. State lives in its own defaults key, apart from any account, and
-/// nothing here uses the network or asks for a permission.
+/// Guided workouts stored on this device for the session's owner or the shared guest profile.
+@MainActor
 struct StarterWorkoutView: View {
     private static let storeKey = "guest.starterWorkout"
 
-    let prefersUntrackedMovement: Bool
+    let owner: String?
+    let sessionID: UUID
+    let preferences: StarterPreferences
 
-    @State private var state = StarterWorkoutView.load()
+    @Environment(ClubAccount.self) private var account
+    @State private var state: StarterWorkoutState?
     @State private var untracked = false
+    @State private var storageError = false
 
-    private static func load() -> StarterWorkoutState {
-        UserDefaults.standard.data(forKey: storeKey)
-            .flatMap { try? JSONDecoder().decode(StarterWorkoutState.self, from: $0) } ?? StarterWorkoutState()
+    private var ownsSession: Bool {
+        sessionID == account.sessionID && owner == account.session?.owner
+    }
+
+    private var hasGuidance: Bool {
+        preferences.topics.contains { StarterGuidanceView.hasGuidance($0, movement: true) }
+    }
+
+    private var sessions: [StarterWorkoutState.Session] {
+        if preferences.movementPlan { return [.ownPlan] }
+        return owner == nil || hasGuidance ? StarterWorkoutState.Session.allCases : [.short, .long]
+    }
+
+    private func read(_ file: URL) throws -> StarterWorkoutState {
+        do {
+            return try JSONDecoder().decode(StarterWorkoutState.self, from: Data(contentsOf: file))
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            return StarterWorkoutState()
+        }
+    }
+
+    private func reload() {
+        state = nil
+        storageError = false
+        guard ownsSession, !preferences.untrackedMovement, !untracked else { return }
+        if let owner {
+            do {
+                state = try read(StrengthWorkoutStore.protectedFile(in: "StarterWorkouts", owner: owner))
+            } catch {
+                storageError = true
+            }
+        } else {
+            state = UserDefaults.standard.data(forKey: Self.storeKey)
+                .flatMap { try? JSONDecoder().decode(StarterWorkoutState.self, from: $0) } ?? StarterWorkoutState()
+        }
     }
 
     private func change(_ edit: (inout StarterWorkoutState) -> Void) {
-        edit(&state)
-        UserDefaults.standard.set(try? JSONEncoder().encode(state), forKey: Self.storeKey)
+        guard ownsSession, !preferences.untrackedMovement, !untracked, var next = state else { return }
+        do {
+            if let owner {
+                let file = try StrengthWorkoutStore.protectedFile(in: "StarterWorkouts", owner: owner)
+                let saved = try read(file)
+                guard saved == next else {
+                    state = saved
+                    storageError = false
+                    return
+                }
+                edit(&next)
+                try JSONEncoder().encode(next).write(to: file, options: [.atomic, .completeFileProtection])
+            } else {
+                edit(&next)
+                UserDefaults.standard.set(try JSONEncoder().encode(next), forKey: Self.storeKey)
+            }
+            state = next
+            storageError = false
+        } catch {
+            storageError = true
+        }
     }
 
     var body: some View {
         List {
-            if prefersUntrackedMovement || untracked {
-                untrackedSection
-            } else if let session = state.session {
-                active(session)
-            } else {
-                options
+            if ownsSession {
+                if preferences.untrackedMovement || untracked {
+                    untrackedSection
+                } else if let state {
+                    if let session = state.session, sessions.contains(session), state.movement != nil {
+                        active(session, state: state)
+                    } else {
+                        options(state)
+                    }
+                }
+                if !preferences.untrackedMovement, !untracked, storageError {
+                    Section {
+                        starterText("starter.storage.error")
+                        if state == nil { Button("common.retry", action: reload) }
+                    }
+                }
             }
         }
         .navigationTitle(Text("starter.title", tableName: "StarterWorkout"))
+        .onAppear(perform: reload)
+        .onChange(of: preferences.untrackedMovement) { reload() }
     }
 
-    private var untrackedSection: some View {
+    @ViewBuilder private var untrackedSection: some View {
         Section {
             starterText("starter.untracked.note")
-            if !prefersUntrackedMovement {
-                Button { untracked = false } label: { starterText("starter.back") }
+            if !preferences.untrackedMovement {
+                Button {
+                    untracked = false
+                    reload()
+                } label: { starterText("starter.back") }
                     .accessibilityIdentifier("starter-workout-back")
             }
         }
+        if hasGuidance {
+            Section { StarterGuidanceView(topics: preferences.topics, movement: true) }
+        }
     }
 
-    @ViewBuilder private var options: some View {
+    @ViewBuilder private func options(_ state: StarterWorkoutState) -> some View {
         Section {
-            starterText("starter.intro")
-            starterText("starter.guest")
+            starterText(preferences.movementPlan ? "starter.ownPlan.how" : "starter.intro")
+            starterText(owner == nil ? "starter.guest" : "starter.local")
         }
         if let last = state.lastSession {
             Section {
@@ -60,7 +133,7 @@ struct StarterWorkoutView: View {
         }
         if state.completions > 0 { starterText("starter.completions \(state.completions)") }
         Section {
-            ForEach(StarterWorkoutState.Session.allCases) { session in
+            ForEach(sessions) { session in
                 Button { change { $0.start(session) } } label: {
                     switch session {
                     case .short: starterText("starter.start.short")
@@ -70,15 +143,12 @@ struct StarterWorkoutView: View {
                 }
                 .accessibilityIdentifier("starter-workout-\(session.rawValue)")
             }
-            Button {
-                change { $0.resetActive() }
-                untracked = true
-            } label: { starterText("starter.untracked") }
+            Button { untracked = true } label: { starterText("starter.untracked") }
                 .accessibilityIdentifier("starter-workout-untracked")
         }
     }
 
-    @ViewBuilder private func active(_ session: StarterWorkoutState.Session) -> some View {
+    @ViewBuilder private func active(_ session: StarterWorkoutState.Session, state: StarterWorkoutState) -> some View {
         Section {
             if session == .ownPlan {
                 starterText("starter.ownPlan.how")

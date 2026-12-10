@@ -16,6 +16,10 @@ struct TodayView: View {
         let sessionID: UUID
     }
 
+    private struct StarterWorkout: Hashable {
+        let sessionID: UUID
+    }
+
     private struct DisplayedSnapshot {
         let scope: TodaySnapshot.Scope
         let version: UUID
@@ -197,22 +201,19 @@ struct TodayView: View {
                 TrainingLoadView(offerRestFor: selected.day)
             }
         }
+        .navigationDestination(for: StarterWorkout.self) { selected in
+            if selected.sessionID == account.sessionID, let preferences {
+                StarterWorkoutView(owner: account.session?.owner, sessionID: selected.sessionID,
+                                   preferences: preferences)
+            }
+        }
     }
 
     private var simpleToday: some View {
         let owner = account.session?.owner
         return List {
             Section {
-                if owner == nil {
-                    starterWorkoutLink
-                } else {
-                    VStack(alignment: .leading, spacing: 4) {
-                        starterWorkoutLabel
-                        Text("starter.today.guestOnly", tableName: "StarterWorkout")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                starterWorkoutLink
                 link("today-starter-food") { StarterFoodView(owner: owner) } label: {
                     iconLabel(Text("starter.today.food", tableName: "StarterWorkout"), "fork.knife")
                 }
@@ -230,16 +231,11 @@ struct TodayView: View {
         }
     }
 
-    private var starterWorkoutLabel: some View {
-        iconLabel(Text("starter.today", tableName: "StarterWorkout"), "figure.strengthtraining.functional")
-    }
-
     private var starterWorkoutLink: some View {
-        link("today-starter-workout") {
-            StarterWorkoutView(prefersUntrackedMovement: preferences?.untrackedMovement == true)
-        } label: {
-            starterWorkoutLabel
+        NavigationLink(value: StarterWorkout(sessionID: account.sessionID)) {
+            iconLabel(Text("starter.today", tableName: "StarterWorkout"), "figure.strengthtraining.functional")
         }
+        .accessibilityIdentifier("today-starter-workout")
     }
 
     private func reloadStarterPreferences() {
