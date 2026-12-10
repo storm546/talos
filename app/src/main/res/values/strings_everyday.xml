@@ -1,4 +1,5 @@
 <resources>
+    <string name="everyday_movement_options">At-home movement options</string>
     <string name="everyday_walk">Go for a walk</string>
     <string name="everyday_stretch">Take a stretch break</string>
     <string name="everyday_meal">Make a familiar meal</string>

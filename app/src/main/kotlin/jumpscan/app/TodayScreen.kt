@@ -206,13 +206,40 @@ internal fun MainActivity.home(message: String? = null) {
     text(localDate(day, locale), 12).apply { tag = "today-status"; instrumentType(numeric = true); setPadding(0, dp(2), 0, 0) }
     if (message != null) notice(message, caution = true)
     if (!signedIn || simple) {
-        val updateSuggestion = if ("eating_disorder" !in selectedStarterConditions()) everydayToday(page) else null
+        val intentionsEnabled = "eating_disorder" !in selectedStarterConditions()
+        val choice = if (intentionsEnabled) starterStore().everydayChoice(LocalDate.now())?.action else null
+        val updateSuggestion = if (intentionsEnabled) everydayToday(page) else null
         val pin = if (signedIn) null else pinnedGuestPractice()
         val availablePin = pin?.takeIf { it.available(this) }
-        if (availablePin != null) guestPracticeCard(availablePin, page) else starterWorkoutCard(page)
-        if (!signedIn && availablePin == null) guestPracticeControl(pin)
-        starterFoodCard()
-        personalWellbeingCard(page, updateSuggestion)
+        fun movement() {
+            when {
+                availablePin != null -> guestPracticeCard(availablePin, page)
+                choice != null && activeStarterWorkout() == null -> {
+                    button(getString(R.string.everyday_movement_options), look = ActionTone.TEXT) {
+                        starterWorkout()
+                    }.tag = "starter-workout-open"
+                }
+                else -> starterWorkoutCard(page)
+            }
+            if (!signedIn && availablePin == null) guestPracticeControl(pin)
+        }
+        when (choice) {
+            null -> {
+                movement()
+                starterFoodCard()
+                personalWellbeingCard(page, updateSuggestion)
+            }
+            EverydayAction.MEAL -> {
+                starterFoodCard()
+                personalWellbeingCard(page, updateSuggestion)
+                movement()
+            }
+            else -> {
+                personalWellbeingCard(page, updateSuggestion)
+                starterFoodCard()
+                movement()
+            }
+        }
         if (!simple) phoneTools(showYoga = availablePin?.yoga == null)
         else if (availablePin?.yoga == null) button(getString(R.string.yoga_title), look = ActionTone.TONAL) {
             yogaHome()

@@ -1,4 +1,5 @@
 <resources>
+    <string name="everyday_movement_options">Варианти за движение у дома</string>
     <string name="everyday_walk">Разходка</string>
     <string name="everyday_stretch">Почивка за разтягане</string>
     <string name="everyday_meal">Приготвяне на познато ястие</string>

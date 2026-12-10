@@ -56,6 +56,12 @@ internal fun checkEverydaySuggestions(test: Instrumentation, host: MainActivity)
         val matches = if (expectedTitle == null) !button.isShown else button.isShown && button.text == host.getString(expectedTitle)
         check(matches) { "Unexpected suggestion: ${button.text}, visible=${button.isShown}" }
     }
+    fun sectionIndex(tag: String): Int {
+        val view = checkNotNull(host.page.findViewWithTag<View>(tag))
+        val section = generateSequence(view) { it.parent as? View }.first { it.parent === host.page }
+        return host.page.indexOfChild(section)
+    }
+    check(sectionIndex("starter-workout-open") < sectionIndex("wellbeing-card"))
     offer(null)
     touch("wellbeing-energy-1")
     touch("wellbeing-save")
@@ -85,7 +91,17 @@ internal fun checkEverydaySuggestions(test: Instrumentation, host: MainActivity)
     touch("wellbeing-save")
     touch("everyday-suggestion")
     check(guest.everydayChoice(today) == EverydayChoice(EverydayAction.REST, false))
+    check(sectionIndex("wellbeing-card") < sectionIndex("starter-food-open"))
+    check(sectionIndex("starter-food-open") < sectionIndex("starter-workout-open"))
     touch("wellbeing-energy-4")
     touch("wellbeing-save")
     check(guest.everydayChoice(today) == EverydayChoice(EverydayAction.REST, false))
+    test.runOnMainSync {
+        guest.setEverydayChoice(today, EverydayChoice(EverydayAction.MEAL, false))
+        host.home()
+        check(sectionIndex("starter-food-open") < sectionIndex("wellbeing-card"))
+        guest.setEverydayChoice(today, null)
+        host.home()
+        check(sectionIndex("starter-workout-open") < sectionIndex("starter-food-open"))
+    }
 }
