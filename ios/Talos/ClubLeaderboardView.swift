@@ -70,10 +70,19 @@ struct ClubLeaderboardView: View {
                 }
             } header: { leaderboardText("leaderboard.place") }
             Section {
-                Toggle(isOn: Binding(get: { me.leaderboardOptIn }, set: { save($0, selected: selected) })) {
-                    leaderboardText("leaderboard.optIn")
+                Button {
+                    save(!me.leaderboardOptIn, selected: selected)
+                } label: {
+                    HStack {
+                        leaderboardText("leaderboard.optIn")
+                        Spacer()
+                        Image(systemName: me.leaderboardOptIn ? "checkmark.circle.fill" : "circle")
+                            .accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
                 }
                 .disabled(saving != nil)
+                .accessibilityAddTraits(me.leaderboardOptIn ? .isSelected : [])
                 .accessibilityIdentifier("leaderboard-opt-in")
                 if me.under18 && me.leaderboardOptIn && !me.leaderboardAllowed {
                     leaderboardText("leaderboard.awaitCoach")
