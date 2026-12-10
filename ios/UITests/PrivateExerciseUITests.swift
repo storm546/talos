@@ -1,3 +1,4 @@
+import CoreGraphics
 import XCTest
 
 final class PrivateExerciseUITests: XCTestCase {
@@ -40,9 +41,14 @@ final class PrivateExerciseUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 8))
 
         let discard = app.buttons["strength-discard-draft"]
+        let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        let upper = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
         for _ in 0..<4 {
-            if discard.wait(for: \.isHittable, toEqual: true, timeout: 1) { break }
-            app.swipeUp()
+            if discard.exists {
+                let frame = discard.frame
+                if !frame.isEmpty && app.frame.intersects(frame) { break }
+            }
+            lower.press(forDuration: 0.05, thenDragTo: upper)
         }
         try fixture.tap(discard)
         let confirmation = app.alerts["Discard this workout draft?"]
