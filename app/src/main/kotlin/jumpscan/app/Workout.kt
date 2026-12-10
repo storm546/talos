@@ -8,6 +8,7 @@ import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.accessibility.AccessibilityEvent
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -535,17 +536,28 @@ internal fun MainActivity.workoutActive(scrollTo: Int = 0, reviewSetId: String? 
                 tag = "workout-effort-$index-$setIndex"; minHeight = dp(48)
                 layoutParams = LinearLayout.LayoutParams(0, -2, .85f).apply { marginStart = dp(6) }
             }
-            val tick = android.widget.ImageButton(this).apply {
+            val tick = object : android.widget.ImageButton(this) {
+                var announceSelection = false
+
+                override fun sendAccessibilityEvent(eventType: Int) {
+                    // A header action also updates this row. A selection event here can move TalkBack to Undo.
+                    if (eventType != AccessibilityEvent.TYPE_VIEW_SELECTED || announceSelection) {
+                        super.sendAccessibilityEvent(eventType)
+                    }
+                }
+            }.apply {
                 tag = "workout-set-$index-$setIndex"
                 scaleType = android.widget.ImageView.ScaleType.CENTER
                 pressFeedback()
             }
-            fun paintTick() {
+            fun paintTick(fromRowButton: Boolean = false) {
                 tick.setImageDrawable(lineIcon("check", getColor(if (set.done) R.color.on_action else R.color.muted)))
                 tick.background = shape(getColor(if (set.done) R.color.signal else R.color.hover), 10)
                 tick.contentDescription = getString(if (set.done) R.string.workout_undo_set_named else R.string.workout_log_set_named,
                     setIndex + 1, ex.name)
+                tick.announceSelection = fromRowButton
                 tick.isSelected = set.done
+                tick.announceSelection = false
             }
             fun valid(): Boolean {
                 val ordinal = (setIndex + 1).toString()
@@ -569,7 +581,7 @@ internal fun MainActivity.workoutActive(scrollTo: Int = 0, reviewSetId: String? 
                 if (now - lastTap < 700 || (set.done && !allowUndo) || (!set.done && !valid())) return false
                 lastTap = now
                 set.done = !set.done
-                save(); paintTick(); paint(); updateNext()
+                save(); paintTick(fromRowButton = allowUndo); paint(); updateNext()
                 if (set.done && draft.restsAfter(index, setIndex)) startRest(ex)
                 return true
             }
