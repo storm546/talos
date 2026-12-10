@@ -94,7 +94,7 @@ public extension ClubAPI {
     func verifiedClubMinor(session: ClubSession) async -> Bool? {
         guard session.server == server, session.user.role == "athlete", session.user.id > 0 else { return nil }
         let me: StarterClubAgeBand? = try? await request(
-            "/api/me", query: [URLQueryItem(name: "include_age_band", value: "true")], token: session.token)
+            "/api/me", token: session.token, query: [URLQueryItem(name: "include_age_band", value: "true")])
         guard let me, me.id == session.user.id else { return nil }
         return me.under18
     }
