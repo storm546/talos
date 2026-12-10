@@ -2,6 +2,7 @@ import Foundation
 
 /// A private, optional daily intention on this device. A guest has a separate history.
 public enum EverydayPlan {
+    public static let didChange = Notification.Name("TalosEverydayPlanDidChange")
     public enum Action: String, CaseIterable, Sendable {
         case walk, stretch, meal, rest
     }
@@ -72,10 +73,12 @@ public enum EverydayPlan {
         var values = rows(owner: owner, defaults: defaults).filter { span.contains($0.key) }
         values[day] = choice.map { $0.action.rawValue + ($0.done ? ":done" : "") }
         defaults.set(values, forKey: key(owner))
+        NotificationCenter.default.post(name: didChange, object: nil)
     }
 
     public static func clear(owner: String?, defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: key(owner))
+        NotificationCenter.default.post(name: didChange, object: nil)
     }
 
     public static func completedDays(owner: String?, now: Date = .now, zone: TimeZone = .current,

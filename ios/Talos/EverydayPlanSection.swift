@@ -76,6 +76,9 @@ struct EverydayPlanSection: View {
             Button("common.cancel", role: .cancel) {}
         }
         .onAppear(perform: refresh)
+        .onReceive(NotificationCenter.default.publisher(for: EverydayPlan.didChange).receive(on: RunLoop.main)) { _ in
+            refresh()
+        }
         .onChange(of: wellbeingRevision) { _, _ in refresh() }
         .onChange(of: account.sessionID) { _, _ in choosing = false; refresh() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { refresh() } }

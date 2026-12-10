@@ -218,19 +218,33 @@ struct TodayView: View {
 
     private var simpleToday: some View {
         let owner = account.session?.owner
+        let intentionsEnabled = preferences?.untrackedMovement != true
+        let choice = intentionsEnabled ? EverydayPlan.choice(owner: owner, day: day)?.action : nil
         return List {
-            if preferences?.untrackedMovement != true {
+            if intentionsEnabled {
                 EverydayPlanSection(owner: owner, wellbeingRevision: wellbeingRevision)
                     .id(account.sessionID)
             }
-            Section {
-                starterWorkoutLink
-                link("today-starter-food") { StarterFoodView(owner: owner) } label: {
-                    iconLabel(Text("starter.today.food", tableName: "StarterWorkout"), "fork.knife")
+            if choice == nil {
+                Section {
+                    starterWorkoutLink
+                    personalFoodLink(owner: owner)
+                    personalYogaLink
                 }
-                NavigationLink { YogaPracticeView() } label: { Label("everyday.mobility", systemImage: "figure.mind.and.body") }
+                personalWellbeing(owner: owner)
+            } else {
+                if choice == .meal {
+                    Section { personalFoodLink(owner: owner) }
+                    personalWellbeing(owner: owner)
+                } else {
+                    personalWellbeing(owner: owner)
+                    Section { personalFoodLink(owner: owner) }
+                }
+                Section {
+                    starterWorkoutLink
+                    personalYogaLink
+                }
             }
-            PersonalWellbeingSection(owner: owner) { wellbeingRevision += 1 }
             Section {
                 link("everyday-health-sources") { HealthReviewView() } label: {
                     iconLabel(Text("everyday.healthApps"), "heart.text.square")
@@ -248,7 +262,29 @@ struct TodayView: View {
                         .accessibilityIdentifier("everyday-club-home")
                 }
             }
+        .onAppear { date = Date() }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { date = Date() } }
+        .onReceive(NotificationCenter.default.publisher(for: EverydayPlan.didChange).receive(on: RunLoop.main)) { _ in
+            date = Date()
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            date = Date()
+        }
+        }
+
+    private func personalFoodLink(owner: String?) -> some View {
+        link("today-starter-food") { StarterFoodView(owner: owner) } label: {
+            iconLabel(Text("starter.today.food", tableName: "StarterWorkout"), "fork.knife")
+        }
+    }
+
+    private var personalYogaLink: some View {
+        NavigationLink { YogaPracticeView() } label: { Label("everyday.mobility", systemImage: "figure.mind.and.body") }
+    }
+
+    private func personalWellbeing(owner: String?) -> some View {
+        PersonalWellbeingSection(owner: owner) { wellbeingRevision += 1 }
+    }
     }
 
     private var starterWorkoutLink: some View {
