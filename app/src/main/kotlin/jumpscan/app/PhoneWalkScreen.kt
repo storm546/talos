@@ -115,7 +115,7 @@ private fun MainActivity.phoneWalkLive(walk: PhoneWalkSession) {
             startService(Intent(this, PhoneWalkService::class.java).setAction(PhoneWalkService.FINISH).putExtra("walk", walk.id))
     }.tag = "phone-walk-finish"
     button(getString(R.string.phone_walk_cancel), look = ActionTone.TEXT) {
-        if (starterStore() === walk.owner) PhoneWalkSession.cancel(this, walk.owner)
+        if (starterStore() === walk.owner) PhoneWalkSession.cancel(walk.owner)
         phoneWalkHome()
     }.tag = "phone-walk-cancel"
     if (Build.VERSION.SDK_INT >= 33 && !getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {

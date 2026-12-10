@@ -35,43 +35,40 @@ class PhoneWalkService : Service(), SensorEventListener, SharedPreferences.OnSha
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val walk = PhoneWalkSession.current
-        if (walk == null) {
-            stopSelf(startId)
-            return START_NOT_STICKY
-        }
-        if (intent?.getStringExtra("walk") != walk.id) return START_NOT_STICKY
-        when (intent.action) {
-            START -> if (recording !== walk) {
-                try {
-                    promote(walk)
-                    if (walk.owner !== starterStore() || !canCountPhoneSteps() || !listen(walk)) {
-                        PhoneWalkSession.fail(walk)
-                        stopRecording()
-                    }
-                } catch (_: SecurityException) {
-                    PhoneWalkSession.fail(walk)
-                    stopRecording()
-                } catch (_: IllegalStateException) {
-                    PhoneWalkSession.fail(walk)
-                    stopRecording()
-                }
+        val id = intent?.getStringExtra("walk")
+        if (intent?.action == START && id != null) {
+            if (walk != null && (walk.id != id || recording === walk)) return START_NOT_STICKY
+            // Cancel may arrive before Android delivers START. Fulfil the foreground-service contract
+            // even then, and leave immediately without registering a sensor.
+            val listening = try {
+                promote(id)
+                walk != null && walk.owner === starterStore() && canCountPhoneSteps() && listen(walk)
+            } catch (_: SecurityException) {
+                false
+            } catch (_: IllegalStateException) {
+                false
             }
-            FINISH -> {
-                if (walk.owner === starterStore()) walk.finish()
-                PhoneWalkSession.release(walk)
+            if (!listening) {
+                walk?.let(PhoneWalkSession::fail)
                 stopRecording()
             }
+        } else if (walk == null) {
+            stopSelf(startId)
+        } else if (intent?.action == FINISH && walk.id == id) {
+            if (walk.owner === starterStore()) walk.finish()
+            PhoneWalkSession.release(walk)
+            stopRecording()
         }
         return START_NOT_STICKY
     }
 
-    private fun promote(walk: PhoneWalkSession) {
+    private fun promote(id: String) {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.phone_walk_title), NotificationManager.IMPORTANCE_LOW))
         val open = Intent(Intent.ACTION_VIEW, Uri.parse("talos://tool/cardio"), this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val stop = Intent(this, PhoneWalkService::class.java).setAction(FINISH)
-            .setData(Uri.parse("talos://phone-walk/" + walk.id)).putExtra("walk", walk.id)
+            .setData(Uri.parse("talos://phone-walk/" + id)).putExtra("walk", id)
         val notification = Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_conditioning)
             .setContentTitle(getString(R.string.phone_walk_recording)).setOngoing(true)
             .setCategory(Notification.CATEGORY_SERVICE).setUsesChronometer(true)
@@ -88,6 +85,7 @@ class PhoneWalkService : Service(), SensorEventListener, SharedPreferences.OnSha
         val sensor = phoneStepSensor() ?: return false
         detach()
         recording = walk
+        walk.stopSensor = ::stopRecording
         // Counters retain cumulative steps in hardware while the CPU sleeps. A non-wake detector emits individual events.
         if (sensor.type == Sensor.TYPE_STEP_DETECTOR && !sensor.isWakeUpSensor) {
             detectorLock = getSystemService(PowerManager::class.java)
@@ -107,10 +105,7 @@ class PhoneWalkService : Service(), SensorEventListener, SharedPreferences.OnSha
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
         val walk = recording ?: return
-        if (walk.owner !== starterStore()) {
-            PhoneWalkSession.cancel(this, walk.owner)
-            stopRecording()
-        }
+        if (walk.owner !== starterStore()) PhoneWalkSession.cancel(walk.owner)
     }
 
     private fun detach() {
@@ -118,6 +113,7 @@ class PhoneWalkService : Service(), SensorEventListener, SharedPreferences.OnSha
         account.unregisterOnSharedPreferenceChangeListener(this)
         detectorLock?.let { if (it.isHeld) it.release() }
         detectorLock = null
+        recording?.stopSensor = null
         recording = null
     }
 

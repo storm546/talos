@@ -54,7 +54,7 @@ internal fun Context.setupDone(): Boolean = starterStore().getBoolean("done", fa
     starterGuest() && getSharedPreferences("getting_started", Context.MODE_PRIVATE).getBoolean("done", false)
 
 internal fun Context.clearStarterData() {
-    PhoneWalkSession.cancel(this, starterStore())
+    PhoneWalkSession.cancel(starterStore())
     starterStore().edit().clear().apply()
     if (starterGuest()) getSharedPreferences("getting_started", Context.MODE_PRIVATE).edit().remove("done").apply()
 }

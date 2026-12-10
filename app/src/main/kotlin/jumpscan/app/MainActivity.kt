@@ -703,7 +703,7 @@ class MainActivity : Activity() {
     }
 
     private fun releaseCardio() {
-        PhoneWalkSession.cancel(this, starterStore())
+        PhoneWalkSession.cancel(starterStore())
         if (CardioState.running) {
             CardioState.stop(this)
             stopService(Intent(this, CardioService::class.java))

@@ -80,6 +80,7 @@ internal data class PhoneWalkSummary(val id: String, val date: LocalDate, val se
 internal class PhoneWalkSession(val owner: SharedPreferences, val startNanos: Long = SystemClock.elapsedRealtimeNanos()) {
     val id: String = UUID.randomUUID().toString()
     val steps = PhoneWalkSteps(startNanos)
+    var stopSensor: (() -> Unit)? = null
     val startMs get() = startNanos / 1_000_000
 
     fun finish(endMs: Long = SystemClock.elapsedRealtime(), date: LocalDate = LocalDate.now()) {
@@ -122,11 +123,11 @@ internal class PhoneWalkSession(val owner: SharedPreferences, val startNanos: Lo
             if (current === walk) current = null
         }
 
-        fun cancel(context: Context, owner: SharedPreferences) {
+        fun cancel(owner: SharedPreferences) {
             val walk = current?.takeIf { it.owner === owner } ?: return
             walk.owner.edit().remove(WALK_ACTIVE).apply()
             release(walk)
-            context.stopService(Intent(context, PhoneWalkService::class.java))
+            walk.stopSensor?.invoke()
         }
     }
 }

@@ -138,7 +138,7 @@ internal fun phoneWalkChecks(test: Instrumentation) {
             }
         } finally {
             test.runOnMainSync {
-                PhoneWalkSession.cancel(context, guest)
+                PhoneWalkSession.cancel(guest)
                 host.finish()
             }
         }
