@@ -74,13 +74,14 @@ The setup below uses one computer, either a Mac or a Windows PC, and one iPhone:
 
 1. Sign in with an Apple Account. A free account creates the Personal Team, and this build needs no paid membership.
 2. Install AltServer on the computer. For Windows, follow [AltStore Classic setup for Windows](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows). For Mac, follow [AltStore Classic setup for macOS](https://faq.altstore.io/altstore-classic/how-to-install-altstore-macos). Connect the iPhone, trust the computer, and use AltServer to install AltStore on the phone.
-3. On the iPhone, turn on Developer Mode under Privacy & Security, restart, and confirm the prompt. See [Enabling Developer Mode on a device](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device).
-4. Open the IPA with AltStore on the phone and sign it with your Apple Account. Then open Settings, go to General, then VPN & Device Management, and trust the developer app profile.
-5. Keep AltServer running on the computer, and keep the phone on the same network, so AltStore can refresh the app. A Personal Team profile expires after seven days. Refresh the app or install it again before that date, or the app stops launching.
+3. On the iPhone, open Settings, go to General, then VPN & Device Management, and trust the developer app profile. Do this before you open AltStore.
+4. If Developer Mode is off, turn it on under Privacy & Security, restart, and confirm the prompt. See [Enabling Developer Mode on a device](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device).
+5. Open AltStore on the phone, import the IPA with the + button in My Apps, and sign it with your Apple Account.
+6. Keep AltServer running on the computer, and keep the phone on the same network, so AltStore can refresh the app. A Personal Team profile expires after seven days. Refresh the app or install it again before that date, or the app stops launching.
 
-After the app installs, join the beta through the one-use live beta signup and use the invite assigned to you. Use that invite to create a Talos login inside the app.
+After the app installs, join the beta through the one-use live beta signup. Open your assigned invite link in Safari or another browser on the iPhone. The link opens `/beta/join`. Create your Talos login on that page with your assigned invite. Then open the installed app and sign in with that Talos login.
 
-Keep the two sets of credentials separate. The Talos login is the account you create in the app with your assigned invite. The Apple Account only signs the app on your computer and in AltStore. Do not enter Apple Account credentials in Talos, and do not enter the Talos login in AltServer or AltStore.
+Keep the two sets of credentials separate. The Talos login is the account you create on the beta join page with your assigned invite. The Apple Account only signs the app on your computer and in AltStore. Do not enter Apple Account credentials in Talos, and do not enter the Talos login in AltServer or AltStore.
 
 The app’s pose models are bundled directly from the Android asset files. See the [movement core guide](MovementCore/README.md) for framework and capture details.
 
