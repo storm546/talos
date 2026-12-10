@@ -56,6 +56,14 @@ internal fun MainActivity.everydayToday(parent: LinearLayout) {
         button(getString(R.string.everyday_choose), primary = true, parent = panel) { choose() }.tag = "everyday-choose"
     } else {
         text(getString(choice.action.title), 17, parent = panel).tag = "everyday-selected"
+        if (!choice.done) {
+            when (choice.action) {
+                EverydayAction.WALK -> button(getString(R.string.everyday_open_walk), parent = panel) { openTool("cardio") }
+                EverydayAction.STRETCH -> button(getString(R.string.everyday_open_stretch), parent = panel) { yogaHome() }
+                EverydayAction.MEAL -> button(getString(R.string.everyday_open_meal), parent = panel) { starterFood() }
+                EverydayAction.REST -> Unit
+            }
+        }
         if (choice.done) text(getString(R.string.everyday_done), 14, parent = panel)
         button(getString(if (choice.done) R.string.everyday_undo else R.string.everyday_mark),
             primary = !choice.done, parent = panel) { save(choice.copy(done = !choice.done)) }.tag = "everyday-toggle"

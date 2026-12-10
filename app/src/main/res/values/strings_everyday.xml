@@ -15,4 +15,7 @@
     <string name="everyday_club_signin">Sign in to a club</string>
     <string name="everyday_personal_home">Use personal Today</string>
     <string name="everyday_club_home">Use club Today</string>
+    <string name="everyday_open_walk">Open walk tracker</string>
+    <string name="everyday_open_stretch">Open stretching and yoga</string>
+    <string name="everyday_open_meal">Open meal ideas</string>
 </resources>

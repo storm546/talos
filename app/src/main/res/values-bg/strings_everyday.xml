@@ -15,4 +15,7 @@
     <string name="everyday_club_signin">Вход в клуб</string>
     <string name="everyday_personal_home">Отвори личния екран Днес</string>
     <string name="everyday_club_home">Отвори клубния екран Днес</string>
+    <string name="everyday_open_walk">Отвори проследяването на разходка</string>
+    <string name="everyday_open_stretch">Отвори разтягане и йога</string>
+    <string name="everyday_open_meal">Отвори идеи за хранене</string>
 </resources>
