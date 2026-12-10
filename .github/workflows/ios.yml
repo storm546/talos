@@ -34,7 +34,7 @@ on:
         description: Validation to run
         type: choice
         default: full
-        options: [preflight, compile, full]
+        options: [preflight, compile, device, full]
       only_test:
         description: Optional comma-separated XCTest paths in Target/Class/testMethod form
         type: string
@@ -104,16 +104,17 @@ jobs:
       - name: Install XcodeGen
         run: command -v xcodegen || brew install xcodegen
       - name: Select a disposable iPhone 17
+        if: inputs.stage != 'device'
         run: |
           udid=$(xcrun simctl create Talos-iPhone-17 com.apple.CoreSimulator.SimDeviceType.iPhone-17 com.apple.CoreSimulator.SimRuntime.iOS-26-4)
           echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
-      - name: Compile the app and both XCTest targets
+      - name: ${{ inputs.stage == 'device' && 'Build unsigned iPhone release' || 'Compile the app and both XCTest targets' }}
         id: compile
         working-directory: ios
         env:
           TALOS_BUILD_RESULT: ${{ runner.temp }}/TalosBuild.xcresult
           TALOS_REUSE_MOVEMENT: ${{ steps.movement.outputs.cache-hit == 'true' && '1' || '0' }}
-        run: ./test-simulator.sh --compile
+        run: ./test-simulator.sh ${{ inputs.stage == 'device' && '--device' || '--compile' }}
       - name: Save movement framework
         if: ${{ !cancelled() && steps.movement.outputs.cache-hit != 'true' && steps.compile.outputs.movement-ready == '1' }}
         uses: actions/cache/save@v4
@@ -159,7 +160,7 @@ jobs:
           TALOS_REUSE_MOVEMENT: '1'
         run: ./test-simulator.sh --device
       - name: Keep build and test diagnostics on failure
-        if: failure()
+        if: failure() && inputs.stage != 'device'
         uses: actions/upload-artifact@v4
         with:
           name: Talos-simulator-result

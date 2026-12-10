@@ -20,6 +20,8 @@ Run `./check.sh --fix` for the same repairs followed by Swift validation. Review
 
 A manual workflow run can stop after `preflight` or `compile`. Pushes and pull requests run the full workflow. For an Apple SDK compile check from Linux, use `gh workflow run ios.yml --ref ios/port -f stage=compile`.
 
+For an unsigned iPhone Release build after Linux preflight, use `gh workflow run ios.yml --ref ios/port -f stage=device`. This stage skips simulator setup, XCTest compilation, and test fixtures on the Mac.
+
 Full runs allow 90 minutes for the Mac job and 65 minutes for simulator tests. The 34 serialized UI journeys outlasted the previous 55-minute job limit in run `48442470588`. The separate simulator limit leaves time for setup and for the unsigned release build or failure diagnostics. Compile-only and focused runs keep the 55-minute job limit, and focused simulator tests have a 25-minute limit.
 
 XCTest failures show the rerun path (`Target/Class/testMethod`) in the workflow summary. To rerun it on a hosted Mac, use `gh workflow run ios.yml --ref ios/port -f only_test=Target/Class/testMethod`. Separate paths with commas to run several tests in one build. Linux validates every path and starts the club fixture if any selected test needs it. For tests that work without the fixture, set `TALOS_ONLY_TESTING` to the same selection with `--test-built` to reuse a local simulator build. The full pull-request check still runs every required journey.
