@@ -83,6 +83,25 @@ final class StarterPreferencesUITests: XCTestCase {
     }
 
     @MainActor
+    func testClubReportedMinorLocksAgeChoiceInStarterPreferences() throws {
+        let fixture = try AuthenticatedFixture(self)
+        let app = fixture.app
+        app.launch()
+        try fixture.signIn(athlete: 7, name: "Мартин Колев")
+
+        try openPreferences(in: app)
+        // The Age row sits at the top of the form; the club notice renders directly beneath it.
+        let age = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Age")).firstMatch
+        try reveal(age, in: app, towardTop: true)
+        let notice = app.staticTexts["Your club says you are under 18, so this is set for you."]
+        _ = try XCTUnwrap(notice.waitForExistence(timeout: 12) ? notice : nil,
+                          "The club-reported minor must see the club age notice.")
+        XCTAssertFalse(age.isEnabled, "The club-reported minor must lock the age picker.")
+        let shown = (age.label) + " " + ((age.value as? String) ?? "")
+        XCTAssertTrue(shown.contains("Under 18"), "The locked age picker must show the Under 18 choice.")
+    }
+
+    @MainActor
     private func terminateIfRunning(_ app: XCUIApplication) throws {
         let state = app.state
         guard state != .notRunning, state != .unknown else { return }
