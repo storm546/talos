@@ -90,12 +90,13 @@ final class StarterPreferencesUITests: XCTestCase {
         try fixture.signIn(athlete: 7, name: "Мартин Колев")
 
         try openPreferences(in: app)
-        // The Age row sits at the top of the form; the club notice renders directly beneath it.
-        let age = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Age")).firstMatch
-        try reveal(age, in: app, towardTop: true)
+        // The club notice renders beneath the disabled Age picker once the club response is applied.
         let notice = app.staticTexts["Your club says you are under 18, so this is set for you."]
         _ = try XCTUnwrap(notice.waitForExistence(timeout: 12) ? notice : nil,
                           "The club-reported minor must see the club age notice.")
+        // A disabled picker is not hittable, so query it by identifier and check state without revealing it.
+        let age = app.descendants(matching: .any).matching(identifier: "starter-preferences-age").firstMatch
+        XCTAssertTrue(age.waitForExistence(timeout: 5), "The age picker must exist.")
         XCTAssertFalse(age.isEnabled, "The club-reported minor must lock the age picker.")
         let shown = (age.label) + " " + ((age.value as? String) ?? "")
         XCTAssertTrue(shown.contains("Under 18"), "The locked age picker must show the Under 18 choice.")

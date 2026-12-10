@@ -43,6 +43,7 @@ struct StarterPreferencesView: View {
                     }
                 } label: { prefsText("prefs.age") }
                 .disabled(clubMinor)
+                .accessibilityIdentifier("starter-preferences-age")
                 if clubMinor { prefsText("prefs.age.club") }
             }
             Section {
