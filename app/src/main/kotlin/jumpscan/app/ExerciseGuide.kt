@@ -57,7 +57,7 @@ private val homeKit = setOf("dumbbell", "pullup_bar")
 private val neighbourhoodKit = homeKit + setOf("barbell", "rack", "bench", "machine", "cable", "dip_bars")
 private val commercialKit = neighbourhoodKit + setOf("kettlebell", "smith", "band", "trap_bar", "ez_bar", "low_bar",
     "jump_rope", "rower", "assisted_station", "wearable_weights", "back_extension", "treadmill", "exercise_bike", "elliptical")
-private val kitKeys = commercialKit.toList().sorted()
+internal val kitKeys = commercialKit.toList().sorted()
 private val presets = listOf(
     R.string.guide_any_equipment to null,
     R.string.guide_home_kit to homeKit,
@@ -68,20 +68,42 @@ private val presets = listOf(
 
 private fun Context.kitPreferences() = getSharedPreferences("exercise_equipment", Context.MODE_PRIVATE)
 
-internal fun Context.exerciseKit(): Set<String>? = kitPreferences().getStringSet("kit", null)?.intersect(commercialKit)
+internal fun Context.equipmentOwner() = todayAccount()?.takeIf { it.id > 0 }?.bodyScope() ?: "personal"
+
+// Legacy device-wide presets belong to the personal profile. Signed-in accounts start with their own kit.
+internal fun Context.exerciseKit(): Set<String>? {
+    val owner = equipmentOwner()
+    val key = if (owner == "personal") "kit" else "kit:$owner"
+    return kitPreferences().getStringSet(key, null)?.intersect(commercialKit)
+}
+
+internal fun Context.saveExerciseKit(owner: String, kit: Set<String>?): Boolean {
+    if (owner != equipmentOwner()) return false
+    val key = if (owner == "personal") "kit" else "kit:$owner"
+    kitPreferences().edit().putStringSet(key, kit?.intersect(commercialKit)).apply()
+    return true
+}
 
 internal fun Context.kitTitle(kit: Set<String>?): String =
     getString(presets.firstOrNull { (_, keys) -> keys == kit }?.first ?: R.string.guide_custom_selection)
 
 internal fun MainActivity.editExerciseKit(changed: (Set<String>?) -> Unit) {
+    val owner = equipmentOwner()
     fun save(kit: Set<String>?) {
-        kitPreferences().edit().putStringSet("kit", kit).apply()
-        changed(kit)
+        if (saveExerciseKit(owner, kit)) changed(kit)
     }
 
-    choiceSheet(R.string.guide_equipment_title, presets.map { getString(it.first) } + getString(R.string.guide_custom_kit),
-        presets.indexOfFirst { it.second == exerciseKit() }) { index ->
-        if (index < presets.size) save(presets[index].second)
+    val signedIn = todayAccount()?.id?.let { it > 0 } == true
+    val choices = presets.map { getString(it.first) } + listOf(getString(R.string.guide_custom_kit),
+        getString(R.string.gym_scan_labels)) + if (signedIn) listOf(getString(R.string.gym_scan_title)) else emptyList()
+    choiceSheet(R.string.guide_equipment_title, choices, presets.indexOfFirst { it.second == exerciseKit() }) { index ->
+        if (owner != equipmentOwner()) return@choiceSheet
+        if (index > presets.size) {
+            gymScanSaved = { if (owner == equipmentOwner()) changed(exerciseKit()) }
+            startActivityForResult(android.content.Intent(this, GymScanActivity::class.java)
+                .putExtra("owner", owner).putExtra("language", locale.language)
+                .putExtra("labels_only", index == presets.size + 1), GYM_SCAN_REQUEST)
+        } else if (index < presets.size) save(presets[index].second)
         else {
             val current = exerciseKit().orEmpty()
             val checked = BooleanArray(kitKeys.size) { kitKeys[it] in current }

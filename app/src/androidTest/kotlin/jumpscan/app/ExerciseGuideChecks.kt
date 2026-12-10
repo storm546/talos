@@ -15,6 +15,7 @@ import org.json.JSONObject
 
 /** Check legacy catalogue enrichment, equipment matching and the library's real guide sheet. */
 internal fun exerciseGuideChecks(test: Instrumentation, capture: Boolean = false) {
+    if (!capture) gymPhotoReviewCheck(test)
     val context = test.targetContext
     val known = listOf("Back squat", "Bodyweight squat", "Dumbbell bench press", "Push-up", "Pull-up").mapIndexed { i, name ->
         checkNotNull(context.offlineExerciseGuide(name, (i + 1).toLong()))
@@ -44,7 +45,8 @@ internal fun exerciseGuideChecks(test: Instrumentation, capture: Boolean = false
     withTestPreferences(account, gym) {
         account.edit().clear().putString("server", "http://127.0.0.1:9").putString("token", "fixture")
             .putLong("user_id", 7).commit()
-        gym.edit().clear().putStringSet("kit", home).commit()
+        gym.edit().clear().commit()
+        check(context.saveExerciseKit(context.equipmentOwner(), home))
         val activity = test.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         var selected: JSONObject? = null
         try {

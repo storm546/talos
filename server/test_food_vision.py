@@ -305,3 +305,26 @@ def test_photo_gives_up_at_the_deadline_without_calling_the_model(api, auth, mod
     model.replies = ['{"items": []}']
     assert photo(client, auth("athlete1")).status_code == 503
     assert model.seen == []
+
+
+def test_equipment_photo_proposals_are_bounded_and_do_not_save_inventory(api, auth, model):
+    client, path = api
+    headers = auth("athlete1")
+    route = "/api/me/equipment/photo"
+    model.replies.extend([
+        json.dumps({"equipment": ["bench", "dumbbell", "dumbbell", "UNLISTED", {"id": "rack"}, None]}),
+        json.dumps({"equipment": []}),
+        json.dumps({"unexpected": "bench"}),
+    ])
+    first = photo(client, headers, route)
+    assert first.status_code == 200 and first.json() == {"equipment": ["bench", "dumbbell"]}
+    assert photo(client, headers, route).json() == {"equipment": []}
+    assert photo(client, headers, route).status_code == 503
+    message = model.seen[0]["messages"][-1]
+    assert message["content"][1]["image_url"]["url"] == "data:image/jpeg;base64," + IMAGE
+    assert photo(client, {}, route).status_code in (401, 403)
+    assert client.post(route, headers=headers, json={"image_jpeg_base64": "bm90IGpwZWc="}).status_code == 422
+    with main.database(path) as db:
+        dump = "\n".join(db.iterdump())
+    assert MARKER not in dump
+    assert "equipment_photo_analysed" in dump

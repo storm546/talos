@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     private var task: Future<*>? = null
     private var generation = 0
     private val prefs by lazy { getSharedPreferences("account", MODE_PRIVATE) }
+    internal var gymScanSaved: (() -> Unit)? = null
     internal var pendingPhoto: PendingPhoto? = null
     internal var photoReviewDraft: PhotoReviewDraft? = null
     internal var cookState = CookState()
@@ -987,6 +988,14 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 40) return barcodeResult(resultCode, data?.getStringExtra("code"))
+        if (requestCode == GYM_SCAN_REQUEST) {
+            val callback = gymScanSaved
+            gymScanSaved = null
+            if (resultCode == RESULT_OK && data?.getStringExtra("owner") == equipmentOwner()) {
+                if (callback != null) callback() else showExerciseCatalogue()
+            }
+            return
+        }
         if (requestCode in FOOD_REQUESTS) return foodPhotoResult(requestCode, resultCode, data?.data)
         if (requestCode == HUAWEI_IMPORT_REQUEST) return handleHuaweiFile(resultCode, data?.data)
         if (requestCode == HEALTH_REQUEST) return healthPermissionResult(resultCode, data)

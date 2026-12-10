@@ -1,0 +1,16 @@
+<resources>
+    <string name="gym_scan_title">Scan my gym</string>
+    <string name="gym_scan_note">Take or choose up to four photos of equipment. Keep people out of the frame. Analyze sends the selected photos to the configured vision service. Review its suggestions before saving your equipment.</string>
+    <string name="gym_scan_analyze">Analyze selected photos</string>
+    <string name="gym_scan_working">Working on your photos…</string>
+    <string name="gym_scan_review">Review detected equipment and add anything the photos missed.</string>
+    <string name="gym_scan_empty">No equipment was recognized. Choose what is available below.</string>
+    <string name="gym_scan_failed">Some photos could not be analyzed. Retry the remaining photos, or return to Equipment to choose manually.</string>
+    <string name="gym_scan_read">Analyzed</string>
+    <string name="gym_scan_photo">Gym photo %1$d</string>
+    <string name="gym_scan_remove">Remove photo %1$d</string>
+    <string name="gym_scan_max">Only the first four photos fit. Remove a photo to choose another.</string>
+    <string name="gym_scan_labels">Read equipment labels</string>
+    <string name="gym_scan_labels_note">Take or choose photos of printed English equipment names. Talos reads the labels on this phone. Review the matches and add any unlabelled equipment yourself.</string>
+    <string name="gym_scan_read_labels">Read selected labels</string>
+</resources>

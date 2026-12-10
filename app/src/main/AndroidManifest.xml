@@ -56,6 +56,8 @@
             android:screenOrientation="portrait" />
         <activity android:name=".CameraToolActivity" android:exported="false"
             android:screenOrientation="portrait" />
+        <activity android:name=".GymScanActivity" android:exported="false"
+            android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboardHidden" />
         <activity android:name=".JumpCaptureActivity" android:exported="false"
             android:screenOrientation="portrait" />
         <activity android:name=".BarcodeActivity" android:exported="false"

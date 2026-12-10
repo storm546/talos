@@ -261,6 +261,10 @@ private fun MainActivity.workoutChoices(templates: List<JSONObject>, today: Loca
     }
     workoutStreak(today)
     val more = settingsGroup()
+    settingRow("training", getString(R.string.guide_equipment_title), kitTitle(exerciseKit()), more) {
+        editExerciseKit { workoutHome() }
+    }
+    divider(more)
     settingRow("training", getString(R.string.guide_library), kitTitle(exerciseKit()), more) { showExerciseCatalogue() }
     divider(more)
     settingRow("index", getString(R.string.programs_title), getString(R.string.programs_note), more) { programs() }
