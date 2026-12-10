@@ -2,7 +2,7 @@
 "well.checkIn" = "Log sleep or energy";
 "well.editToday" = "Edit today’s check-in";
 "well.week %@ %lld" = "Energy averaged %@ out of 5 across %lld recorded days this week.";
-"well.pattern %lld %lld" = "You reported more energy on days you rated sleep higher. You logged %lld lower-sleep days and %lld higher-sleep days over six weeks.";
+"well.pattern %@ %lld %@ %lld" = "Over the past six weeks, your average energy rating was %@ out of 5 on %lld days you rated sleep higher (4–5) and %@ out of 5 on %lld days you rated sleep lower (1–2).";
 "well.history" = "Past seven days";
 "well.add" = "Add";
 "well.edit" = "Edit";

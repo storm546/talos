@@ -27,8 +27,10 @@ struct PersonalWellbeingSection: View {
                     let average = weekly.average.formatted(.number.precision(.fractionLength(1)))
                     Text("well.week \(average) \(weekly.count)", tableName: "PersonalWellbeing")
                 }
-                if let sample = journal.patternCounts(days: days) {
-                    Text("well.pattern \(sample.lower) \(sample.higher)", tableName: "PersonalWellbeing")
+                if let sample = journal.sleepEnergyPattern(days: days) {
+                    let higher = sample.higherMean.formatted(.number.precision(.fractionLength(1)))
+                    let lower = sample.lowerMean.formatted(.number.precision(.fractionLength(1)))
+                    Text("well.pattern \(higher) \(sample.higher) \(lower) \(sample.lower)", tableName: "PersonalWellbeing")
                 }
                 if let day = days.first {
                     Button { editing = Edit(day: day) } label: {
