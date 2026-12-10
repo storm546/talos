@@ -61,4 +61,5 @@
     <string name="share_chooser">Share your record</string>
     <string name="share_signed_out">Sign in to ask the assistant about the shared text.</string>
     <string name="share_draft_note">Text shared from another app. Nothing is sent until you tap Send.</string>
+    <string name="week_workout_ratings">Your ratings · Easy %1$d · Manageable %2$d · Too hard %3$d</string>
 </resources>

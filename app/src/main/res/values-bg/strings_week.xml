@@ -60,4 +60,5 @@
     <string name="share_chooser">Споделете рекорда си</string>
     <string name="share_signed_out">Влезте в профила си, за да попитате помощника за споделения текст.</string>
     <string name="share_draft_note">Текст, споделен от друго приложение. Нищо не се изпраща, докато не натиснете „Изпратете“.</string>
+    <string name="week_workout_ratings">Твоите оценки · Лека %1$d · По силите ми %2$d · Твърде тежка %3$d</string>
 </resources>

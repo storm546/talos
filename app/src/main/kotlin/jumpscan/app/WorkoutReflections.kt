@@ -141,6 +141,7 @@ internal fun MainActivity.weekWorkoutReflections(from: LocalDate, to: LocalDate)
             text(getString(R.string.reflection_week_empty), 14, parent = current)
             return
         }
+        workoutRatingSummary(rows)?.let { text(it, 14, parent = current) }
         text(getString(R.string.reflection_private), 14, parent = current)
         rows.forEach { entry ->
             reflectionRow(current, entry) {
@@ -170,7 +171,7 @@ private fun MainActivity.editReflection(owner: TodayAccount, entry: WorkoutRefle
     }
 }
 
-internal fun MainActivity.workoutReflectionHistory() {
+internal fun MainActivity.workoutReflectionHistory(onChanged: () -> Unit = {}) {
     val owner = reflectionOwner() ?: return
     val rows = workoutReflections()
     bottomSheet(getString(R.string.reflection_history), footer = if (rows.isEmpty()) null else { dialog, actions ->
@@ -183,7 +184,8 @@ internal fun MainActivity.workoutReflectionHistory() {
                 dialog.dismiss()
                 if (owner == reflectionOwner()) {
                     saveReflections(owner, emptyList())
-                    workoutReflectionHistory()
+                    onChanged()
+                    workoutReflectionHistory(onChanged)
                 }
             }
         }
@@ -195,7 +197,8 @@ internal fun MainActivity.workoutReflectionHistory() {
                 if (owner == reflectionOwner()) {
                     editReflection(owner, entry) {
                         dialog.dismiss()
-                        workoutReflectionHistory()
+                        onChanged()
+                        workoutReflectionHistory(onChanged)
                     }
                 } else dialog.dismiss()
             }

@@ -90,6 +90,7 @@ private fun weeklyReflectionChecks(host: MainActivity) {
     val prefs = host.getSharedPreferences("workout_reflections", 0)
     val key = "${owner.id}:${owner.server}"
     val previous = prefs.getString(key, null)
+    val previousLearning = host.workoutLearningEnabled()
     val entries = listOf(-1L, 0L, 0L, 6L, 7L).mapIndexed { index, offset ->
         WorkoutReflection("week-$index", index.toLong(), monday.plusDays(offset).toString(), "Session $index",
             "fixture", if (index == 1) WorkoutFeeling.STEADY else null, WorkoutFeeling.EASY)
@@ -106,8 +107,13 @@ private fun weeklyReflectionChecks(host: MainActivity) {
     }
     try {
         prefs.edit().putString(key, JSONArray(entries.map { it.toJson() }).toString()).commit()
+        host.setWorkoutLearning(owner, false)
+        draw()
+        check(host.getString(R.string.week_workout_ratings, 3, 0, 0) !in texts(card()))
+        host.setWorkoutLearning(owner, true)
         draw()
         val shown = texts(card())
+        check(host.getString(R.string.week_workout_ratings, 3, 0, 0) in shown)
         check(shown.filter { it.startsWith("Session ") } == listOf("Session 1", "Session 2", "Session 3"))
         check(shown.count { it == host.getString(R.string.reflection_before_value, host.getString(R.string.reflection_steady)) } == 1)
         check(host.getString(R.string.reflection_clear_all) !in shown)
@@ -116,9 +122,11 @@ private fun weeklyReflectionChecks(host: MainActivity) {
         choose(R.string.reflection_manageable)
         check(card().findViewWithTag<Button>("reflection-edit-week-1").text ==
             host.getString(R.string.reflection_after_value, host.getString(R.string.reflection_manageable)))
+        check(host.getString(R.string.week_workout_ratings, 2, 1, 0) in texts(card()))
         open(2)
         choose(R.string.reflection_remove)
         check("Session 2" !in texts(card()) && "Session 1" in texts(card()))
+        check(host.getString(R.string.week_workout_ratings, 1, 1, 0) in texts(card()))
         open(3)
         account.edit().putLong("user_id", owner.id + 1).commit()
         choose(R.string.reflection_remove)
@@ -134,6 +142,7 @@ private fun weeklyReflectionChecks(host: MainActivity) {
         check(host.getString(R.string.reflection_week_empty) in texts(host.page))
     } finally {
         account.edit().putLong("user_id", owner.id).putString("server", owner.server).commit()
+        host.setWorkoutLearning(owner, previousLearning)
         prefs.edit().putString(key, previous).commit()
     }
 }

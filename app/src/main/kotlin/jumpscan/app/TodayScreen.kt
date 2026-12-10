@@ -314,14 +314,20 @@ private fun MainActivity.drawToday(cards: LinearLayout, data: JSONObject?) {
 
 private fun MainActivity.drawTodayCards(cards: LinearLayout, data: JSONObject?) {
     val hasDraft = WorkoutDraft.load(this) != null
-    val hasReflections = workoutReflections().isNotEmpty()
+    val reflections = workoutReflections()
+    val hasReflections = reflections.isNotEmpty()
     val figure = figureStyle() != "off"
     val hidden = hiddenCards()
     val hideTargets = nutritionTargetsHidden()
     val keys = todayOrder().filterNot { it in hidden }
     val visible = keys.toSet()
+    val day = LocalDate.parse(todayLocal())
+    val weekRatings = if ("week" in visible) {
+        val weekStart = mondayOf(day).toString()
+        workoutRatingSummary(reflections.filter { it.day in weekStart..day.toString() })
+    } else null
     val section = TODAY_CARDS.joinToString { sectionOf(it, data).toString() } + healthSteps + data?.opt("figure") + figure +
-        todayPrefs().getString("figure_sex", "") + hasDraft + hasReflections + todayLocal() + keys + hideTargets
+        todayPrefs().getString("figure_sex", "") + hasDraft + hasReflections + weekRatings + day + keys + hideTargets
     if (cards.getTag(R.id.today_sections) == section) return
     cards.setTag(R.id.today_sections, section)
     val briefing = cards.findViewWithTag<View>("today-briefing")
@@ -346,7 +352,7 @@ private fun MainActivity.drawTodayCards(cards: LinearLayout, data: JSONObject?) 
         UiTile(R.string.today_check_in, "checkin") { checkin() }, UiTile(R.string.today_sleep, "checkin") { sleepDetail() },
         parent = cards, primaryFirst = false)
     if (hasReflections) button(getString(R.string.reflection_history), parent = cards, look = ActionTone.TEXT) {
-        workoutReflectionHistory()
+        workoutReflectionHistory { if (cards.isAttachedToWindow) redrawCard(cards, "week") }
     }.tag = "today-workout-reflections"
     if (hidden.isEmpty() && !hideTargets) briefing?.let { cards.addView(it) }
     if (!figure && data != null) figureHead(cards)
@@ -355,7 +361,7 @@ private fun MainActivity.drawTodayCards(cards: LinearLayout, data: JSONObject?) 
     }, cards) { openCard(it) }
     else if (fixedTodayCards(figure).any { it in visible }) figureCard(data, cards, visible) { openCard(it) }
     metricRows(keys.filter { it !in setOf("readiness", "nutrition", "training") }, data, { findingsFor(it, data) },
-        { getString(cardTitle(it)) }, cards) { openCard(it) }
+        { getString(cardTitle(it)) }, cards, weekRatings) { openCard(it) }
     cards.arrive()
 }
 

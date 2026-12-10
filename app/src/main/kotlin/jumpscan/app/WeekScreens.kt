@@ -21,7 +21,14 @@ internal fun MainActivity.adjustLabel(value: String) =
 
 internal fun isoWeek(day: LocalDate) = "%d-W%02d".format(day.get(IsoFields.WEEK_BASED_YEAR), day.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR))
 
-private fun mondayOf(day: LocalDate) = day.minusDays(day.dayOfWeek.value - 1L)
+internal fun mondayOf(day: LocalDate) = day.minusDays(day.dayOfWeek.value - 1L)
+
+internal fun MainActivity.workoutRatingSummary(rows: List<WorkoutReflection>): String? {
+    if (rows.isEmpty() || !workoutLearningEnabled()) return null
+    val counts = rows.groupingBy { it.after }.eachCount()
+    return getString(R.string.week_workout_ratings, counts[WorkoutFeeling.EASY] ?: 0,
+        counts[WorkoutFeeling.MANAGEABLE] ?: 0, counts[WorkoutFeeling.TOO_HARD] ?: 0)
+}
 
 internal fun MainActivity.weeklyTraining(streak: JSONObject): String {
     val done = streak.getInt("done")

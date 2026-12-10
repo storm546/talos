@@ -266,7 +266,7 @@ internal fun MainActivity.dayRings(data: JSONObject?, visible: Set<String>, note
 
 /** One instrument row: tone dot, label and finding on the left, a small picture and the reading on the right. */
 internal fun MainActivity.metricRow(key: String, label: String, reading: String?, unit: String?, picture: View?, notes: List<JSONObject>,
-                                    parent: LinearLayout, sub: String? = null, open: () -> Unit): LinearLayout {
+                                    parent: LinearLayout, sub: String? = null, detail: String? = null, open: () -> Unit): LinearLayout {
     val row = LinearLayout(this).apply {
         tag = "card-$key"; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(60)
         setPadding(dp(16), dp(10), dp(14), dp(10))
@@ -282,6 +282,7 @@ internal fun MainActivity.metricRow(key: String, label: String, reading: String?
     val second = notes.firstOrNull()?.optString("title") ?: sub
     if (second != null) text(second, 12, if (tone == null || tone == "info") getColor(R.color.muted) else toneColor(tone), left)
         .apply { maxLines = if (key == "week") 2 else 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(1), 0, 0) }
+    if (detail != null) text(detail, 12, parent = left)
     if (picture != null) row.addView(picture, LinearLayout.LayoutParams(dp(56), dp(26)).apply { marginStart = dp(10) })
     if (reading != null) {
         val right = LinearLayout(this).apply { gravity = Gravity.END or Gravity.BOTTOM }
@@ -289,19 +290,19 @@ internal fun MainActivity.metricRow(key: String, label: String, reading: String?
         text(reading, 17, getColor(R.color.ink), right).apply { instrumentType(numeric = true); setPadding(0, 0, 0, 0); layoutParams = LinearLayout.LayoutParams(-2, -2) }
         if (unit != null) text(unit, 11, parent = right).apply { setPadding(dp(3), 0, 0, dp(2)); layoutParams = LinearLayout.LayoutParams(-2, -2) }
     }
-    row.contentDescription = listOfNotNull(label, reading?.let { it + (unit?.let { u -> " $u" } ?: "") }, second).joinToString(", ")
+    row.contentDescription = listOfNotNull(label, reading?.let { it + (unit?.let { u -> " $u" } ?: "") }, second, detail).joinToString(", ")
     return row
 }
 
 /** Rows for every metric that has something to show today, in the stored order; null when none has. */
 internal fun MainActivity.metricRows(keys: List<String>, data: JSONObject?, notes: (String) -> List<JSONObject>, title: (String) -> String,
-                                     parent: LinearLayout, open: (String) -> Unit) {
+                                     parent: LinearLayout, weekRatings: String?, open: (String) -> Unit) {
     val group = settingsGroup(parent).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(10) }
     var first = true
     fun add(key: String, reading: String?, unit: String?, picture: View? = null, sub: String? = null) {
         if (!first) divider(group)
         first = false
-        metricRow(key, title(key), reading, unit, picture, if (key == "sleep") emptyList() else notes(key), group, sub) { open(key) }
+        metricRow(key, title(key), reading, unit, picture, if (key == "sleep") emptyList() else notes(key), group, sub, weekRatings.takeIf { key == "week" }) { open(key) }
     }
     for (key in keys) when (key) {
         "checkin" -> data?.optJSONObject("checkin")?.let { c ->
@@ -330,12 +331,14 @@ internal fun MainActivity.metricRows(keys: List<String>, data: JSONObject?, note
             if (!f.isNull("hold_ms") && f.optDouble("hold_ms") > 0) add(key, short(f.getDouble("hold_ms") / 1000), getString(R.string.today_s_unit), sub = exercise)
             else add(key, f.optInt("reps").toString(), getString(R.string.today_reps_unit), sub = exercise)
         }
-        "week" -> data?.optJSONObject("week")?.optJSONObject("consistency")?.let { consistency ->
-            val streak = consistency.optJSONObject("streak")
-            val c = consistency.optJSONObject("checkin")
+        "week" -> {
+            val consistency = data?.optJSONObject("week")?.optJSONObject("consistency")
+            val streak = consistency?.optJSONObject("streak")
+            val c = consistency?.optJSONObject("checkin")
             if (streak != null) add(key, "${streak.getInt("weeks")}", getString(R.string.streak_unit),
                 sub = weeklyTraining(streak))
             else if (c != null) add(key, "${c.getInt("done")}", "/ ${c.getInt("days")}")
+            else if (weekRatings != null) add(key, null, null)
         }
         "records" -> (data?.opt("records") as? JSONArray)?.objects()?.firstOrNull()?.let { newest ->
             add(key, recordValue(newest), null, sub = recordLabel(newest))
