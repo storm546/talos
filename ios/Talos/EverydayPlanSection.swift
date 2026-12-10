@@ -17,6 +17,18 @@ struct EverydayPlanSection: View {
         Section {
             if let choice {
                 actionLabel(choice.action).accessibilityIdentifier("everyday-selected")
+                if !choice.done {
+                    switch choice.action {
+                    case .walk:
+                        NavigationLink { OutdoorCardioView() } label: { Text("everyday.openWalk") }
+                    case .stretch:
+                        NavigationLink { YogaPracticeView() } label: { Text("everyday.openStretch") }
+                    case .meal:
+                        NavigationLink { StarterFoodView(owner: owner) } label: { Text("everyday.openMeal") }
+                    case .rest:
+                        EmptyView()
+                    }
+                }
                 if choice.done { Text("everyday.done") }
                 Button(choice.done ? "everyday.undo" : "everyday.mark") {
                     save(.init(choice.action, done: !choice.done))
