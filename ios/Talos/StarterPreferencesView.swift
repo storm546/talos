@@ -6,6 +6,7 @@ private func prefsText(_ key: LocalizedStringKey) -> Text { Text(key, tableName:
 /// Local Get started form. Nothing leaves the phone; the owner only picks which saved bucket is used.
 struct StarterPreferencesView: View {
     @Environment(ClubAccount.self) private var account
+    @Environment(\.locale) private var locale
     @State private var draft = StarterPreferences()
     @State private var draftSessionID: UUID?
     @State private var query = ""
@@ -28,7 +29,7 @@ struct StarterPreferencesView: View {
         let term = query.trimmingCharacters(in: .whitespaces)
         guard !term.isEmpty else { return StarterTopic.allCases }
         return StarterTopic.allCases.filter {
-            String(localized: String.LocalizationValue("prefs.topic.\($0.rawValue)"), table: "StarterPreferences")
+            String(localized: String.LocalizationValue("prefs.topic.\($0.rawValue)"), table: "StarterPreferences", locale: locale)
                 .localizedCaseInsensitiveContains(term)
         }
     }
@@ -93,7 +94,7 @@ struct StarterPreferencesView: View {
     }
 
     private func ageBandName(_ band: StarterPreferences.AgeBand) -> String {
-        String(localized: String.LocalizationValue("prefs.age.\(band.rawValue)"), table: "StarterPreferences")
+        String(localized: String.LocalizationValue("prefs.age.\(band.rawValue)"), table: "StarterPreferences", locale: locale)
     }
 
     private func applyClub() { if clubMinor { draft.age = .minor } }
