@@ -16,6 +16,7 @@ import android.widget.TextView
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.metadata.DataOrigin
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
@@ -41,7 +42,8 @@ import kotlin.reflect.KClass
 
 internal const val HEALTH_REQUEST = 60
 internal const val HEALTH_PROVIDER = "com.google.android.apps.healthdata"
-private const val SAMSUNG_HEALTH = "com.sec.android.app.shealth"
+internal const val SAMSUNG_HEALTH = "com.sec.android.app.shealth"
+internal const val MI_FITNESS = "com.xiaomi.wearable"
 
 /** Read permission of each record type, with the words the Profile row lists it by. */
 internal val healthTypes: List<Pair<KClass<out Record>, Int>> = listOf(RestingHeartRateRecord::class to R.string.hc_p_resting,
@@ -78,7 +80,9 @@ internal class HealthSession(val start: Instant, val minutes: Int, val type: Int
 internal fun unknownSessions(sessions: List<HealthSession>, known: List<Instant>) =
     sessions.filter { session -> known.none { Duration.between(it, session.start).abs().seconds <= 300 } }
 
-internal class HealthReader(context: Context, private val zone: ZoneId = ZoneId.systemDefault()) {
+internal class HealthReader(context: Context, private val zone: ZoneId = ZoneId.systemDefault(),
+                            publisher: String? = null) {
+    private val origins = publisher?.let { setOf(DataOrigin(it)) }.orEmpty()
     private val client by lazy { HealthConnectClient.getOrCreate(context) }
     private fun startOf(day: LocalDate) = day.atStartOfDay(zone).toInstant()
 
@@ -94,7 +98,7 @@ internal class HealthReader(context: Context, private val zone: ZoneId = ZoneId.
                 // token so a long history (a night's heart-rate samples, months of sessions) is not cut off.
                 val page = client.readRecords(ReadRecordsRequest(
                     type, TimeRangeFilter.between(from, to),
-                    dataOriginFilter = emptySet(), ascendingOrder = false, pageSize = 1000, pageToken = token))
+                    dataOriginFilter = origins, ascendingOrder = false, pageSize = 1000, pageToken = token))
                 all.addAll(page.records)
                 token = page.pageToken
             } while (!token.isNullOrEmpty())
@@ -138,11 +142,11 @@ internal class HealthReader(context: Context, private val zone: ZoneId = ZoneId.
     fun steps(granted: Set<String>, now: Instant = Instant.now()): Long? =
         if (HealthPermission.getReadPermission(StepsRecord::class) !in granted) null
         else runBlocking { client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL),
-            TimeRangeFilter.between(startOf(now.atZone(zone).toLocalDate()), now)))[StepsRecord.COUNT_TOTAL] }
+            TimeRangeFilter.between(startOf(now.atZone(zone).toLocalDate()), now), dataOriginFilter = origins))[StepsRecord.COUNT_TOTAL] }
 
     /** Exercise sessions of today and yesterday that fit a training session (1 to 600 minutes). */
     fun sessions(granted: Set<String>, now: Instant = Instant.now()): List<HealthSession> =
-        read(ExerciseSessionRecord::class, granted, startOf(LocalDate.now(zone).minusDays(1)), now).map {
+        read(ExerciseSessionRecord::class, granted, startOf(now.atZone(zone).toLocalDate().minusDays(1)), now).map {
             HealthSession(it.startTime, Duration.between(it.startTime, it.endTime).toMinutes().toInt(), it.exerciseType, it.title,
                 it.metadata.dataOrigin.packageName)
         }.filter { it.minutes in 1..600 }
@@ -165,8 +169,8 @@ internal fun Context.handleSession(start: Instant) {
 
 // Android grants access to the installed app, not to a Talos account. Records are read only for the one
 // (server, athlete) this phone has been confirmed to belong to; a new confirmation replaces it.
-private const val HEALTH_OWNER = "owner"
-private val TodayAccount.healthKey get() = "$id:$server"
+internal const val HEALTH_OWNER = "owner"
+internal val TodayAccount.healthKey get() = "$id:$server"
 
 internal fun Context.healthLinked(owner: TodayAccount? = todayAccount()): Boolean = owner != null && owner.id > 0 &&
     owner == todayAccount() && getSharedPreferences("health", Context.MODE_PRIVATE).getString(HEALTH_OWNER, null) == owner.healthKey
@@ -193,10 +197,10 @@ private fun MainActivity.asHealthOwner(then: (TodayAccount) -> Unit) {
     }) { _, panel -> text(getString(R.string.hc_link_message), 16, parent = panel) }
 }
 
-private fun MainActivity.requestHealth(permissions: Set<String> = HEALTH_READ, then: (Set<String>) -> Unit) {
-    val owner = todayAccount()
-    if (!healthLinked(owner)) return
-    healthResult = { if (healthLinked(owner)) then(it) }
+internal fun MainActivity.requestHealth(permissions: Set<String> = HEALTH_READ, then: (Set<String>) -> Unit) {
+    val owner = healthSourceScope()
+    if (!sourceLinked(owner)) return
+    healthResult = { if (sourceLinked(owner)) then(it) }
     try { startActivityForResult(PermissionController.createRequestPermissionResultContract().createIntent(this, permissions), HEALTH_REQUEST) }
     catch (_: ActivityNotFoundException) { healthResult = null; snack(getString(R.string.hc_unavailable)) }
 }
@@ -233,14 +237,13 @@ internal fun MainActivity.healthProfile() {
         }
     }
     val allowed = text("", 13).apply { tag = "health-allowed" }
-    val samsung = text(getString(R.string.hc_samsung_note), 13).apply { visibility = android.view.View.GONE }
+    healthSourceControls(page)
     when (healthStatus()) {
         HealthConnectClient.SDK_AVAILABLE -> {
             value.text = getString(R.string.hc_state_connect)
             later(value, { HealthReader(applicationContext).granted() }) { granted ->
                 val shown = healthTypes.filter { HealthPermission.getReadPermission(it.first) in granted.orEmpty() }
                 if (linked && shown.isNotEmpty()) value.text = getString(R.string.hc_state_connected, shown.size, healthTypes.size)
-                if (shown.isNotEmpty()) samsung.visibility = android.view.View.VISIBLE
                 allowed.text = if (shown.isEmpty()) getString(R.string.hc_allowed_none)
                     else getString(R.string.hc_allowed, shown.joinToString(", ") { getString(it.second) })
             }
@@ -254,17 +257,18 @@ internal fun MainActivity.healthProfile() {
 /** Reads in the background for the linked account, after asking once for any access this action still lacks. */
 internal fun <T> MainActivity.withHealth(view: android.view.View, types: List<KClass<out Record>>,
                                          read: (HealthReader, Set<String>) -> T, show: (T) -> Unit) = asHealthOwner { owner ->
-    val reader = HealthReader(applicationContext)
+    val publisher = healthPublisher()
+    val reader = HealthReader(applicationContext, publisher = publisher)
     val needed = types.map { HealthPermission.getReadPermission(it) }.toSet()
     fun attempt(mayAsk: Boolean) {
         later(view, { reader.granted() }) { granted ->
             when {
-                !healthLinked(owner) -> Unit
+                !healthLinked(owner) || healthPublisher() != publisher -> Unit
                 granted == null -> snack(getString(R.string.hc_failed))
                 mayAsk && !granted.containsAll(needed) -> requestHealth(needed - granted) { attempt(false) }
                 needed.none { it in granted } -> snack(getString(R.string.hc_denied))
                 else -> later(view, { if (healthLinked(owner)) read(reader, granted) else null }) { result ->
-                    if (healthLinked(owner)) { if (result == null) snack(getString(R.string.hc_failed)) else show(result) }
+                    if (healthLinked(owner) && healthPublisher() == publisher) { if (result == null) snack(getString(R.string.hc_failed)) else show(result) }
                 }
             }
         }
@@ -300,9 +304,7 @@ internal fun MainActivity.healthCheckinButton(slot: LinearLayout, restingHr: Edi
             if (found.bedtime != null && found.wakeTime != null) { fillFromHealth(bedtime, found.bedtime); fillFromHealth(wakeTime, found.wakeTime) }
             val labels = mapOf("resting_hr" to R.string.rd_resting_hr_field, "hrv_rmssd" to R.string.rd_hrv_field)
             val sources = found.sources.map { (label, observation) ->
-                val publisher = runCatching {
-                    packageManager.getApplicationLabel(packageManager.getApplicationInfo(observation.publisher, 0)).toString()
-                }.getOrDefault(observation.publisher)
+                val publisher = healthPublisherLabel(observation.publisher)
                 getString(R.string.hc_observation, getString(label), publisher, localDateTime(observation.at.toString(), locale))
             }
             notes.text = (sources + found.skipped.map { (key, value) -> getString(R.string.hc_skipped, getString(labels.getValue(key)), value) } +
@@ -362,7 +364,8 @@ internal fun MainActivity.healthToday(cards: LinearLayout) {
     if (!healthLinked(owner) || healthStatus() != HealthConnectClient.SDK_AVAILABLE) return
     val slot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = "health-sessions" }
     page.addView(slot, page.indexOfChild(cards)) // above the cards: it asks for a decision
-    val reader = HealthReader(applicationContext); val api = featureApi(); val handled = handledSessions()
+    val publisher = healthPublisher()
+    val reader = HealthReader(applicationContext, publisher = publisher); val api = featureApi(); val handled = handledSessions()
     val today = LocalDate.now()
     later(slot, {
         check(healthLinked(owner))
@@ -376,12 +379,12 @@ internal fun MainActivity.healthToday(cards: LinearLayout) {
         check(healthLinked(owner)) // the workout request can outlast the link
         reader.steps(granted) to unknownSessions(sessions, handled + workouts)
     }) { found ->
-        if (!healthLinked(owner) || !applyHealthSteps(cards, owner, today, found?.first)) return@later
+        if (!healthLinked(owner) || healthPublisher() != publisher || !applyHealthSteps(cards, owner, today, found?.first)) return@later
         val sessions = found?.second.orEmpty()
         if (sessions.isEmpty()) return@later
         eyebrow(getString(R.string.hc_title), slot).setPadding(0, dp(18), 0, 0)
         sessions.sortedByDescending { it.start }.take(3).forEach { session ->
-            val source = if (session.origin == SAMSUNG_HEALTH) "Samsung Health" else getString(R.string.hc_title)
+            val source = healthPublisherLabel(session.origin)
             val panel = card(slot)
             text(getString(R.string.hc_session_offer, source, sessionName(session), session.minutes), 16, getColor(R.color.ink), panel)
             text(localDateTime(session.start.toString(), locale), 13, parent = panel)

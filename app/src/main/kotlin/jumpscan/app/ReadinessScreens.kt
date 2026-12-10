@@ -104,7 +104,7 @@ internal fun MainActivity.readinessCheck() {
 
 /** Sessions of one day with type, minutes and RPE; adding one goes through the offline queue. */
 internal fun MainActivity.sessionsScreen(day: String = todayLocal(), message: String? = null, minutes: String = "",
-                                        healthStart: java.time.Instant? = null, prefillRest: Boolean = false) {
+                                        healthStart: java.time.Instant? = null, prefillRest: Boolean = false, healthOrigin: String? = null) {
     layout(getString(R.string.rd_sessions_title), "sessions")
     dayPicker(day) { sessionsScreen(it) }
     featureError(message)
@@ -134,7 +134,7 @@ internal fun MainActivity.sessionsScreen(day: String = todayLocal(), message: St
     }
     val form = card()
     section(R.string.rd_add_session, form)
-    if (healthStart != null) text(getString(R.string.hc_session_note), 14, parent = form)
+    if (healthStart != null) text(healthOrigin?.let { getString(R.string.hs_import_note, it) } ?: getString(R.string.hc_session_note), 14, parent = form)
     var kind = if (prefillRest) "other" else "practice"
     val choices = mutableListOf<RadioButton>()
     sessionKinds.chunked(3).forEach { chunk ->

@@ -1,0 +1,33 @@
+<resources>
+    <string name="hs_title">Health apps</string>
+    <string name="hs_all">All Health Connect sources</string>
+    <string name="hs_source_now">Read from %1$s</string>
+    <string name="hs_vendor_hint">In Samsung Health or Mi Fitness, allow it to share with Health Connect. Choose the app whose records you want to read. Available measurements depend on what that app shares.</string>
+    <string name="hs_read">Review recent readings</string>
+    <string name="hs_allow">Connect this profile</string>
+    <string name="hs_link_note">Allow this Talos profile to read health records from this phone? Review the Android permissions next. Readings stay on this phone until you choose to save something to a connected account.</string>
+    <string name="hs_hc_missing">Health Connect is unavailable here. You can still import a Huawei Health file below.</string>
+    <string name="hs_huawei_hint">Huawei Health: request your Health data export from your HUAWEI account, unzip it, then choose the motion path detail JSON file. Talos reads session times and activity types. Location traces stay out of Talos.</string>
+    <string name="hs_huawei_open">Open Huawei Health export</string>
+    <string name="hs_huawei_history">Saved Huawei activities</string>
+    <string name="hs_huawei_preview">Review Huawei activities</string>
+    <string name="hs_huawei_review">%1$d activities · up to the latest 100. Only the activity type, start and duration are kept.</string>
+    <string name="hs_huawei_empty">No supported completed activities in this file. Choose the motion path detail JSON from your export.</string>
+    <string name="hs_file_error">The activity export could not be read. Choose an extracted motion path detail JSON file up to 64 MiB.</string>
+    <string name="hs_empty">No recent readings shared by this source. Check sharing in your health app and permissions in Health Connect.</string>
+    <string name="hs_today_steps">%1$d steps today</string>
+    <string name="hs_estimated_pulse">Estimated resting pulse: %1$d bpm</string>
+    <string name="hs_pulse">Resting pulse: %1$d bpm</string>
+    <string name="hs_hrv">Heart rate variability: %1$s ms RMSSD</string>
+    <string name="hs_sleep">Sleep interval: %1$s – %2$s</string>
+    <string name="hs_with_source">%1$s · %2$s · %3$s</string>
+    <string name="hs_session">%1$s · %2$d min</string>
+    <string name="hs_save_local">Save these activities on this phone</string>
+    <string name="hs_forget">Clear saved Huawei activities</string>
+    <string name="hs_forget_confirm">Clear local activity history</string>
+    <string name="hs_use_log">Use in activity log</string>
+    <string name="hs_import_note">From %1$s. Review the duration and choose how it felt before saving.</string>
+    <string name="hs_huawei_minutes">%1$d minutes of activity today · Huawei Health</string>
+    <string name="hs_source_steps">%1$d steps today · %2$s</string>
+    <string name="hs_permissions">Manage Health Connect sharing</string>
+</resources>

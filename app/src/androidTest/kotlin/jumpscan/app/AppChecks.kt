@@ -106,6 +106,7 @@ class AppChecks : Instrumentation() {
             else if (only == "guest-shopping-import") shoppingImportChecks(this)
             else if (only == "starter") starterChecks(this, fixtureServer)
             else if (only == "health-scope") healthScopeCheck(this)
+            else if (only == "health-sources") healthSourceChecks(this)
             else if (only == "cardio-recovery") cardioRecoveryCheck(this)
             else if (only == "exercise-guides") exerciseGuideChecks(this)
             else if (only == "capture-parity") output.putString("parity", capture.parity())

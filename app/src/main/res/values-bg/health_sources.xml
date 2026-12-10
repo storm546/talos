@@ -1,0 +1,33 @@
+<resources>
+    <string name="hs_title">Здравни приложения</string>
+    <string name="hs_all">Всички източници в Health Connect</string>
+    <string name="hs_source_now">Четене от %1$s</string>
+    <string name="hs_vendor_hint">В Samsung Health или Mi Fitness разреши споделянето с Health Connect. Избери от кое приложение да се четат записите. Наличните показатели зависят от това какво споделя то.</string>
+    <string name="hs_read">Преглед на последните измервания</string>
+    <string name="hs_allow">Свържи този профил</string>
+    <string name="hs_link_note">Да се разреши ли на този профил в Talos да чете здравни записи от телефона? Следва преглед на разрешенията в Android. Данните остават на телефона, докато не избереш да запишеш нещо в свързан акаунт.</string>
+    <string name="hs_hc_missing">Health Connect не е наличен тук. Можеш да импортираш файл от Huawei Health по-долу.</string>
+    <string name="hs_huawei_hint">Huawei Health: заяви изтегляне на здравните си данни от акаунта си в HUAWEI, разархивирай ги и избери JSON файла с подробности за движенията (motion path detail). Talos чете часа, продължителността и вида на заниманията. GPS следите не се запазват в Talos.</string>
+    <string name="hs_huawei_open">Отвори файл от Huawei Health</string>
+    <string name="hs_huawei_history">Запазени занимания от Huawei</string>
+    <string name="hs_huawei_preview">Преглед на заниманията от Huawei</string>
+    <string name="hs_huawei_review">%1$d занимания · до 100 от най-скорошните. Запазват се само видът, началото и продължителността.</string>
+    <string name="hs_huawei_empty">Във файла няма поддържани приключени занимания. Избери JSON файла motion path detail от изтеглените данни.</string>
+    <string name="hs_file_error">Файлът не може да бъде прочетен. Избери разархивиран JSON файл motion path detail до 64 MiB.</string>
+    <string name="hs_empty">Този източник не е споделил скорошни измервания. Провери споделянето в здравното приложение и разрешенията в Health Connect.</string>
+    <string name="hs_today_steps">%1$d стъпки днес</string>
+    <string name="hs_estimated_pulse">Приблизителен пулс в покой: %1$d уд./мин</string>
+    <string name="hs_pulse">Пулс в покой: %1$d уд./мин</string>
+    <string name="hs_hrv">Вариабилност на пулса: %1$s мс RMSSD</string>
+    <string name="hs_sleep">Период на сън: %1$s – %2$s</string>
+    <string name="hs_with_source">%1$s · %2$s · %3$s</string>
+    <string name="hs_session">%1$s · %2$d мин</string>
+    <string name="hs_save_local">Запази тези занимания на телефона</string>
+    <string name="hs_forget">Изчисти запазените занимания от Huawei</string>
+    <string name="hs_forget_confirm">Изчисти локалната история на заниманията</string>
+    <string name="hs_use_log">Добави в дневника</string>
+    <string name="hs_import_note">От %1$s. Прегледай продължителността и избери колко натоварващо е било, преди да запазиш.</string>
+    <string name="hs_huawei_minutes">%1$d минути активност днес · Huawei Health</string>
+    <string name="hs_source_steps">%1$d стъпки днес · %2$s</string>
+    <string name="hs_permissions">Управление на споделянето с Health Connect</string>
+</resources>
