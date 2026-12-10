@@ -1,7 +1,7 @@
 import XCTest
 
 final class AthleteDataErasureUITests: XCTestCase {
-    private let name = "Erasure Fixture"
+    private let fixtureAthleteName = "Erasure Fixture"
     private let email = "athlete8@fixture.invalid"
 
     @MainActor
@@ -10,7 +10,7 @@ final class AthleteDataErasureUITests: XCTestCase {
         let fixture = try AuthenticatedFixture(self)
         let app = fixture.app
         app.launch()
-        try fixture.signIn(athlete: 8, name: name, email: email)
+        try fixture.signIn(athlete: 8, name: fixtureAthleteName, email: email)
 
         // Positive control: the seeded weigh-in must exist before erasure.
         try openWeights(app)
@@ -24,7 +24,7 @@ final class AthleteDataErasureUITests: XCTestCase {
         dialog.buttons["Cancel"].tap()
         XCTAssertTrue(dialog.waitForNonExistence(timeout: 8))
         XCTAssertTrue(erase.waitForExistence(timeout: 8), "Cancel must keep the athlete on the signed-in profile.")
-        XCTAssertTrue(app.staticTexts[name].exists, "Cancel must keep the athlete signed in.")
+        XCTAssertTrue(app.staticTexts[fixtureAthleteName].exists, "Cancel must keep the athlete signed in.")
         XCTAssertFalse(app.buttons["Sign in"].exists)
 
         erase.tap()
@@ -38,10 +38,10 @@ final class AthleteDataErasureUITests: XCTestCase {
         profile.tap()
         XCTAssertTrue(app.buttons["Sign in"].firstMatch.waitForExistence(timeout: 8),
                       "Guest state must survive an app relaunch after erasure.")
-        XCTAssertFalse(app.staticTexts[name].exists)
+        XCTAssertFalse(app.staticTexts[fixtureAthleteName].exists)
 
         // Signing in again proves the server erased the data, not only the local session.
-        try fixture.signIn(athlete: 8, name: name, email: email)
+        try fixture.signIn(athlete: 8, name: fixtureAthleteName, email: email)
         try openWeights(app)
         XCTAssertTrue(app.buttons["athlete-weight-add"].waitForExistence(timeout: 12),
                       "The weight list must load before checking that the seeded weigh-in is gone.")
