@@ -37,7 +37,7 @@ def test_forward_replay_without_training_or_wearable(scenario, expect):
         rows = list(days(scenario, seed))
         for end in range(41, 84, 7):
             visible = {d.isoformat(): sample for d, sample in rows[end - 41:end + 1]}
-            finding = insights.patterns(insights.Text("en"), visible, {}, None)
+            finding = insights.patterns(insights.Text("en"), visible, {}, None, rows[end][0])
             successes += bool(finding)
             if finding:
                 assert "mood" in finding["text"] and "cause" in finding["text"]
@@ -54,6 +54,66 @@ def test_future_and_expired_checkins_cannot_change_today():
         rows[(today + timedelta(days=offset)).isoformat()] = {"mood": 1}
         rows[(today - timedelta(days=40 + offset)).isoformat()] = {"mood": 5}
     assert insights.mood_shift(insights.Text("en"), rows, today) is None
+
+
+@pytest.mark.parametrize("first_offset", [-40, -25, -9, 1, -60])
+def test_short_burst_even_across_period_boundary_is_not_a_recurring_pattern(first_offset):
+    today = date(2026, 6, 2)
+    rows = {}
+    for i in range(10):
+        day = (today + timedelta(days=first_offset + i)).isoformat()
+        rows[day] = {"sleep": 2 if i % 2 else 4, "mood": 1 if i % 2 else 5}
+    assert insights.patterns(insights.Text("en"), rows, {}, None, today) is None
+
+
+def varied_diary(scenario, seed, length):
+    rng = random.Random(seed)
+    start = date(2026, 3, 1)
+    sleep, mood = 3, 3
+    for offset in range(length):
+        day = start + timedelta(days=offset)
+        if scenario == "missing days" and rng.random() < 0.5:
+            yield day, None
+            continue
+        if scenario != "persistent" or rng.random() > 0.5:
+            sleep = rng.choice((1, 2, 4, 5))
+        if scenario != "persistent" or rng.random() > 0.5:
+            mood = rng.randint(1, 5)
+        if scenario == "linked":
+            mood = (2 if sleep <= 2 else 4) + rng.choice((-1, 0, 1))
+        yield day, {"sleep": sleep, "mood": mood}
+
+
+@pytest.mark.parametrize("scenario", ["independent", "missing days", "persistent", "linked"])
+def test_widely_varying_sleep_and_mood(scenario, record_property):
+    hits = 0
+    for seed in range(400):
+        diary = list(varied_diary(scenario, 20261211 + seed, 42))
+        rows = {day.isoformat(): sample for day, sample in diary if sample}
+        hits += insights.patterns(insights.Text("en"), rows, {}, None, diary[-1][0]) is not None
+    record_property("histories_with_finding_out_of_400", hits)
+    if scenario == "linked":
+        assert hits >= 380, hits
+    else:
+        assert hits <= 20, hits  # At most 5% on each synthetic null, including autocorrelation.
+
+
+@pytest.mark.parametrize("scenario", ["persistent", "independent", "linked"])
+def test_daily_refreshes_across_four_months(scenario, record_property):
+    # Measure people who ever see the finding, not the fraction of overlapping days flagged.
+    people = 0
+    for seed in range(120):
+        rows = {}
+        for day, sample in varied_diary(scenario, 79100 + seed, 120):
+            rows[day.isoformat()] = sample
+            if insights.patterns(insights.Text("en"), rows, {}, None, day):
+                people += 1
+                break
+    record_property("people_ever_shown_finding_out_of_120", people)
+    if scenario == "linked":
+        assert people >= 114, people
+    else:
+        assert people <= 12, people  # At most 10% over four months of daily opportunities.
 
 
 @pytest.mark.parametrize("reply,expected", [

@@ -11,6 +11,7 @@ import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
+from statistics import variance
 
 from . import assistant_api
 from . import readiness_api
@@ -351,9 +352,13 @@ def mood_shift(t, checkins, today):
     return None
 
 
-def patterns(t, checkins, jumps, error):
-    """The strongest link in the athlete's own last 6 weeks between how they slept or trained and how they jumped or
-    felt: two groups of at least 4 days each, and a gap larger than the usual day-to-day noise. Rules only."""
+def patterns(t, checkins, jumps, error, today):
+    """Find a contrast that recurs in both three-week periods of the person's last six weeks."""
+    first = (today - timedelta(days=41)).isoformat()
+    last = today.isoformat()
+    split_day = today - timedelta(days=20)
+    checkins = {d: c for d, c in checkins.items() if first <= d <= last}
+    jumps = {d: value for d, value in jumps.items() if first <= d <= last}
     def load(day):
         c = checkins.get((date.fromisoformat(day) - timedelta(days=1)).isoformat()) or {}
         minutes, rpe = c.get("training_minutes"), c.get("rpe")
@@ -400,23 +405,35 @@ def patterns(t, checkins, jumps, error):
             left = [y for _, group, y in rows if group == 0]
             right = [y for _, group, y in rows if group == 1]
             return min(len(left), len(right)) >= minimum and _mean(right) - _mean(left) > noise / 2
-        half = len(observations) // 2
-        if not (repeats(observations[:half], 2) and repeats(observations[half:], 2)):
+        if (observations[-1][0] - observations[0][0]).days < 21:
+            continue
+        if not (repeats([row for row in observations if row[0] < split_day], 2)
+                and repeats([row for row in observations if row[0] >= split_day], 2)):
             continue
         if not any(repeats([row for row in observations if (row[0].weekday() >= 5) == weekend], 2)
                    for weekend in (False, True)):
             continue
+        # A run of adjacent good or bad days contributes just one comparison for its week.
+        weeks = {}
+        for row in observations:
+            weeks.setdefault(row[0].isocalendar()[:2], []).append(row)
+        if sum(repeats(week, 1) for week in weeks.values()) < 3:
+            continue
         gap = _mean(groups[1]) - _mean(groups[0])
-        if gap > noise and (best is None or gap / noise > best[0]):
-            best = (gap / noise, gap, groups, noise, bg, en)
+        # A few widely scattered self-ratings can have very different means by chance.
+        # This is an abstention heuristic, not a significance test for repeated measures.
+        spread = math.sqrt(sum(variance(values) / len(values) for values in groups))
+        threshold = max(noise, 4 * spread)
+        if gap > threshold and (best is None or gap / threshold > best[0]):
+            best = (gap / threshold, gap, groups, bg, en)
     if best is None:
         return None
-    _, gap, groups, noise, bg, en = best
+    _, gap, groups, bg, en = best
     return finding("readiness", INFO, t("Вашата закономерност", "Your pattern"), t(
-        bg.format(gap=t.num(gap)) + f" ({len(groups[0])} срещу {len(groups[1])} дни за 6 седмици; "
-        f"обичайното колебание е {t.num(noise)}). Това е наблюдение във Вашите записи и не доказва причина.",
-        en.format(gap=t.num(gap)) + f" ({len(groups[0])} vs {len(groups[1])} days in 6 weeks; "
-        f"usual day-to-day noise {t.num(noise)}). This is an observation from your records and does not show cause."))
+        bg.format(gap=t.num(gap)) + f" ({len(groups[0])} срещу {len(groups[1])} дни за 6 седмици). "
+        "Това е наблюдение във Вашите записи и не доказва причина.",
+        en.format(gap=t.num(gap)) + f" ({len(groups[0])} vs {len(groups[1])} days in 6 weeks). "
+        "This is an observation from your records and does not show cause."))
 
 
 def history_findings(t, db, athlete_id, today):
@@ -426,7 +443,7 @@ def history_findings(t, db, athlete_id, today):
     days = sorted(jumps)
     diffs = [abs(jumps[b] - jumps[a]) for a, b in zip(days, days[1:])]
     error = _mean(diffs) if len(diffs) >= 4 else None
-    return [f for f in (mood_shift(t, checkins, today), patterns(t, checkins, jumps, error)) if f]
+    return [f for f in (mood_shift(t, checkins, today), patterns(t, checkins, jumps, error, today)) if f]
 
 
 def findings(c, result, language):

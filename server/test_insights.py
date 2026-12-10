@@ -190,15 +190,16 @@ def test_briefing_in_flight_at_erasure_cannot_restore_previous_text(api, auth, m
 def test_personal_pattern_needs_enough_days_and_a_gap_above_noise():
     t = insights.Text("bg")
     start = insights.date(2026, 11, 1)
-    days = [(start + insights.timedelta(days=n)).isoformat() for n in range(20)]
+    days = [(start + insights.timedelta(days=2 * n)).isoformat() for n in range(20)]
+    today = insights.date.fromisoformat(days[-1])
     checkins = {d: {"sleep": 2 if n % 2 else 4, "mood": 3} for n, d in enumerate(days)}
     linked = {d: 30.0 if n % 2 else 33.0 for n, d in enumerate(days)}
-    found = insights.patterns(t, checkins, linked, 1.0)
+    found = insights.patterns(t, checkins, linked, 1.0, today)
     assert found["title"] == "Вашата закономерност" and "3,0 см по-нисък" in found["text"], found
     noise = {d: 31.0 + (n % 3) * .3 for n, d in enumerate(days)}
-    assert insights.patterns(t, checkins, noise, 1.0) is None  # no link: nothing is claimed
+    assert insights.patterns(t, checkins, noise, 1.0, today) is None  # no link: nothing is claimed
     few = {d: c for d, c in list(checkins.items())[:6]}
-    assert insights.patterns(t, few, linked, 1.0) is None  # under 4 days a side
+    assert insights.patterns(t, few, linked, 1.0, today) is None  # under 4 days a side
 
 
 def load_days(prior, count=12):
@@ -206,36 +207,36 @@ def load_days(prior, count=12):
     start = insights.date(2026, 11, 1)
     checkins, jumps = {}, {}
     for n in range(count):
-        checkins[(start + insights.timedelta(days=2 * n)).isoformat()] = prior(n)
-        jumps[(start + insights.timedelta(days=2 * n + 1)).isoformat()] = 30.0 if n % 2 else 33.0
-    return checkins, jumps
+        checkins[(start + insights.timedelta(days=3 * n)).isoformat()] = prior(n)
+        jumps[(start + insights.timedelta(days=3 * n + 1)).isoformat()] = 30.0 if n % 2 else 33.0
+    return checkins, jumps, insights.date.fromisoformat(max(jumps))
 
 
 def test_load_pattern_reports_counts_and_no_cause_in_both_languages():
-    checkins, jumps = load_days(lambda n: {"training_minutes": 90 if n % 2 else 30, "rpe": 8 if n % 2 else 3})
-    en = insights.patterns(insights.Text("en"), checkins, jumps, 1.0)
+    checkins, jumps, today = load_days(lambda n: {"training_minutes": 90 if n % 2 else 30, "rpe": 8 if n % 2 else 3})
+    en = insights.patterns(insights.Text("en"), checkins, jumps, 1.0, today)
     assert "3.0 cm lower" in en["text"] and "(6 vs 6 days in 6 weeks" in en["text"], en
     assert "does not show cause" in en["text"]
-    bg = insights.patterns(insights.Text("bg"), checkins, jumps, 1.0)
+    bg = insights.patterns(insights.Text("bg"), checkins, jumps, 1.0, today)
     assert "(6 срещу 6 дни" in bg["text"] and "не доказва причина" in bg["text"], bg
 
 
 def test_load_pattern_counts_explicit_zero_minutes_as_rest():
-    checkins, jumps = load_days(lambda n: {"training_minutes": 90, "rpe": 8} if n % 2 else {"training_minutes": 0})
-    found = insights.patterns(insights.Text("en"), checkins, jumps, 1.0)
+    checkins, jumps, today = load_days(lambda n: {"training_minutes": 90, "rpe": 8} if n % 2 else {"training_minutes": 0})
+    found = insights.patterns(insights.Text("en"), checkins, jumps, 1.0, today)
     assert found and "(6 vs 6 days" in found["text"], found
 
 
 def test_load_pattern_treats_missing_duration_or_rpe_as_unknown():
     for unknown in ({"mood": 3}, {"training_minutes": 30}, {"rpe": 3}):
-        checkins, jumps = load_days(lambda n: {"training_minutes": 90, "rpe": 8} if n % 2 else dict(unknown))
-        assert insights.patterns(insights.Text("en"), checkins, jumps, 1.0) is None, unknown
+        checkins, jumps, today = load_days(lambda n: {"training_minutes": 90, "rpe": 8} if n % 2 else dict(unknown))
+        assert insights.patterns(insights.Text("en"), checkins, jumps, 1.0, today) is None, unknown
 
 
 def test_load_pattern_skips_tied_cutoffs():
     # Both tercile cutoffs equal the common load, so hard and easy days cannot be told apart.
-    checkins, jumps = load_days(lambda n: {"training_minutes": 90 if n < 2 else 60, "rpe": 5})
-    assert insights.patterns(insights.Text("en"), checkins, jumps, 1.0) is None
+    checkins, jumps, today = load_days(lambda n: {"training_minutes": 90 if n < 2 else 60, "rpe": 5})
+    assert insights.patterns(insights.Text("en"), checkins, jumps, 1.0, today) is None
 
 
 def test_mood_shift_compares_this_week_with_the_four_before():
