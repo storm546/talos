@@ -1,5 +1,5 @@
 <resources>
-    <string name="phone_walk_title">Phone step walk</string>
+    <string name="phone_walk_title">Walk with your phone</string>
     <string name="phone_walk_entry">Walk with phone steps</string>
     <string name="phone_walk_gps">Outdoor GPS recording</string>
     <string name="phone_walk_intro">Carry your phone on your walk. It counts steps with the screen locked. Your walk stays on this phone. No GPS or watch needed.</string>
@@ -11,11 +11,11 @@
     <string name="phone_walk_start">Start walk</string>
     <string name="phone_walk_recording">Counting steps for your walk</string>
     <string name="phone_walk_waiting">Waiting for step readings…</string>
-    <string name="phone_walk_live_hint">Step readings may arrive a few seconds after you move.</string>
+    <string name="phone_walk_live_hint">The first counter reading sets your starting point. Readings can take a few seconds to arrive.</string>
     <string name="phone_walk_count">Steps · %1$d</string>
     <string name="phone_walk_finish">Finish and review</string>
     <string name="phone_walk_cancel">Cancel walk</string>
-    <string name="phone_walk_notifications">Allow the recording notification</string>
+    <string name="phone_walk_notifications">Show Stop in notifications</string>
     <string name="phone_walk_interrupted">Recording was interrupted before you finished. Start a new walk when you’re ready.</string>
     <string name="phone_walk_failed">The step sensor could not start. Check physical activity access and try again.</string>
     <string name="phone_walk_review">Review this walk</string>

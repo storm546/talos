@@ -50,9 +50,9 @@ internal fun Context.phoneStepSensor(): Sensor? = getSystemService(SensorManager
 }
 
 // Some devices advertise the hardware feature but hide the sensor until activity permission is granted.
-internal fun Context.phoneStepHardwareAvailable() = phoneStepSensor() != null || (!canCountPhoneSteps() &&
+internal fun Context.phoneStepHardwareAvailable() = (!canCountPhoneSteps() &&
     (packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_STEP_COUNTER) ||
-        packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_STEP_DETECTOR)))
+        packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_STEP_DETECTOR))) || phoneStepSensor() != null
 
 internal const val WALK_ACTIVE = "phone_walk.active"
 internal const val WALK_REVIEW = "phone_walk.review"

@@ -11,11 +11,11 @@
     <string name="phone_walk_start">Започни разходката</string>
     <string name="phone_walk_recording">Броене на крачките по време на разходката</string>
     <string name="phone_walk_waiting">Изчакване на данни от крачкомера…</string>
-    <string name="phone_walk_live_hint">Данните за крачките може да се появят с няколко секунди закъснение.</string>
+    <string name="phone_walk_live_hint">Първото показание на крачкомера е началната стойност. Данните може да се появят с няколко секунди закъснение.</string>
     <string name="phone_walk_count">Крачки · %1$d</string>
     <string name="phone_walk_finish">Завърши и прегледай</string>
     <string name="phone_walk_cancel">Откажи разходката</string>
-    <string name="phone_walk_notifications">Разреши известието за записа</string>
+    <string name="phone_walk_notifications">Покажи бутон за спиране в известията</string>
     <string name="phone_walk_interrupted">Записът беше прекъснат преди края. Можеш да започнеш нова разходка.</string>
     <string name="phone_walk_failed">Крачкомерът не успя да стартира. Провери достъпа до физическата активност и опитай отново.</string>
     <string name="phone_walk_review">Преглед на разходката</string>

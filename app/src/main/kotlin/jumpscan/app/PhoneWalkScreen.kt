@@ -5,7 +5,6 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
-import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import android.widget.LinearLayout
@@ -16,7 +15,6 @@ import java.time.format.FormatStyle
 internal const val PHONE_WALK_PERMISSION = 76
 
 internal fun MainActivity.phoneWalkHome() {
-    val permissionDenied = getSharedPreferences("permissions", android.content.Context.MODE_PRIVATE).getBoolean("phone_walk_denied", false)
     val store = starterStore()
     val walk = PhoneWalkSession.current?.takeIf { it.owner === store }
     layout(getString(R.string.phone_walk_title), "phone_walk")
@@ -51,19 +49,9 @@ internal fun MainActivity.phoneWalkHome() {
         when {
             !phoneStepHardwareAvailable() -> {
                 text(getString(R.string.phone_walk_no_sensor), 16).tag = "phone-walk-unavailable"
+                button(getString(R.string.ui_today)) { home() }
             }
-            !canCountPhoneSteps() -> {
-                text(getString(if (permissionDenied) R.string.phone_walk_denied else R.string.phone_walk_permission),
-                    15).tag = "phone-walk-permission-info"
-                if (permissionDenied && !shouldShowRequestPermissionRationale(Manifest.permission.ACTIVITY_RECOGNITION)) {
-                    button(getString(R.string.phone_walk_settings)) {
-                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
-                    }.tag = "phone-walk-settings"
-                } else button(getString(R.string.phone_walk_allow), primary = true) {
-                    if (starterStore() === store)
-                        requestPermissions(arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), PHONE_WALK_PERMISSION)
-                }.tag = "phone-walk-allow"
-            }
+            !canCountPhoneSteps() -> phoneWalkPermission(store)
             else -> button(getString(R.string.phone_walk_start), primary = true) {
                 if (starterStore() === store && canCountPhoneSteps()) PhoneWalkSession.start(this, store)
                 phoneWalkHome()
@@ -83,6 +71,22 @@ internal fun MainActivity.phoneWalkHome() {
             phoneWalkHome()
         }.tag = "phone-walk-mark"
     }
+}
+
+internal fun MainActivity.phoneWalkPermission(store: SharedPreferences) {
+    val permissionDenied = getSharedPreferences("permissions", android.content.Context.MODE_PRIVATE)
+        .getBoolean("phone_walk_denied", false)
+    text(getString(if (permissionDenied) R.string.phone_walk_denied else R.string.phone_walk_permission),
+        15).tag = "phone-walk-permission-info"
+    if (permissionDenied && !shouldShowRequestPermissionRationale(Manifest.permission.ACTIVITY_RECOGNITION)) {
+        button(getString(R.string.phone_walk_settings)) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        }.tag = "phone-walk-settings"
+    } else button(getString(R.string.phone_walk_allow), primary = true) {
+        if (starterStore() === store)
+            requestPermissions(arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), PHONE_WALK_PERMISSION)
+    }.tag = "phone-walk-allow"
+    if (permissionDenied) button(getString(R.string.ui_today), look = ActionTone.TEXT) { home() }
 }
 
 private fun canMarkWalk(store: SharedPreferences, last: PhoneWalkSummary) = last.date == LocalDate.now() &&
@@ -118,7 +122,9 @@ private fun MainActivity.phoneWalkLive(walk: PhoneWalkSession) {
         if (starterStore() === walk.owner) PhoneWalkSession.cancel(walk.owner)
         phoneWalkHome()
     }.tag = "phone-walk-cancel"
-    if (Build.VERSION.SDK_INT >= 33 && !getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {
-        button(getString(R.string.phone_walk_notifications), look = ActionTone.TEXT) { askNotifications() }
+    if (!getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {
+        button(getString(R.string.phone_walk_notifications), look = ActionTone.TEXT) {
+            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+        }
     }
 }

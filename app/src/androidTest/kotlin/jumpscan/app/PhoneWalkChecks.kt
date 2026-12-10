@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.os.SystemClock
 import android.view.View
+import android.widget.TextView
 import android.widget.Button
 import java.time.LocalDate
 
@@ -14,7 +15,8 @@ internal fun phoneWalkChecks(test: Instrumentation) {
     val guest = context.starterStore()
     val account = context.getSharedPreferences("account", 0)
     require(account.getString("token", "").isNullOrEmpty() && PhoneWalkSession.current == null)
-    withTestPreferences(guest, account) {
+    val permissions = context.getSharedPreferences("permissions", 0)
+    withTestPreferences(guest, account, permissions) {
         guest.edit().clear().commit()
         val host = test.startActivitySync(Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
@@ -40,6 +42,19 @@ internal fun phoneWalkChecks(test: Instrumentation) {
                     else -> check(view("phone-walk-start") != null)
                 }
                 check(!guest.contains(WALK_ACTIVE))
+                // Render the permission controls as well on emulators that do not advertise step hardware.
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    for (denied in listOf(false, true)) {
+                        permissions.edit().putBoolean("phone_walk_denied", denied).apply()
+                        host.layout(host.getString(R.string.phone_walk_title), "phone_walk")
+                        host.phoneWalkPermission(guest)
+                        val message = if (denied) R.string.phone_walk_denied else R.string.phone_walk_permission
+                        check((view("phone-walk-permission-info") as TextView).text == host.getString(message))
+                        check(view("phone-walk-start") == null)
+                        check(view("phone-walk-allow") != null || view("phone-walk-settings") != null)
+                    }
+                    check(PhoneWalkSession.current == null && !guest.contains(WALK_ACTIVE))
+                }
                 val today = LocalDate.now()
                 val walk = PhoneWalkSession(guest, startNanos = 100_000_000L)
                 fun reading(time: Long, counter: Float) = walk.steps.sample(time * 1_000_000L, counter, false)
