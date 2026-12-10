@@ -87,6 +87,7 @@ class AppChecks : Instrumentation() {
                 exerciseGuideChecks(this)
                 setupAndFigureChecks(this)
             }
+            else if (only == "personal-wellbeing") personalWellbeingChecks(this)
             else if (only == "adaptive-workout") {
                 adaptiveWorkoutChecks(this)
                 adaptiveReminderChecks(this)
