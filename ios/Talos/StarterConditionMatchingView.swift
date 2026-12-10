@@ -34,6 +34,7 @@ struct StarterConditionMatchingView: View {
     @State private var picked: Set<StarterTopic> = []
     @State private var request: Task<Void, Never>?
     @State private var generation = 0
+    @FocusState private var noteFocused: Bool
 
     /// Verified adult or older athlete, same signed-in session and owner, editing the current draft.
     /// Unknown age, unverified or stale club state, and non-athlete roles fail closed.
@@ -60,6 +61,7 @@ struct StarterConditionMatchingView: View {
                         .lineLimit(2...5)
                         .privacySensitive()
                         .autocorrectionDisabled()
+                        .focused($noteFocused)
                         .onChange(of: note) {
                             // The limit applies to the trimmed note, matching what is sent.
                             let trimmed = trimmedNote
@@ -70,7 +72,12 @@ struct StarterConditionMatchingView: View {
                             if !note.isEmpty || phase != .added { invalidate() }
                         }
                         .accessibilityIdentifier("starter-preferences-condition-note")
-                    Button { consentNote = trimmedNote; confirming = true } label: { matchText("match.find") }
+                    Button {
+                        // Resign the note field so the keyboard never sits over the consent dialog.
+                        noteFocused = false
+                        consentNote = trimmedNote
+                        confirming = true
+                    } label: { matchText("match.find") }
                         .disabled(trimmedNote.isEmpty || phase == .loading)
                         .accessibilityIdentifier("starter-preferences-condition-find")
                     status
