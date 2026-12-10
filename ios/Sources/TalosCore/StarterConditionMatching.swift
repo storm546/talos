@@ -16,6 +16,10 @@ enum StarterConditionMatching {
     static let path = "/api/me/starter/condition-match"
     static let maxScalars = 300
 
+    struct Availability: Decodable {
+        let available: Bool
+    }
+
     struct Request: Encodable {
         let text: String
         let consent: Bool
@@ -48,5 +52,16 @@ enum StarterConditionMatching {
         guard Set(raw).count == raw.count else { throw ClubError.invalidResponse }
         let found = Set(raw)
         return StarterTopic.allCases.filter { found.contains($0) }
+    }
+}
+
+public extension ClubAPI {
+    /// Authenticated GET discovery for the same athlete-scoped route. Sends no note and returns false
+    /// for unavailable, 404, offline, or any other failure, so the caller keeps manual topics only.
+    func supportsStarterConditionMatching(session: ClubSession) async -> Bool {
+        guard session.server == server, session.user.role == "athlete" else { return false }
+        let response: StarterConditionMatching.Availability? = try? await request(
+            StarterConditionMatching.path, token: session.token)
+        return response?.available == true
     }
 }
