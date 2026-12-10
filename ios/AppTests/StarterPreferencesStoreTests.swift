@@ -6,6 +6,37 @@ import XCTest
 
 final class StarterPreferencesStoreTests: XCTestCase {
     @MainActor
+    func testMealChoiceFollowsOwnerPreferences() throws {
+        let owner = "starter-meal-test-\(UUID().uuidString)"
+        let otherOwner = "starter-meal-test-\(UUID().uuidString)"
+        let day = "2026-01-02"
+        defer {
+            XCTAssertTrue(StarterPreferencesStore.clear(owner: owner))
+            XCTAssertTrue(StarterPreferencesStore.clear(owner: otherOwner))
+        }
+
+        var preferences = StarterPreferencesStore.load(owner: owner)
+        XCTAssertTrue(StarterPreferencesStore.setMealChosen(true, day: day, owner: owner))
+        preferences.foodPlan = true
+        XCTAssertTrue(StarterPreferencesStore.save(preferences, owner: owner))
+        let record = try StarterPreferencesStore.foodRecord(owner: owner)
+        XCTAssertEqual(record.preferences, preferences)
+        XCTAssertEqual(record.mealChosenDay, day)
+        XCTAssertNil(try StarterPreferencesStore.foodRecord(owner: otherOwner).mealChosenDay)
+
+        var recovery = StarterPreferences()
+        recovery.topics = [.eatingDisorder]
+        XCTAssertTrue(StarterPreferencesStore.save(recovery, owner: otherOwner))
+        XCTAssertFalse(StarterPreferencesStore.setMealChosen(true, day: day, owner: otherOwner))
+        XCTAssertNil(try StarterPreferencesStore.foodRecord(owner: otherOwner).mealChosenDay)
+
+        XCTAssertTrue(StarterPreferencesStore.clear(owner: owner))
+        let cleared = try StarterPreferencesStore.foodRecord(owner: owner)
+        XCTAssertEqual(cleared.preferences, StarterPreferences())
+        XCTAssertNil(cleared.mealChosenDay)
+    }
+
+    @MainActor
     func testMigratesCamelCaseLegacyPreferencesIntoProtectedOwnerFile() throws {
         let owner = "starter-migration-test-\(UUID().uuidString)"
         let otherOwner = "starter-migration-test-\(UUID().uuidString)"
