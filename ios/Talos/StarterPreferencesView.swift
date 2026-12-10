@@ -41,14 +41,24 @@ struct StarterPreferencesView: View {
         Form {
             Section { prefsText("prefs.intro") }
             Section {
-                Picker(selection: $draft.age) {
-                    ForEach(StarterPreferences.AgeBand.allCases, id: \.self) { band in
-                        Text(ageBandName(band)).tag(band)
+                if clubMinor {
+                    // Club-verified minor: fixed, noninteractive row. A disabled Picker exposed raw keys to accessibility.
+                    HStack {
+                        prefsText("prefs.age")
+                        Spacer()
+                        Text(ageBandName(.minor))
                     }
-                } label: { prefsText("prefs.age") }
-                .disabled(clubMinor)
-                .accessibilityIdentifier("starter-preferences-age")
-                if clubMinor { prefsText("prefs.age.club") }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("starter-preferences-age")
+                    prefsText("prefs.age.club")
+                } else {
+                    Picker(selection: $draft.age) {
+                        ForEach(StarterPreferences.AgeBand.allCases, id: \.self) { band in
+                            Text(ageBandName(band)).tag(band)
+                        }
+                    } label: { prefsText("prefs.age") }
+                    .accessibilityIdentifier("starter-preferences-age-picker")
+                }
             }
             Section {
                 Toggle(isOn: $draft.movementPlan) { prefsText("prefs.movement") }
