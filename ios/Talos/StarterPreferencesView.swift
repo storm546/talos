@@ -13,12 +13,11 @@ struct StarterPreferencesView: View {
     @State private var status: LocalizedStringKey?
 
     private let owner: String?
-    /// Overrides the chosen age when the club reports the athlete is a minor.
-    private let clubMinor: Bool
+    /// Set only from a verified club response; overrides the chosen age when true.
+    @State private var clubMinor = false
 
-    init(owner: String?, clubMinor: Bool = false) {
+    init(owner: String?) {
         self.owner = owner
-        self.clubMinor = clubMinor
     }
 
     private var canWrite: Bool {
@@ -82,6 +81,7 @@ struct StarterPreferencesView: View {
             Button(role: .cancel) {} label: { prefsText("prefs.cancel") }
         } message: { prefsText("prefs.clear.message") }
         .onAppear(perform: reload)
+        .task(id: account.sessionID) { await loadClubAge() }
         .onChange(of: clubMinor) { applyClub() }
         .onChange(of: draft) { status = nil }
     }
@@ -92,6 +92,11 @@ struct StarterPreferencesView: View {
     }
 
     private func applyClub() { if clubMinor { draft.age = .minor } }
+
+    private func loadClubAge() async {
+        guard let session = account.session else { return }
+        clubMinor = await ClubAPI(server: session.server).verifiedClubMinor(session: session) == true
+    }
 
     private func reload() {
         guard owner == account.session?.owner else { return }

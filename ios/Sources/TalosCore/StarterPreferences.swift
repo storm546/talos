@@ -81,3 +81,21 @@ public struct StarterPreferences: Codable, Equatable, Sendable {
         try c.encode(done, forKey: .done)
     }
 }
+
+/// Age-band fields from `/api/me?include_age_band=true`. Decoded with snake_case conversion.
+struct StarterClubAgeBand: Decodable {
+    let id: Int
+    let under18: Bool?
+}
+
+public extension ClubAPI {
+    /// Club-reported minor flag for the signed-in athlete. Returns nil unless the response
+    /// names the same athlete and includes `under_18`; callers then keep the stored setup age.
+    func verifiedClubMinor(session: ClubSession) async -> Bool? {
+        guard session.server == server else { return nil }
+        let me: StarterClubAgeBand? = try? await request(
+            "/api/me", query: [URLQueryItem(name: "include_age_band", value: "true")], token: session.token)
+        guard let me, me.id == session.user.id else { return nil }
+        return me.under18
+    }
+}

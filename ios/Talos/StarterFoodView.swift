@@ -17,6 +17,8 @@ struct StarterFoodView: View {
     @State private var snapshot: Snapshot?
     @State private var day = talosDay()
     @State private var storageError = false
+    /// Verified club flag for this screen; nil keeps the stored setup age.
+    @State private var clubMinor: Bool?
 
     private let owner: String?
 
@@ -40,7 +42,7 @@ struct StarterFoodView: View {
                         starterFoodText("starter.food.familiar")
                             .accessibilityIdentifier("starter-food-general")
                     }
-                    if preferences.age == .minor {
+                    if clubMinor ?? (preferences.age == .minor) {
                         starterFoodText("starter.food.young")
                             .accessibilityIdentifier("starter-food-minor")
                     }
@@ -88,6 +90,7 @@ struct StarterFoodView: View {
         }
         .navigationTitle(starterFoodText("starter.food.title"))
         .onAppear(perform: reload)
+        .task(id: account.sessionID) { await loadClubAge() }
         .onChange(of: account.sessionID) { reload() }
         .onChange(of: scenePhase) { if scenePhase == .active { reload() } }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
@@ -97,6 +100,11 @@ struct StarterFoodView: View {
 
     private func owns(_ sessionID: UUID) -> Bool {
         sessionID == account.sessionID && owner == account.session?.owner
+    }
+
+    private func loadClubAge() async {
+        guard let session = account.session else { clubMinor = nil; return }
+        clubMinor = await ClubAPI(server: session.server).verifiedClubMinor(session: session)
     }
 
     private func reload() {
