@@ -45,25 +45,57 @@ internal fun encodeWellbeing(days: Map<LocalDate, WellbeingDay>): String {
 /** Only the last 7 local days (today included) may be written or removed. */
 internal fun wellbeingEditable(day: LocalDate, today: LocalDate) = !day.isAfter(today) && !day.isBefore(today.minusDays(6))
 
-internal fun summarizeWellbeing(days: Map<LocalDate, WellbeingDay>, today: LocalDate): WellbeingSummary {
-    val week = (0L..6L).mapNotNull { days[today.minusDays(it)]?.energy?.takeIf { e -> e > 0 } }
-    fun span(from: Long, to: Long) = days.filter { (d, v) ->
-        !d.isAfter(today.minusDays(from)) && !d.isBefore(today.minusDays(to)) && v.sleep > 0 && v.energy > 0
-    }.values
-    val recent = span(0, 20)
-    val prior = span(21, 41)
-    fun low(rows: Collection<WellbeingDay>) = rows.filter { it.sleep <= 2 }
-    fun good(rows: Collection<WellbeingDay>) = rows.filter { it.sleep >= 4 }
-    fun mean(rows: List<WellbeingDay>) = rows.sumOf { it.energy }.toDouble() / rows.size
-    val periods = listOf(recent, prior)
-    val ok = periods.all { low(it).size >= 2 && good(it).size >= 2 && mean(good(it)) - mean(low(it)) >= 1.0 }
-    val pattern = if (!ok) null else {
-        val lows = periods.flatMap { low(it) }
-        val goods = periods.flatMap { good(it) }
-        WellbeingPattern(lows.size, goods.size, mean(lows), mean(goods),
-            low(recent).size, good(recent).size, low(prior).size, good(prior).size)
+private data class PairedRating(val age: Int, val week: LocalDate, val weekday: Int, val higher: Boolean, val energy: Int)
+
+private class EnergyContrast(rows: List<PairedRating>) {
+    val lower = rows.filter { !it.higher }.map { it.energy }
+    val higher = rows.filter { it.higher }.map { it.energy }
+    val gap = higher.average() - lower.average()
+
+    fun repeats(minimum: Int) = lower.size >= minimum && higher.size >= minimum && gap >= 1.0
+
+    // Use four estimated standard errors as a conservative guard for noisy self-ratings.
+    fun aboveNoise(): Boolean {
+        if (!repeats(4)) return false
+        fun varianceOfMean(values: List<Int>): Double {
+            val n = values.size
+            val sum = values.sum()
+            val sumSquares = values.sumOf { it * it }
+            return (n * sumSquares - sum * sum).toDouble() / (n * n * (n - 1))
+        }
+        return gap > 4 * kotlin.math.sqrt(varianceOfMean(lower) + varianceOfMean(higher))
     }
-    return WellbeingSummary(if (week.isEmpty()) null else week.average(), week.size, pattern)
+}
+
+private fun sleepEnergyPattern(rows: List<PairedRating>): WellbeingPattern? {
+    if (rows.isEmpty() || rows.maxOf { it.age } - rows.minOf { it.age } < 21) return null
+    val recent = EnergyContrast(rows.filter { it.age < 21 })
+    val prior = EnergyContrast(rows.filter { it.age >= 21 })
+    val all = EnergyContrast(rows)
+    if (!recent.repeats(2) || !prior.repeats(2) || !all.aboveNoise()) return null
+
+    // Compare like days within the same calendar week. A recurring weekend schedule
+    // or a good month followed by a bad month can otherwise separate the two means.
+    val repeated = rows.groupBy { it.weekday >= 5 }.values.any { sameType ->
+        EnergyContrast(sameType).aboveNoise() &&
+            sameType.groupBy { it.weekday }.values.any { EnergyContrast(it).repeats(2) } &&
+            sameType.groupBy { it.week }.values.count { EnergyContrast(it).repeats(1) } >= 3
+    }
+    if (!repeated) return null
+    return WellbeingPattern(all.lower.size, all.higher.size, all.lower.average(), all.higher.average(),
+        recent.lower.size, recent.higher.size, prior.lower.size, prior.higher.size)
+}
+
+internal fun summarizeWellbeing(days: Map<LocalDate, WellbeingDay>, today: LocalDate): WellbeingSummary {
+    val week = (0L..6L).mapNotNull { days[today.minusDays(it)]?.energy?.takeIf { e -> e in 1..5 } }
+    val pairs = (0 until WELLBEING_KEEP).mapNotNull { age ->
+        val date = today.minusDays(age.toLong())
+        val row = days[date] ?: return@mapNotNull null
+        if (row.sleep !in 1..5 || row.sleep == 3 || row.energy !in 1..5) return@mapNotNull null
+        val weekday = date.dayOfWeek.value - 1
+        PairedRating(age, date.minusDays(weekday.toLong()), weekday, row.sleep >= 4, row.energy)
+    }
+    return WellbeingSummary(if (week.isEmpty()) null else week.average(), week.size, sleepEnergyPattern(pairs))
 }
 
 internal fun android.content.Context.wellbeingDays(today: LocalDate = LocalDate.now()): Map<LocalDate, WellbeingDay> {

@@ -19,6 +19,6 @@
     <string name="wb_choose">Choose at least one rating first.</string>
     <string name="wb_unknown">Average energy, last 7 days: unknown (no ratings yet).</string>
     <string name="wb_mean">Average energy, last 7 days: %1$s from %2$d rated days.</string>
-    <string name="wb_abstain">Not enough rated days to show a sleep and energy pattern.</string>
-    <string name="wb_pattern">In both of the last two 3-week periods, energy was at least 1 point higher after good sleep (%1$d days, average %3$s) than after poor sleep (%2$d days, average %4$s). This is a pattern in your ratings, not a cause.</string>
+    <string name="wb_abstain">No sleep and energy pattern to show yet.</string>
+    <string name="wb_pattern">Over the past six weeks, your average energy rating was %3$s out of 5 on %1$d days you rated sleep higher (4–5) and %4$s out of 5 on %2$d days you rated sleep lower (1–2).</string>
 </resources>
