@@ -7,7 +7,7 @@ struct HealthReviewView: View {
     private enum Action: Equatable { case requestAccess, refresh }
     private enum TodayReading: Equatable { case steps, workouts }
     private enum Handoff: String, Identifiable {
-        case weight, workouts
+        case weight, workouts, huawei
         var id: String { rawValue }
     }
 
@@ -107,6 +107,9 @@ struct HealthReviewView: View {
                         Button { handoff = .weight } label: { text("health.weight.review") }
                     }
                     Button { handoff = .workouts } label: { text("health.workouts.review") }
+                    if account.session?.user.role == "athlete" {
+                        Button { handoff = .huawei } label: { text("huawei.title") }
+                    }
                 }
             }
         }
@@ -116,6 +119,8 @@ struct HealthReviewView: View {
                 switch destination {
                 case .weight:
                     if let reading = preview?.weight { HealthWeightView(reading: reading) }
+                case .huawei:
+                    HuaweiWorkoutImportView()
                 case .workouts:
                     HealthWorkoutImportView(workouts: preview?.workouts ?? [])
                 }

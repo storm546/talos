@@ -41,3 +41,15 @@
 "health.workouts.settingFailed" = "Couldn’t change your workout suggestions preference. Try again.";
 "health.workouts.todayTitle" = "Apple Health workout suggestions";
 "health.workouts.todayFailed" = "Workout suggestions are unavailable right now.";
+
+"huawei.title" = "Import from Huawei Health file";
+"huawei.choose" = "Choose export file";
+"huawei.reading" = "Reading file…";
+"huawei.tooLarge" = "That file is too large to import.";
+"huawei.unreadable" = "That file isn’t a Huawei Health motion export.";
+"huawei.nothingUsable" = "No usable workouts were found in that file.";
+"huawei.found %lld" = "%lld workouts found";
+"huawei.skipped %lld" = "%lld entries skipped (invalid or ambiguous)";
+"huawei.review" = "Review workouts";
+"huawei.recent" = "Only workouts from today and yesterday can be added. Sport type is not guessed; you choose the category.";
+"huawei.note" = "Pick a Huawei Health motion path JSON export. Only start time and duration are read; GPS and detail data are ignored and never stored or sent. Apple Health only contains workouts that Huawei Health or Mi Fitness actually shared to it, under their own source name. Samsung workouts are not synced from iOS.";
