@@ -107,9 +107,7 @@ struct HealthReviewView: View {
                         Button { handoff = .weight } label: { text("health.weight.review") }
                     }
                     Button { handoff = .workouts } label: { text("health.workouts.review") }
-                    if account.session?.user.role == "athlete" {
-                        Button { handoff = .huawei } label: { text("huawei.title") }
-                    }
+                    Button { handoff = .huawei } label: { text("huawei.title") }
                 }
             }
         }
