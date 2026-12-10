@@ -59,3 +59,4 @@
 "week.amountOf %@ %@ %@" = "%1$@ от %2$@ %3$@";
 "week.kcal" = "ккал";
 "week.grams" = "г";
+"week.ratings %lld %lld %lld %lld" = "Записани оценки: %1$lld · Лека: %2$lld · По силите ми: %3$lld · Твърде тежка: %4$lld";

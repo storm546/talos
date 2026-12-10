@@ -557,7 +557,13 @@ struct StrengthWorkoutView: View {
     private func begin(plan: EffectiveDayPlan, id: Int) {
         guard displayedSessionID == account.sessionID, let session = account.session else { return }
         do {
-            draft = try journal.begin(plan: plan, planID: id, for: session)
+            let started = try journal.begin(plan: plan, planID: id, for: session)
+            draft = started
+            if plan.mode == .lighter, UserDefaults.standard.bool(forKey: AdaptiveLearning.preferenceKey(owner: session.owner)),
+               let routine = plan.plans.first(where: { $0.id == id }) {
+                try? WorkoutReflectionStore.journal.linkStartedWorkout(started.id, day: plan.day,
+                    exerciseIDs: routine.items.map(\.exerciseId), session: session)
+            }
             completed = nil
             issue = nil
         } catch ClubError.invalidResponse {
@@ -567,10 +573,10 @@ struct StrengthWorkoutView: View {
         }
     }
 
-    private func launchPrescribedWorkout(_ plan: EffectiveDayPlan, offline: Bool) {
+    private func launchPrescribedWorkout(_ plan: EffectiveDayPlan, offline: Bool, hasSuggestion: Bool) {
         guard launchPlanPending else { return }
         launchPlanPending = false
-        guard plan.plans.count == 1, let planID = plan.plans.first?.id else { return }
+        guard !hasSuggestion, plan.plans.count == 1, let planID = plan.plans.first?.id else { return }
         begin(plan: plan, id: planID)
         if offline, issue == nil { issue = "strength.offlinePlan" }
     }

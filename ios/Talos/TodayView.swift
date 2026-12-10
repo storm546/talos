@@ -307,7 +307,9 @@ struct TodayView: View {
             if let summary { TodayMetricsView(summary: summary, requestSignIn: requestSignIn, card: card) }
         case .week:
             link("today-week-overview") { WeekOverviewView() } label: {
-                iconLabel(Text("week.title", tableName: "WeekOverview"), "calendar")
+                WeeklyWorkoutRatingsView(range: .current(at: date), session: session, sessionID: account.sessionID) {
+                    iconLabel(Text("week.title", tableName: "WeekOverview"), "calendar")
+                }
             }
             if let summary { TodayMetricsView(summary: summary, requestSignIn: requestSignIn, card: .week) }
         case .nextSession:

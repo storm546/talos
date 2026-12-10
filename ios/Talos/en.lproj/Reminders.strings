@@ -11,3 +11,9 @@
 "reminders.failed" = "Could not schedule the reminder. Try saving again.";
 "reminders.notification.title" = "Talos check-in";
 "reminders.notification.body" = "How are you feeling today?";
+
+"reminders.learn" = "Suggest a reminder time";
+
+"reminders.suggest %@" = "Use %@ from my last three check-ins";
+
+"reminders.learn.note" = "Talos remembers the hour of your check-in on this device. Save the suggested time to change your reminder. Turning this off clears the remembered hours.";

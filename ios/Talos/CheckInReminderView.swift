@@ -10,6 +10,7 @@ struct CheckInReminderView: View {
     @State private var reminder = CheckInReminder.shared
     @State private var time = Self.date(minutes: 7 * 60 + 30)
     @State private var saving = false
+    @State private var learnTiming = false
 
     var body: some View {
         Form {
@@ -39,6 +40,24 @@ struct CheckInReminderView: View {
                 Text("reminders.note", tableName: "Reminders")
             }
 
+            if let session = account.session {
+                Section {
+                    Toggle(isOn: Binding(get: { learnTiming }, set: { enabled in
+                        guard account.session?.owner == session.owner else { return }
+                        ReminderLearning.setEnabled(enabled, owner: session.owner)
+                        learnTiming = enabled
+                    })) { Text("reminders.learn", tableName: "Reminders") }
+                    if learnTiming, let minutes = ReminderLearning.suggestedMinutes(owner: session.owner),
+                       reminder.minutes(for: session) != minutes {
+                        Button {
+                            time = Self.date(minutes: minutes)
+                        } label: {
+                            let suggestedTime = String(format: "%02d:00", minutes / 60)
+                            Text("reminders.suggest \(suggestedTime)", tableName: "Reminders")
+                        }
+                    }
+                } footer: { Text("reminders.learn.note", tableName: "Reminders") }
+            }
             Section {
                 switch reminder.status {
                 case .off:
@@ -60,6 +79,10 @@ struct CheckInReminderView: View {
             }
         }
         .navigationTitle(Text("reminders.title", tableName: "Reminders"))
+        .onChange(of: account.sessionID, initial: true) { _, _ in
+            learnTiming = account.session.map { ReminderLearning.enabled($0.owner) } ?? false
+            time = Self.date(minutes: reminder.minutes(for: account.session) ?? (7 * 60 + 30))
+        }
         .onAppear {
             if let minutes = reminder.minutes(for: account.session) { time = Self.date(minutes: minutes) }
         }

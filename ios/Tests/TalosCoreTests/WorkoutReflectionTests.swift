@@ -89,6 +89,82 @@ final class WorkoutReflectionTests: XCTestCase, @unchecked Sendable {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
+    func testLighterSuggestionNeedsRecentTooHardMatchAndRespectsChoices() throws {
+        func entry(_ day: Int, _ feeling: WorkoutReflection.After) throws -> WorkoutReflection {
+            WorkoutReflection(workout: try XCTUnwrap(draft(at: Double(day) * 86_400).reflectionWorkout(completedOnly: true)),
+                              after: feeling)
+        }
+        let hard = try entry(10, .tooHard)
+        let target = "1970-01-20"
+        func ask(_ history: [WorkoutReflection], day: String = target, dismissed: Set<UUID> = [],
+                 adjusted: Bool = false, drafting: Bool = false) -> AdaptiveWorkout.Suggestion? {
+            AdaptiveWorkout.suggestion(planExerciseIDs: [1, 2], day: day, history: history, dismissed: dismissed,
+                                       hasAdjustment: adjusted, hasActiveDraft: drafting)
+        }
+        XCTAssertEqual(ask([hard])?.evidenceDay, hard.workout.day)
+        XCTAssertNil(ask([hard], day: "1970-02-09"), "29 days old is outside the window")
+        XCTAssertNotNil(ask([hard], day: "1970-02-08"), "28 days old is inside the window")
+        XCTAssertNil(ask([hard], day: hard.workout.day), "Same day is not prior")
+        XCTAssertNil(ask([hard, try entry(15, .manageable)]), "A newer calmer response supersedes")
+        XCTAssertNil(ask([hard, try entry(15, .easy)]))
+        XCTAssertNotNil(ask([try entry(15, .manageable), try entry(16, .tooHard)]))
+        XCTAssertNil(ask([hard], dismissed: [hard.id]))
+        XCTAssertNil(ask([hard], adjusted: true), "An explicit adjustment is never overwritten")
+        XCTAssertNil(ask([hard], drafting: true), "An active draft is never overwritten")
+        XCTAssertNil(AdaptiveWorkout.suggestion(planExerciseIDs: [2, 1], day: target, history: [hard], dismissed: [],
+                                                hasAdjustment: false, hasActiveDraft: false))
+
+        var legacy = try JSONSerialization.jsonObject(with: JSONEncoder().encode(hard)) as? [String: Any] ?? [:]
+        var workout = legacy["workout"] as? [String: Any] ?? [:]
+        workout.removeValue(forKey: "exerciseIDs")
+        legacy["workout"] = workout
+        let old = try JSONDecoder().decode(WorkoutReflection.self, from: JSONSerialization.data(withJSONObject: legacy))
+        XCTAssertNil(old.workout.exerciseIDs)
+        XCTAssertNil(ask([old]), "History without exercise IDs stays unknown")
+    }
+
+    @MainActor
+    func testAcceptedLighterDayLinksSameDayOutcomeAndFollowsForget() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let owner = try session(id: 1)
+        let file = directory.appendingPathComponent("history.json")
+        let store = WorkoutReflectionJournal { _ in file }
+        let hard = try XCTUnwrap(draft(at: 86_400).reflectionWorkout(completedOnly: true))
+        try store.save(.tooHard, for: hard, session: owner)
+        XCTAssertEqual(AdaptiveLearning.preferenceKey(owner: owner.owner), "adaptive.workouts." + owner.owner)
+        XCTAssertThrowsError(try store.accept(UUID(), day: "1970-01-06", exerciseIDs: [1, 2], session: owner))
+        try store.accept(hard.id, day: "1970-01-06", exerciseIDs: [1, 2], session: owner)
+        try store.accept(hard.id, day: "1970-01-06", exerciseIDs: [1, 2], session: owner)
+        let reopened = WorkoutReflectionJournal { _ in file }
+        XCTAssertEqual(try reopened.accepted(session: owner).count, 1, "One record per day and routine")
+        XCTAssertEqual(try reopened.dismissed(session: owner), [hard.id], "Undo never re-prompts the same evidence")
+        XCTAssertThrowsError(try reopened.accepted(session: session(id: 2)))
+
+        func outcome(_ day: String = "1970-01-12") throws -> WorkoutReflection.After? {
+            AdaptiveWorkout.lastOutcome(planExerciseIDs: [1, 2], day: day, accepted: try reopened.accepted(session: owner),
+                                        history: try reopened.entries(for: owner))?.after
+        }
+        XCTAssertNil(try outcome(), "No rating saved yet")
+        let lighter = try XCTUnwrap(draft(at: 5 * 86_400).reflectionWorkout(completedOnly: true))
+        try reopened.save(.manageable, for: lighter, session: owner)
+        XCTAssertNil(try outcome(), "Same-day unrelated workout is not evidence")
+        try reopened.linkStartedWorkout(lighter.id, day: "1970-01-06", exerciseIDs: [1, 2], session: owner)
+        XCTAssertEqual(try outcome(), .manageable)
+        XCTAssertNil(try outcome("1970-01-06"), "Only visits after that day")
+        try reopened.edit(lighter.id, feeling: .easy, session: owner)
+        XCTAssertEqual(try outcome(), .easy, "Correction replaces the linked outcome")
+        try reopened.withdraw(day: "1970-01-06", session: owner)
+        XCTAssertNil(try outcome(), "Undo removes attribution")
+        XCTAssertTrue(try reopened.dismissed(session: owner).contains(hard.id))
+        try reopened.remove(lighter.id, session: owner)
+        XCTAssertNil(try outcome())
+        try reopened.remove(hard.id, session: owner)
+        XCTAssertTrue(try reopened.accepted(session: owner).isEmpty)
+        XCTAssertTrue(try reopened.dismissed(session: owner).isEmpty)
+    }
+
     private func draft(at epochSeconds: TimeInterval) -> StrengthWorkoutDraft {
         var workout = StrengthWorkoutDraft(title: "Lift", now: Date(timeIntervalSince1970: epochSeconds), timeZone: .gmt)
         for id in [1, 2] {

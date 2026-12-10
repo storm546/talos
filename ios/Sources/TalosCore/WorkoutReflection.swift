@@ -30,6 +30,8 @@ public struct WorkoutReflection: Codable, Equatable, Identifiable, Sendable {
         public let title: String
         public let before: Before?
         fileprivate let fingerprint: Data
+        /// Ordered exercise IDs; absent on entries saved before this was recorded.
+        public let exerciseIDs: [Int]?
 
         init?(id: UUID, startedAt: Date, day: String, title: String, before: Before?, exercises: [Exercise]) {
             guard !exercises.isEmpty else { return nil }
@@ -46,6 +48,7 @@ public struct WorkoutReflection: Codable, Equatable, Identifiable, Sendable {
             self.day = day
             self.title = title
             self.before = before
+            exerciseIDs = exercises.map(\.id)
         }
     }
 

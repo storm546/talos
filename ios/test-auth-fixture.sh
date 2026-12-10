@@ -127,6 +127,7 @@ with database(database_path()) as db:
         "VALUES (?, ?, ?, 3, 5, 5, 50, 0)",
         ((plan_id, exercise_id, weekday) for weekday in range(7)),
     )
+    (fixture / "workout-identifiers").write_text(f"{athlete_id}:{exercise_id}")
     template_owner, template_club = db.execute(
         "SELECT id, club_id FROM users WHERE email = ?", ("athlete4@demo.test",)
     ).fetchone()
@@ -178,7 +179,8 @@ xcrun simctl keychain "$simulator" add-root-cert "$fixture/ca.cer"
 
 # xcodebuild strips TEST_RUNNER_ and passes the value to XCTest, not to the app.
 test_status=0
-TEST_RUNNER_TALOS_TEST_SERVER_URL="$server_url" "$@" || test_status=$?
+TEST_RUNNER_TALOS_TEST_SERVER_URL="$server_url" \
+TEST_RUNNER_TALOS_TEST_WORKOUT_IDS="$(cat "$fixture/workout-identifiers")" "$@" || test_status=$?
 if [[ "$test_status" != 0 ]]; then
     xcrun simctl spawn "$simulator" log show --last 90m --style compact \
         --predicate 'subsystem == "cloud.stormlabs.talos" AND category == "club-network"' || true
