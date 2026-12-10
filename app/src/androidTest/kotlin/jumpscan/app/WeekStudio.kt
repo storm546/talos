@@ -91,6 +91,7 @@ private fun weeklyReflectionChecks(host: MainActivity) {
     val key = "${owner.id}:${owner.server}"
     val previous = prefs.getString(key, null)
     val previousLearning = host.workoutLearningEnabled()
+    val wasHidden = "week" in host.hiddenCards()
     val entries = listOf(-1L, 0L, 0L, 6L, 7L).mapIndexed { index, offset ->
         WorkoutReflection("week-$index", index.toLong(), monday.plusDays(offset).toString(), "Session $index",
             "fixture", if (index == 1) WorkoutFeeling.STEADY else null, WorkoutFeeling.EASY)
@@ -140,8 +141,20 @@ private fun weeklyReflectionChecks(host: MainActivity) {
         check("Session 3" in texts(card()))
         draw(monday.minusWeeks(2))
         check(host.getString(R.string.reflection_week_empty) in texts(host.page))
+
+        val current = entries.first().copy(day = todayLocal(), after = WorkoutFeeling.TOO_HARD)
+        prefs.edit().putString(key, JSONArray().put(current.toJson()).toString()).commit()
+        val rating = host.getString(R.string.week_workout_ratings, 0, 0, 1)
+        host.hideCard("week", false)
+        host.home()
+        check(rating in texts(host.page))
+        host.hideCard("week", true)
+        host.home()
+        check(rating !in texts(host.page))
+        check(host.page.findViewWithTag<View>("today-workout-reflections") != null)
     } finally {
         account.edit().putLong("user_id", owner.id).putString("server", owner.server).commit()
+        host.hideCard("week", wasHidden)
         host.setWorkoutLearning(owner, previousLearning)
         prefs.edit().putString(key, previous).commit()
     }
