@@ -99,10 +99,12 @@ private struct WeekOverviewContent: View {
 
     private func dateNavigation(_ week: WeekRange) -> some View {
         Section {
-            Text(verbatim: dateLabel(week))
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("week-date-range")
+            WeeklyWorkoutRatingsView(range: week, session: session, sessionID: sessionID) {
+                Text(verbatim: dateLabel(week))
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("week-date-range")
+            }
             ViewThatFits(in: .horizontal) {
                 HStack {
                     weekButton("week.previous", icon: "chevron.left", id: "week-prev", destination: week.shifted(by: -1))
