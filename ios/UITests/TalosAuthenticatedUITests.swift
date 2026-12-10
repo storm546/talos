@@ -11,8 +11,9 @@ final class TalosAuthenticatedUITests: XCTestCase {
         try fixture.signIn(athlete: 6, name: "Елена Димитрова")
 
         app.tabBars.buttons["Food"].tap()
-        let repeatMeal = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "nutrition-repeat-")).firstMatch
-        _ = try XCTUnwrap(repeatMeal.wait(for: \.isHittable, toEqual: true, timeout: 15) ? repeatMeal : nil)
+        let recentMeal = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "nutrition-repeat-")).firstMatch
+        try app.revealNutritionControl(recentMeal, timeout: 15)
+        let repeatMeal = app.buttons[recentMeal.identifier]
         repeatMeal.tap()
         let confirm = app.buttons["nutrition-confirm-repeat"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 8))
@@ -21,11 +22,12 @@ final class TalosAuthenticatedUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 8))
         XCTAssertFalse(app.staticTexts["Meal copied."].exists)
 
+        try app.revealNutritionControl(repeatMeal)
         repeatMeal.tap()
         XCTAssertTrue(confirm.waitForExistence(timeout: 8))
         confirm.tap()
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 8))
-        XCTAssertTrue(app.staticTexts["Meal copied."].waitForExistence(timeout: 15))
+        try app.revealNutritionControl(app.staticTexts["Meal copied."], timeout: 15) { app.swipeDown(velocity: .slow) }
     }
 
     @MainActor
@@ -101,14 +103,20 @@ final class TalosAuthenticatedUITests: XCTestCase {
         energy.tap()
         energy.typeText("237")
         let save = app.buttons["Save to diary"]
-        try reveal(save, in: app)
+        try app.revealNutritionControl(save) {
+            // Start above the decimal keypad when the quick add form is open.
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.58))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.32))
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
         save.tap()
 
-        let deleteRow = app.buttons.matching(NSPredicate(format: "label == %@", "Delete \(name)")).firstMatch
+        let deleteRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                         "nutrition-delete-", name)).firstMatch
         XCTAssertTrue(app.navigationBars["Log food"].waitForNonExistence(timeout: 15))
         let totals = app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Logged totals")).firstMatch
         XCTAssertTrue(totals.waitForExistence(timeout: 12))
-        try reveal(deleteRow, in: app)
+        try app.revealNutritionControl(deleteRow)
         let savedIdentifier = deleteRow.identifier
 
         app.terminate()
@@ -116,7 +124,7 @@ final class TalosAuthenticatedUITests: XCTestCase {
         XCTAssertTrue(food.waitForExistence(timeout: 8))
         food.tap()
         XCTAssertTrue(totals.waitForExistence(timeout: 12), "Fetch the diary again after relaunch.")
-        try reveal(deleteRow, in: app)
+        try app.revealNutritionControl(deleteRow)
         XCTAssertEqual(deleteRow.identifier, savedIdentifier)
         deleteRow.tap()
 
@@ -127,23 +135,23 @@ final class TalosAuthenticatedUITests: XCTestCase {
         XCTAssertTrue(message.exists)
         confirmation.buttons["Delete entry"].tap()
         XCTAssertTrue(confirmation.waitForNonExistence(timeout: 8))
-        app.swipeDown()
-        XCTAssertTrue(app.staticTexts["Diary entry deleted."].waitForExistence(timeout: 12))
-        XCTAssertTrue(emptyDiary.waitForExistence(timeout: 12), "The refreshed diary must be empty after deletion.")
+        try app.revealNutritionControl(app.staticTexts["Diary entry deleted."], timeout: 12) { app.swipeDown(velocity: .slow) }
+        try app.revealNutritionControl(emptyDiary, timeout: 12)
         XCTAssertFalse(deleteRow.exists)
     }
+}
 
+extension XCUIApplication {
     @MainActor
-    private func reveal(_ element: XCUIElement, in app: XCUIApplication, file: StaticString = #filePath,
-                        line: UInt = #line) throws {
-        // Start above the decimal keypad when the quick add form is open.
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.58))
-        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.32))
+    func revealNutritionControl(_ element: XCUIElement, timeout: TimeInterval = 8,
+                                file: StaticString = #filePath, line: UInt = #line,
+                                scroll: (() -> Void)? = nil) throws {
+        let reveal = scroll ?? { self.swipeUp(velocity: .slow) }
         for _ in 0..<4 {
             if element.exists && element.isHittable { return }
-            start.press(forDuration: 0.05, thenDragTo: end)
+            reveal()
         }
-        _ = try XCTUnwrap(element.exists && element.isHittable ? element : nil,
+        _ = try XCTUnwrap(element.wait(for: \.isHittable, toEqual: true, timeout: timeout) ? element : nil,
                           "Could not reach \(element)", file: file, line: line)
     }
 }

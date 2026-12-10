@@ -12,11 +12,21 @@ final class NutritionPlanUITests: XCTestCase {
         let food = app.tabBars.buttons["Food"]
         food.tap()
         let link = app.buttons["nutrition-plan-link"]
-        XCTAssertTrue(link.waitForExistence(timeout: 8))
-        if !link.isHittable { app.swipeUp() }
-        link.tap()
         let edit = app.buttons["nutrition-plan-edit-goal"]
-        XCTAssertTrue(edit.waitForExistence(timeout: 12))
+        let plan = app.navigationBars["Nutrition plan"]
+        let loadFailure = app.staticTexts["Could not load your club’s nutrition plan."]
+
+        func openPlan() throws {
+            try app.revealNutritionControl(link)
+            link.tap()
+            _ = try XCTUnwrap(plan.waitForExistence(timeout: 8) ? plan : nil)
+            let loaded = edit.waitForExistence(timeout: 12)
+            _ = try XCTUnwrap(loaded ? edit : nil,
+                              loadFailure.exists ? loadFailure.label : "The loaded plan must offer a goal action.")
+            try app.revealNutritionControl(edit)
+        }
+
+        try openPlan()
         XCTAssertEqual(edit.label, "Set a goal")
         edit.tap()
         let protein = app.textFields["nutrition-goal-protein"]
@@ -31,10 +41,7 @@ final class NutritionPlanUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(food.waitForExistence(timeout: 8))
         food.tap()
-        XCTAssertTrue(link.waitForExistence(timeout: 8))
-        if !link.isHittable { app.swipeUp() }
-        link.tap()
-        XCTAssertTrue(edit.waitForExistence(timeout: 12))
+        try openPlan()
         XCTAssertEqual(edit.label, "Change goal")
     }
 }
