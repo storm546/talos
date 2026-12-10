@@ -1,0 +1,18 @@
+<resources>
+    <string name="everyday_walk">Разходка</string>
+    <string name="everyday_stretch">Почивка за разтягане</string>
+    <string name="everyday_meal">Приготвяне на познато ястие</string>
+    <string name="everyday_rest">Време за почивка</string>
+    <string name="everyday_for_today">Моят ден</string>
+    <string name="everyday_prompt">Какво би ти се отразило добре днес?</string>
+    <string name="everyday_choose">Избери нещо за днес</string>
+    <string name="everyday_change">Промени избора</string>
+    <string name="everyday_clear">Изчисти днешния избор</string>
+    <string name="everyday_mark">Отбележи като изпълнено</string>
+    <string name="everyday_done">Изпълнено днес</string>
+    <string name="everyday_undo">Отмени отбелязването</string>
+    <string name="everyday_week">Дни с изпълнен избор през последната седмица: %1$d</string>
+    <string name="everyday_club_signin">Вход в клуб</string>
+    <string name="everyday_personal_home">Отвори личния екран Днес</string>
+    <string name="everyday_club_home">Отвори клубния екран Днес</string>
+</resources>

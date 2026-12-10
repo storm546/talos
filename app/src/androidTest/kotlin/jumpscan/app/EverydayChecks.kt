@@ -40,6 +40,35 @@ internal fun everydayChecks(test: Instrumentation) {
         }
         fun screen(name: String) = check(test.screenOf(host, name) == name) { "Expected $name" }
         try {
+            screen("home")
+            tap("everyday-choose")
+            val deadline = SystemClock.uptimeMillis() + 5000
+            var picked = false
+            while (!picked && SystemClock.uptimeMillis() < deadline) {
+                val match = test.uiAutomation.rootInActiveWindow
+                    ?.findAccessibilityNodeInfosByText(host.getString(R.string.everyday_walk))
+                    ?.firstOrNull { it.isClickable }
+                picked = match?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) == true
+                if (!picked) SystemClock.sleep(80)
+            }
+            check(picked) { "Could not choose a walk on a fresh personal home" }
+            test.waitForIdleSync()
+            tap("everyday-toggle")
+            val today = java.time.LocalDate.now()
+            check(guest.everydayChoice(today) == EverydayChoice(EverydayAction.WALK, true))
+            test.runOnMainSync { host.home() }
+            check(host.page.findViewWithTag<TextView>("everyday-week").text == host.getString(R.string.everyday_week, 1))
+            tap("everyday-toggle")
+            check(guest.everydayChoice(today) == EverydayChoice(EverydayAction.WALK, false))
+            guest.setEverydayChoice(today.minusDays(7), EverydayChoice(EverydayAction.REST, true))
+            guest.setEverydayChoice(today, null)
+            check(guest.everydayChoice(today.minusDays(7)) == null)
+            tap("wellbeing-energy-4")
+            tap("wellbeing-save")
+            check(context.wellbeingDays()[today]?.energy == 4)
+            test.runOnMainSync { host.home() }
+            val energy = host.page.findViewWithTag<android.widget.RadioButton>("wellbeing-energy-4")
+            check(energy.isChecked) { "Guest energy rating should survive reopening Today" }
             tab(R.string.tab_food)
             screen("nutrition")
             tap("starter-shopping-open")

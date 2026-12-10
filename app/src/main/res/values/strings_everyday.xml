@@ -1,0 +1,18 @@
+<resources>
+    <string name="everyday_walk">Go for a walk</string>
+    <string name="everyday_stretch">Take a stretch break</string>
+    <string name="everyday_meal">Make a familiar meal</string>
+    <string name="everyday_rest">Take time to rest</string>
+    <string name="everyday_for_today">My day</string>
+    <string name="everyday_prompt">What would feel good today?</string>
+    <string name="everyday_choose">Choose something for today</string>
+    <string name="everyday_change">Change my choice</string>
+    <string name="everyday_clear">Clear today’s choice</string>
+    <string name="everyday_mark">Mark as done</string>
+    <string name="everyday_done">Done for today</string>
+    <string name="everyday_undo">Undo completion</string>
+    <string name="everyday_week">Days you followed through in the last week: %1$d</string>
+    <string name="everyday_club_signin">Sign in to a club</string>
+    <string name="everyday_personal_home">Use personal Today</string>
+    <string name="everyday_club_home">Use club Today</string>
+</resources>

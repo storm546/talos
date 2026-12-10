@@ -144,7 +144,7 @@
     <string name="programs_hold">%1$d×30–45 s</string>
     <plurals name="programs_added"><item quantity="one">%1$d template added. Start it from Workout.</item><item quantity="other">%1$d templates added. Start them from Workout.</item></plurals>
     <string name="tab_food">Food</string>
-    <string name="tab_training">Training</string>
+    <string name="tab_training">Move</string>
     <string name="section_camera_tests">Camera tests</string>
     <string name="section_history">History and checks</string>
     <string name="section_food_more">More ways to log and plan</string>

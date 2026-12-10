@@ -360,14 +360,12 @@ class MainActivity : Activity() {
             setBackgroundColor(getColor(R.color.paper))
             addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         }
-        // The app's three parts between Today and Profile (SPEC 10.9).
-        val tabs = listOf(UiTile(R.string.ui_today, "home") { home() }, UiTile(R.string.ui_technique, "form") { formHome() },
-            UiTile(R.string.tab_food, "food") {
-                if (starterProfile().enabled && hasStarterGuidance(movement = false)) starterFood() else openTool("nutrition")
-            }, UiTile(R.string.tab_training, "training") {
+        val tabs = listOf(UiTile(R.string.ui_today, "home") { home() },
+            UiTile(R.string.tab_training, "training") {
                 if (starterProfile().enabled && hasStarterGuidance(movement = true)) starterWorkout() else openTool("workout")
-            },
-            UiTile(R.string.ui_profile, "profile") { profile() })
+            }, UiTile(R.string.tab_food, "food") {
+                if (starterProfile().enabled && hasStarterGuidance(movement = false)) starterFood() else openTool("nutrition")
+            }, UiTile(R.string.ui_technique, "form") { formHome() }, UiTile(R.string.ui_profile, "profile") { profile() })
         val selected = TABS.indexOf(name)
         val bottom = if (selected >= 0) navigation(tabs, selected, previousTab) else null
         val rail = if (selected >= 0) navigation(tabs, selected, previousTab, rail = true) else null
@@ -1945,7 +1943,7 @@ class MainActivity : Activity() {
 }
 
 /** Bottom-bar screens: Today, the three parts (form, food, training) and Profile. */
-internal val TABS = listOf("home", "form", "nutrition", "gym", "profile")
+internal val TABS = listOf("home", "gym", "nutrition", "form", "profile")
 
 /** Dashboard DIGITS precision, without a rounded negative zero. */
 internal fun metricNumber(value: Double, key: String, locale: Locale): String {

@@ -184,6 +184,11 @@ internal fun MainActivity.home(message: String? = null) {
     layout(getString(R.string.ui_today), "home", headline = false, menu = if (!signedIn || simple) null else { anchor ->
         android.widget.PopupMenu(this, anchor).apply {
             menu.add(R.string.today_refresh).setOnMenuItemClickListener { pullRefresh(); true }
+            menu.add(R.string.everyday_personal_home).setOnMenuItemClickListener {
+                starterStore().edit().putBoolean("enabled", true).apply()
+                home()
+                true
+            }
             if (owner != null) menu.add(R.string.today_arrange_all).setOnMenuItemClickListener { arrangeAll(owner); true }
         }.show()
     })
@@ -200,27 +205,29 @@ internal fun MainActivity.home(message: String? = null) {
     }
     text(localDate(day, locale), 12).apply { tag = "today-status"; instrumentType(numeric = true); setPadding(0, dp(2), 0, 0) }
     if (message != null) notice(message, caution = true)
-    val pin = if (signedIn) null else pinnedGuestPractice()
-    val availablePin = pin?.takeIf { it.available(this) }
-    if (availablePin != null) guestPracticeCard(availablePin, page)
-    else if (simple || !signedIn) starterWorkoutCard(page)
-    if (!signedIn && availablePin == null) guestPracticeControl(pin)
-    if (!compact && !setupDone()) setupCard(page)
-    if (simple) {
+    if (!signedIn || simple) {
+        if ("eating_disorder" !in selectedStarterConditions()) everydayToday(page)
+        val pin = if (signedIn) null else pinnedGuestPractice()
+        val availablePin = pin?.takeIf { it.available(this) }
+        if (availablePin != null) guestPracticeCard(availablePin, page) else starterWorkoutCard(page)
+        if (!signedIn && availablePin == null) guestPracticeControl(pin)
         starterFoodCard()
-        if (availablePin?.yoga == null) button(getString(R.string.yoga_title), look = ActionTone.TONAL) { yogaHome() }.tag = "today-yoga"
-        button(getString(R.string.starter_choices), look = ActionTone.TEXT) { gettingStarted() }
-        if (!signedIn) button(getString(R.string.sign_in), look = ActionTone.TEXT) { login() }
-        return
-    }
-    if (!signedIn) {
-        card().apply {
-            section(R.string.today_signed_out_title, this)
-            text(getString(R.string.today_signed_out_text), 14, parent = this)
-            button(getString(R.string.sign_in), primary = availablePin == null, parent = this) { login() }
-        }
-        todayCard("jump", null, page)
-        phoneTools(showYoga = availablePin?.yoga == null)
+        personalWellbeingCard(page)
+        if (!simple) phoneTools(showYoga = availablePin?.yoga == null)
+        else if (availablePin?.yoga == null) button(getString(R.string.yoga_title), look = ActionTone.TONAL) {
+            yogaHome()
+        }.tag = "today-yoga"
+        button(getString(R.string.guide_equipment_title), look = ActionTone.TEXT) {
+            editExerciseKit { home() }
+        }.tag = "everyday-equipment"
+        healthSourceControls(page)
+        if (!setupDone()) setupCard(page)
+        else button(getString(R.string.starter_choices), look = ActionTone.TEXT) { gettingStarted() }
+        if (!signedIn) button(getString(R.string.everyday_club_signin), look = ActionTone.TEXT) { login() }
+        else button(getString(R.string.everyday_club_home), look = ActionTone.TEXT) {
+            starterStore().edit().putBoolean("enabled", false).apply()
+            home()
+        }.tag = "everyday-club-home"
         return
     }
     val cards = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = "today-cards" }
@@ -475,16 +482,6 @@ private fun MainActivity.openCard(key: String) = when (key) {
     "body" -> body()
     "form" -> techniqueHistory()
     else -> jumpHome()
-}
-
-/** The jump-test card shown signed out; signed in, the jump test lives in the Technique tab. */
-internal fun MainActivity.todayCard(key: String, @Suppress("UNUSED_PARAMETER") data: JSONObject?, parent: LinearLayout): LinearLayout {
-    val panel = card(parent).apply { tag = "card-$key" }
-    text(getString(cardTitle(key)), 18, getColor(R.color.ink), panel).instrumentType(display = true)
-    text(getString(R.string.today_jump_note), 14, parent = panel)
-    button(getString(R.string.today_jump_record), parent = panel, look = ActionTone.TONAL) { jumpHome() }
-        .layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
-    return panel
 }
 
 internal fun MainActivity.recordLabel(record: JSONObject): String = when (record.getString("measure")) {
