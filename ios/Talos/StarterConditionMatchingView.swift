@@ -3,8 +3,14 @@ import TalosCore
 
 private func matchText(_ key: LocalizedStringKey) -> Text { Text(key, tableName: "StarterPreferences") }
 
-/// Opt-in topic suggestions from a typed note. The note is sent only after explicit confirmation,
-/// lives in view state only, and is cleared on dismissal, session change or leaving the form.
+/// Club age answer tied to the session it was requested for. Nil until a verified response arrives.
+struct StarterVerifiedAge: Equatable {
+    let sessionID: UUID
+    let minor: Bool
+}
+
+/// Opt-in topic suggestions from a typed note. The note is sent only after explicit confirmation of
+/// that exact note, lives in view state only, and is cleared on dismissal, session change, scope change or leaving the form.
 /// Suggestions change the unsaved local draft only; the user still taps Save.
 struct StarterConditionMatchingView: View {
     private enum Phase: Equatable {
@@ -15,22 +21,29 @@ struct StarterConditionMatchingView: View {
 
     @Environment(ClubAccount.self) private var account
     @Binding var draft: StarterPreferences
-    @Binding var clubVerified: Bool?
+    @Binding var clubVerified: StarterVerifiedAge?
     let owner: String
+    /// The form is editing the current session's draft.
+    let canWrite: Bool
 
     @State private var note = ""
+    @State private var consentNote: String?
+    @State private var confirming = false
     @State private var phase = Phase.idle
     @State private var matches: [StarterTopic] = []
     @State private var picked: Set<StarterTopic> = []
-    @State private var confirming = false
     @State private var request: Task<Void, Never>?
     @State private var generation = 0
 
-    /// Verified adult or older, same signed-in athlete. Unknown age and unverified club state fail closed.
+    /// Verified adult or older athlete, same signed-in session and owner, editing the current draft.
+    /// Unknown age, unverified or stale club state, and non-athlete roles fail closed.
     private var eligible: Bool {
-        clubVerified == false
-            && (draft.age == .adult || draft.age == .older)
+        canWrite
             && account.session?.owner == owner
+            && account.session?.user.role == "athlete"
+            && clubVerified?.sessionID == account.sessionID
+            && clubVerified?.minor == false
+            && (draft.age == .adult || draft.age == .older)
     }
 
     private var trimmedNote: String {
@@ -48,12 +61,16 @@ struct StarterConditionMatchingView: View {
                         .privacySensitive()
                         .autocorrectionDisabled()
                         .onChange(of: note) {
-                            if note.count > Self.noteLimit { note = String(note.prefix(Self.noteLimit)) }
+                            // The limit applies to the trimmed note, matching what is sent.
+                            let trimmed = trimmedNote
+                            if trimmed.unicodeScalars.count > Self.noteLimit {
+                                note = String(String.UnicodeScalarView(trimmed.unicodeScalars.prefix(Self.noteLimit)))
+                            }
                             // Clearing after a successful apply must keep the "added" message.
                             if !note.isEmpty || phase != .added { invalidate() }
                         }
                         .accessibilityIdentifier("starter-preferences-condition-note")
-                    Button { confirming = true } label: { matchText("match.find") }
+                    Button { consentNote = trimmedNote; confirming = true } label: { matchText("match.find") }
                         .disabled(trimmedNote.isEmpty || phase == .loading)
                         .accessibilityIdentifier("starter-preferences-condition-find")
                     status
@@ -72,7 +89,7 @@ struct StarterConditionMatchingView: View {
         .confirmationDialog(Text("match.consent.title", tableName: "StarterPreferences"),
                             isPresented: $confirming, titleVisibility: .visible) {
             Button { startMatch() } label: { matchText("match.consent.send") }
-            Button(role: .cancel) {} label: { matchText("prefs.cancel") }
+            Button(role: .cancel) { consentNote = nil } label: { matchText("prefs.cancel") }
         } message: {
             matchText("match.consent.message")
         }
@@ -108,31 +125,31 @@ struct StarterConditionMatchingView: View {
                 set: { if $0 { picked.insert(topic) } else { picked.remove(topic) } })
     }
 
+    /// Sends only the note the user confirmed, and only while every eligibility check still holds.
     private func startMatch() {
-        guard eligible, let session = account.session, !trimmedNote.isEmpty else { return }
-        let text = trimmedNote
-        let sessionID = account.sessionID
+        let confirmed = consentNote
+        consentNote = nil
+        guard eligible, let session = account.session, let text = confirmed,
+              !text.isEmpty, text == trimmedNote else { return }
         let token = generation
+        let sessionID = account.sessionID
         request?.cancel()
         phase = .loading
         matches = []
         picked = []
         request = Task {
-            let result: [StarterTopic]?
-            do {
-                result = try await ClubAPI(server: session.server).starterConditionMatches(text, session: session)
-            } catch {
-                result = nil
-            }
-            // Recheck cancellation, account, owner, age and the note itself before showing anything.
+            // Recheck right before the request begins; anything that changed since confirmation drops it.
+            guard !Task.isCancelled, token == generation, sessionID == account.sessionID,
+                  eligible, trimmedNote == text else { return }
+            let result = try? await ClubAPI(server: session.server).starterConditionMatches(text, session: session)
+            // Recheck cancellation, account, owner, age, scope and the note before showing anything.
             guard !Task.isCancelled, token == generation, sessionID == account.sessionID,
                   eligible, trimmedNote == text else { return }
             guard let result else {
                 phase = .unavailable
                 return
             }
-            let found = Set(result)
-            matches = StarterTopic.allCases.filter { found.contains($0) }
+            matches = StarterTopic.allCases.filter(Set(result).contains)
             phase = matches.isEmpty ? .empty : .review
         }
     }
@@ -152,6 +169,7 @@ struct StarterConditionMatchingView: View {
         generation += 1
         request?.cancel()
         request = nil
+        consentNote = nil
         phase = .idle
         matches = []
         picked = []

@@ -14,10 +14,11 @@ struct StarterPreferencesView: View {
     @State private var status: LocalizedStringKey?
 
     private let owner: String?
-    /// Set only from a verified club response for the current athlete; true overrides the chosen age.
-    @State private var clubMinor = false
-    /// nil until a verified club response for the current athlete arrives; gates the suggestion UI.
-    @State private var clubVerified: Bool?
+    /// nil until a verified club response for the current session arrives; gates the suggestion UI.
+    @State private var clubVerified: StarterVerifiedAge?
+
+    /// Set only from a verified club response for the current session; true overrides the chosen age.
+    private var clubMinor: Bool { clubVerified?.minor == true }
 
     init(owner: String?) {
         self.owner = owner
@@ -62,7 +63,7 @@ struct StarterPreferencesView: View {
                 }
             } header: { prefsText("prefs.topics") }
             if let owner {
-                StarterConditionMatchingView(draft: $draft, clubVerified: $clubVerified, owner: owner)
+                StarterConditionMatchingView(draft: $draft, clubVerified: $clubVerified, owner: owner, canWrite: canWrite)
                     .id(account.sessionID)
                     .disabled(!canWrite)
             }
@@ -108,20 +109,17 @@ struct StarterPreferencesView: View {
 
     private func loadClubAge() async {
         guard let session = account.session else {
-            clubMinor = false
             clubVerified = nil
             return
         }
         // Stale view for another owner: no request and no state change.
         guard owner == session.owner else { return }
-        clubMinor = false
         clubVerified = nil
         let sessionID = account.sessionID
         let verified = await ClubAPI(server: session.server).verifiedClubMinor(session: session)
-        // Apply only if the same athlete and owner are still current and the task was not cancelled.
+        // Apply only to the session that asked, while its owner is still current and the task was not cancelled.
         guard !Task.isCancelled, sessionID == account.sessionID, account.session?.owner == session.owner else { return }
-        clubVerified = verified
-        clubMinor = verified == true
+        clubVerified = verified.map { StarterVerifiedAge(sessionID: sessionID, minor: $0) }
     }
 
     private func reload() {
