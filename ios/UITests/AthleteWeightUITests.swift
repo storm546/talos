@@ -2,11 +2,9 @@ import Foundation
 import XCTest
 
 final class AthleteWeightUITests: XCTestCase {
-    // This test has run longer than the 180s default allowance from test-simulator.sh.
-    override class var defaultTestExecutionTimeAllowance: TimeInterval { 300 }
-
     @MainActor
     func testAthleteLogsWeightAndRefetchesDiary() throws {
+        executionTimeAllowance = 300
         let fixture = try AuthenticatedFixture(self)
         let app = fixture.app
         app.launch()
