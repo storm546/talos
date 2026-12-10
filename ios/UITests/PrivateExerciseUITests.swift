@@ -8,25 +8,15 @@ final class PrivateExerciseUITests: XCTestCase {
         app.launch()
         try fixture.signIn()
 
-        let training = app.tabBars.buttons["Training"]
-        XCTAssertTrue(training.waitForExistence(timeout: 15))
-        training.tap()
-        let history = app.buttons["Workout history"]
-        XCTAssertTrue(history.waitForExistence(timeout: 10))
-        history.tap()
-        let track = app.buttons["strength-tracking-link"]
-        XCTAssertTrue(track.waitForExistence(timeout: 10))
-        track.tap()
+        app.open(try XCTUnwrap(URL(string: "talos://tool/workout")))
         let start = app.buttons["strength-start"]
-        XCTAssertTrue(start.waitForExistence(timeout: 8))
-        start.tap()
+        try fixture.tap(start)
         let add = app.buttons["strength-add-exercise"]
         for _ in 0..<4 where !add.isHittable { app.swipeUp() }
-        add.tap()
+        try fixture.tap(add)
 
         let create = app.buttons["private-exercise-new"]
-        XCTAssertTrue(create.waitForExistence(timeout: 10))
-        create.tap()
+        try fixture.tap(create)
 
         let save = app.buttons["private-exercise-save"]
         XCTAssertTrue(save.waitForExistence(timeout: 5))
