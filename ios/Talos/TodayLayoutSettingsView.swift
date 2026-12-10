@@ -17,6 +17,7 @@ struct TodayLayoutSettingsView: View {
                             get: { !layout.hidden.contains(card) },
                             set: { layout.setHidden(!$0, card: card) }
                         )) { todayCardText(card) }
+                            .accessibilityIdentifier("today-layout-toggle-\(card.id)")
                     }
                     .onMove { layout.move($0, to: $1) }
                 }
