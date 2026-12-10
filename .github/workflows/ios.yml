@@ -114,7 +114,18 @@ jobs:
         env:
           TALOS_BUILD_RESULT: ${{ runner.temp }}/TalosBuild.xcresult
           TALOS_REUSE_MOVEMENT: ${{ steps.movement.outputs.cache-hit == 'true' && '1' || '0' }}
+          TALOS_DEVICE_ARTIFACT_DIR: ${{ inputs.stage == 'device' && format('{0}/device-artifact', runner.temp) || '' }}
         run: ./test-simulator.sh ${{ inputs.stage == 'device' && '--device' || '--compile' }}
+      - name: Upload unsigned iPhone IPA
+        if: inputs.stage == 'device'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Talos-unsigned-ipa
+          path: |
+            ${{ runner.temp }}/device-artifact/Talos-unsigned.ipa
+            ${{ runner.temp }}/device-artifact/Talos-unsigned.ipa.sha256
+          if-no-files-found: error
+          retention-days: 7
       - name: Save movement framework
         if: ${{ !cancelled() && steps.movement.outputs.cache-hit != 'true' && steps.compile.outputs.movement-ready == '1' }}
         uses: actions/cache/save@v4

@@ -60,10 +60,35 @@ if [[ "$mode" != --test-built ]]; then
     xcodegen generate --spec project.yml
 fi
 
+package_device_ipa() {
+    local products=$1 out_dir=$2
+    local app="$products/Talos.app" bundle_id platform executable staging
+    [[ -d "$app" ]] || { echo "Missing Release device app: $app" >&2; exit 1; }
+    bundle_id=$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist")
+    [[ "$bundle_id" == cloud.stormlabs.talos.ios ]] || { echo "Unexpected bundle ID in $app: $bundle_id" >&2; exit 1; }
+    platform=$(plutil -extract DTPlatformName raw -o - "$app/Info.plist")
+    [[ "$platform" == iphoneos ]] || { echo "Expected an iphoneos build in $app, found: $platform" >&2; exit 1; }
+    executable=$(plutil -extract CFBundleExecutable raw -o - "$app/Info.plist")
+    [[ -f "$app/$executable" ]] || { echo "Missing app executable: $app/$executable" >&2; exit 1; }
+    [[ -d "$app/PlugIns/TodayWidget.appex" ]] || { echo "Missing embedded widget: $app/PlugIns/TodayWidget.appex" >&2; exit 1; }
+    compgen -G "$app/Frameworks/*.framework" >/dev/null || { echo "Missing embedded frameworks in $app/Frameworks" >&2; exit 1; }
+    staging=$(mktemp -d)
+    mkdir "$staging/Payload"
+    ditto "$app" "$staging/Payload/Talos.app"
+    mkdir -p "$out_dir"
+    ditto -c -k --sequesterRsrc --keepParent "$staging/Payload" "$out_dir/Talos-unsigned.ipa"
+    rm -rf "$staging"
+    (cd "$out_dir" && shasum -a 256 Talos-unsigned.ipa > Talos-unsigned.ipa.sha256)
+}
+
 case "$mode" in
     --prepare) exit ;;
     --device)
-        exec "${xcode[@]}" -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+        "${xcode[@]}" -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+        if [[ -n "${TALOS_DEVICE_ARTIFACT_DIR:-}" ]]; then
+            package_device_ipa "$build_dir/DerivedData/Build/Products/Release-iphoneos" "$TALOS_DEVICE_ARTIFACT_DIR"
+        fi
+        exit
         ;;
 esac
 
