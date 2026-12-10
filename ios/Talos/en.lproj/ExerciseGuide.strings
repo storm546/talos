@@ -76,13 +76,13 @@
 "gym.photoCount %lld" = "%lld of 4 photos ready";
 "gym.clearPhotos" = "Remove photos";
 "gym.privacy" = "Finding equipment sends resized copies of your photos, without location data, to the club’s analysis service. Nothing is saved until you tap Save.";
-"gym.signIn" = "Sign in to find equipment from photos. You can still pick equipment by hand.";
-"gym.analyse" = "Send photos and find equipment";
+"gym.signIn" = "Sign in to use the club’s photo analysis. Reading labels on this phone is available now.";
+"gym.analyse" = "Send unread photos and find equipment";
 "gym.save" = "Save my equipment";
 "gym.found %lld" = "Added %lld from photos. Review the list, then save.";
 "gym.none" = "No equipment recognised in the photos.";
-"gym.partial %lld %lld" = "%lld of %lld photos could not be analysed. The rest were added.";
-"gym.failed" = "Photos could not be analysed. Check your connection and try again.";
+"gym.partial %lld %lld" = "%1$lld of %2$lld photos remain unread. Retry those photos or read their labels on this phone.";
+"gym.failed" = "Could not analyse these photos. Retry or read their labels on this phone.";
 "gym.photoFailed" = "That photo could not be read.";
 "gym.full" = "You can use up to 4 photos at once.";
 "gym.saved" = "Saved.";
@@ -92,4 +92,4 @@
 "gym.sendTitle" = "Send photos to the club?";
 "gym.sendConfirm" = "Send photos";
 "gym.sendCancel" = "Cancel";
-"gym.localFailed" = "Photos could not be read on this phone. Try again.";
+"gym.localFailed" = "Could not read the labels. The photos are still here to retry. You can also choose equipment below.";

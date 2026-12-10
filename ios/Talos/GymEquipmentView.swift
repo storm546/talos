@@ -10,7 +10,10 @@ struct GymEquipmentView: View {
     @Environment(ClubAccount.self) private var account
     @Environment(\.scenePhase) private var scenePhase
     @State private var draft: Set<String> = []
-    @State private var loadedOwner: String??
+    @State private var loadedSession: UUID?
+    @State private var deselected: Set<String> = []
+    @State private var sourceSession: UUID?
+    @State private var library = false
     @State private var photos: [Data] = []
     @State private var selection: [PhotosPickerItem] = []
     @State private var camera = false
@@ -18,6 +21,7 @@ struct GymEquipmentView: View {
     @State private var status: LocalizedStringKey?
     @State private var saved = false
     @State private var confirmSend = false
+    @AccessibilityFocusState private var statusFocused: Bool
 
     private var owner: String? { account.session?.owner }
     private var canAnalyse: Bool { account.session?.user.role == "athlete" }
@@ -25,21 +29,26 @@ struct GymEquipmentView: View {
 
     var body: some View {
         List {
-            if let status { gymText(status).foregroundStyle(.secondary) }
+            if let status { gymText(status).foregroundStyle(.secondary).accessibilityFocused($statusFocused) }
             if work != nil { ProgressView() }
             Section {
                 if !photos.isEmpty {
                     gymText("gym.photoCount \(photos.count)")
-                    Button(role: .destructive) { photos = [] } label: { gymText("gym.clearPhotos") }
+                    HStack {
+                        ForEach(Array(photos.enumerated()), id: \.offset) { _, jpeg in
+                            GymPhotoThumbnail(jpeg: jpeg)
+                        }
+                    }.accessibilityHidden(true)
+                    Button(role: .destructive, action: clearPhotos) { gymText("gym.clearPhotos") }
                     Button { analyse(cloud: false) } label: { gymText("gym.readLocal") }
                     if canAnalyse {
                         Button { confirmSend = true } label: { gymText("gym.analyse") }
                     }
                 }
-                Button { camera = true } label: { gymText("gym.camera") }.disabled(room == 0)
-                PhotosPicker(selection: $selection, maxSelectionCount: max(room, 1), matching: .images,
-                             preferredItemEncoding: .current) { gymText("gym.library") }
-                    .disabled(room == 0)
+                Button { sourceSession = account.sessionID; camera = true } label: { gymText("gym.camera") }.disabled(room == 0)
+                Button { sourceSession = account.sessionID; library = true } label: { gymText("gym.library") }.disabled(room == 0)
+                    .photosPicker(isPresented: $library, selection: $selection, maxSelectionCount: max(room, 1),
+                                  matching: .images, preferredItemEncoding: .current)
                 if room == 0 { gymText("gym.full").foregroundStyle(.secondary) }
                 if !canAnalyse { gymText("gym.signIn").foregroundStyle(.secondary) }
             } header: { gymText("gym.photos") } footer: { gymText("gym.localPrivacy") }
@@ -47,7 +56,13 @@ struct GymEquipmentView: View {
             Section {
                 ForEach(GymEquipment.known, id: \.self) { id in
                     Toggle(isOn: Binding(get: { draft.contains(id) }, set: { on in
-                        if on { draft.insert(id) } else { draft.remove(id) }
+                        if on {
+                            draft.insert(id)
+                            deselected.remove(id)
+                        } else {
+                            draft.remove(id)
+                            deselected.insert(id)
+                        }
                         saved = false
                     })) { Text(verbatim: exerciseGuideString("equipment.\(id)")) }
                 }
@@ -63,19 +78,12 @@ struct GymEquipmentView: View {
             Button { analyse(cloud: true) } label: { gymText("gym.sendConfirm") }
             Button(role: .cancel) {} label: { gymText("gym.sendCancel") }
         } message: { gymText("gym.privacy") }
-        .onAppear(perform: loadOwner)
-        .onChange(of: account.sessionID) { _, _ in
-            work?.cancel()
-            photos = []
-            status = nil
+        .onChange(of: work != nil) { _, working in
+            if !working && status != nil { statusFocused = true }
         }
-        .onChange(of: owner) { _, _ in
-            work?.cancel()
-            photos = []
-            status = nil
-            loadOwner()
-        }
-        .onChange(of: scenePhase) { _, phase in if phase == .background { work?.cancel(); photos = [] } }
+        .onAppear(perform: loadSession)
+        .onChange(of: account.sessionID) { _, _ in loadSession() }
+        .onChange(of: scenePhase) { _, phase in if phase == .background { clearPhotos() } }
         .onChange(of: selection) { _, items in
             guard !items.isEmpty else { return }
             selection = []
@@ -91,20 +99,34 @@ struct GymEquipmentView: View {
                 add([{ bytes }])
             }
         }
-        .onDisappear { if !camera { work?.cancel() } }
+        .onDisappear { if !camera && !library { clearPhotos() } }
     }
 
-    private func loadOwner() {
-        let current = owner
-        if let loadedOwner, loadedOwner == current { return }
-        loadedOwner = .some(current)
-        draft = GymEquipment.saved(owner: current) ?? []
-        saved = GymEquipment.saved(owner: current) != nil
+    private func clearPhotos() {
+        work?.cancel()
+        photos = []
+        selection = []
+        sourceSession = nil
+        confirmSend = false
+        library = false
+        camera = false
+        status = nil
+    }
+
+    private func loadSession() {
+        guard loadedSession != account.sessionID else { return }
+        clearPhotos()
+        loadedSession = account.sessionID
+        deselected = []
+        let kit = GymEquipment.saved(owner: owner)
+        draft = kit ?? []
+        saved = kit != nil
     }
 
     private func add(_ loaders: [@MainActor () async throws -> Data?]) {
-        guard work == nil, !loaders.isEmpty else { return }
-        let who = owner
+        let sid = account.sessionID
+        guard work == nil, !loaders.isEmpty, sourceSession == sid else { return }
+        sourceSession = nil
         status = nil
         work = Task {
             defer { work = nil }
@@ -118,7 +140,7 @@ struct GymEquipmentView: View {
                 } catch { failed = true }
                 if Task.isCancelled { return }
             }
-            guard who == owner else { return }
+            guard !Task.isCancelled, sid == account.sessionID else { return }
             photos = Array((photos + ready).prefix(GymEquipment.maxPhotos))
             if failed { status = "gym.photoFailed" }
         }
@@ -127,48 +149,58 @@ struct GymEquipmentView: View {
     private func analyse(cloud: Bool) {
         let session = account.session
         guard work == nil, !photos.isEmpty, !cloud || session?.user.role == "athlete" else { return }
-        let who = owner
         let sid = account.sessionID
         let batch = photos
         status = nil
         work = Task {
             defer { work = nil }
-            var found: [[String]] = []
-            var failures = 0
-            for jpeg in batch {
-                do {
-                    let labels: [String]
+            do {
+                let review = try await GymEquipment.readPhotos(batch) { jpeg in
+                    guard sid == account.sessionID else { throw CancellationError() }
                     if cloud, let session {
-                        labels = try await ClubAPI(server: session.server).analyseEquipmentPhoto(jpeg, session: session)
-                    } else {
-                        labels = try await GymLabelReader.read(jpeg)
+                        return try await ClubAPI(server: session.server).analyseEquipmentPhoto(jpeg, session: session)
                     }
-                    guard !Task.isCancelled, who == owner, sid == account.sessionID else { return }
-                    found.append(labels)
-                } catch {
-                    guard !Task.isCancelled, who == owner, sid == account.sessionID else { return }
-                    if cloud, error as? ClubError == .http(401) { try? account.expire(sid); return }
-                    failures += 1
+                    return try await GymLabelReader.read(jpeg)
+                }
+                guard !Task.isCancelled, sid == account.sessionID else { return }
+                let before = draft
+                draft = review.applying(to: draft, deselected: deselected)
+                if draft != before { saved = false }
+                photos = review.remaining
+                if photos.count == batch.count { status = cloud ? "gym.failed" : "gym.localFailed" }
+                else if !photos.isEmpty { status = "gym.partial \(photos.count) \(batch.count)" }
+                else if review.equipment.isEmpty { status = "gym.none" }
+                else { status = "gym.found \(draft.subtracting(before).count)" }
+            } catch {
+                if !Task.isCancelled, sid == account.sessionID, error as? ClubError == .http(401) {
+                    try? account.expire(sid)
                 }
             }
-            guard !Task.isCancelled, who == owner, sid == account.sessionID else { return }
-            let before = draft
-            draft = GymEquipment.merge(draft: draft, labels: found)
-            let added = draft.subtracting(before).count
-            if draft != before { saved = false }
-            photos = []
-            if found.isEmpty { status = cloud ? "gym.failed" : "gym.localFailed" }
-            else if failures > 0 { status = "gym.partial \(failures) \(batch.count)" }
-            else if added == 0 && found.allSatisfy(\.isEmpty) { status = "gym.none" }
-            else { status = "gym.found \(added)" }
         }
     }
 
     private func save() {
+        guard loadedSession == account.sessionID else { return }
         GymEquipment.save(draft, owner: owner)
         saved = true
         status = nil
         onSaved()
+    }
+}
+
+private struct GymPhotoThumbnail: View {
+    let jpeg: Data
+    @State private var thumbnail: UIImage?
+
+    var body: some View {
+        Group {
+            if let thumbnail { Image(uiImage: thumbnail).resizable().aspectRatio(contentMode: .fit) }
+            else { Color.clear }
+        }
+        .frame(width: 64, height: 64)
+        .onChange(of: jpeg, initial: true) { _, bytes in
+            thumbnail = UIImage(data: bytes)?.preparingThumbnail(of: CGSize(width: 128, height: 128))
+        }
     }
 }
 

@@ -32,6 +32,36 @@ public enum GymEquipment {
         draft.union(labels.flatMap { $0 }).intersection(known)
     }
 
+    public struct PhotoReview {
+        public let remaining: [Data]
+        public let equipment: Set<String>
+
+        public func applying(to draft: Set<String>, deselected: Set<String>) -> Set<String> {
+            draft.union(equipment.subtracting(deselected))
+        }
+    }
+
+    /// Keep only unread JPEGs for the user's next attempt. An empty recognition is a successful read.
+    @MainActor
+    public static func readPhotos(_ photos: [Data], using read: (Data) async throws -> [String]) async throws -> PhotoReview {
+        var remaining: [Data] = []
+        var equipment: Set<String> = []
+        for jpeg in photos {
+            try Task.checkCancellation()
+            do {
+                equipment.formUnion(canonical(try await read(jpeg)))
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch ClubError.http(401) {
+                throw ClubError.http(401)
+            } catch {
+                remaining.append(jpeg)
+            }
+        }
+        try Task.checkCancellation()
+        return PhotoReview(remaining: remaining, equipment: equipment)
+    }
+
     /// Whole-word phrases printed on gym machines and signs (English and Bulgarian). Generic words such as
     /// "machine", "bar" or "weights" are deliberately absent so "rowing machine" never means "machine".
     static let aliases: [String: [String]] = [
