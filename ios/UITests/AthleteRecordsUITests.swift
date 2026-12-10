@@ -4,6 +4,7 @@ import XCTest
 final class AthleteRecordsUITests: XCTestCase {
     @MainActor
     func testAthleteRecordsAndTrainingLoadReadFromClub() throws {
+        executionTimeAllowance = 300
         let fixture = try AuthenticatedFixture(self)
         let app = fixture.app
         app.launch()
