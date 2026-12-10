@@ -62,7 +62,7 @@ fi
 
 package_device_ipa() {
     local products=$1 out_dir=$2 ipa_name=$3 personal_team=$4
-    local app="$products/Talos.app" bundle_id platform executable staging
+    local app="$products/Talos.app" bundle_id platform executable framework staging
     [[ -d "$app" ]] || { echo "Missing Release device app: $app" >&2; exit 1; }
     bundle_id=$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist")
     [[ "$bundle_id" == cloud.stormlabs.talos.ios ]] || { echo "Unexpected bundle ID in $app: $bundle_id" >&2; exit 1; }
@@ -71,7 +71,12 @@ package_device_ipa() {
     executable=$(plutil -extract CFBundleExecutable raw -o - "$app/Info.plist")
     [[ -f "$app/$executable" ]] || { echo "Missing app executable: $app/$executable" >&2; exit 1; }
     [[ -d "$app/PlugIns/TodayWidget.appex" ]] || { echo "Missing embedded widget: $app/PlugIns/TodayWidget.appex" >&2; exit 1; }
-    compgen -G "$app/Frameworks/*.framework" >/dev/null || { echo "Missing embedded frameworks in $app/Frameworks" >&2; exit 1; }
+    for framework in TalosMovement MediaPipeTasksVision; do
+        [[ -f "$app/Frameworks/$framework.framework/$framework" ]] || {
+            echo "Missing embedded $framework executable in $app/Frameworks" >&2
+            exit 1
+        }
+    done
     staging=$(mktemp -d)
     mkdir "$staging/Payload"
     ditto "$app" "$staging/Payload/Talos.app"
@@ -79,12 +84,12 @@ package_device_ipa() {
         # Personal Team profiles cannot provision the widget extension; strip it from the staged copy only.
         rm -rf "$staging/Payload/Talos.app/PlugIns/TodayWidget.appex"
         [[ -f "$staging/Payload/Talos.app/$executable" ]] || { echo "Missing app executable after widget removal" >&2; exit 1; }
-        compgen -G "$staging/Payload/Talos.app/Frameworks/*.framework" >/dev/null || { echo "Missing frameworks after widget removal" >&2; exit 1; }
         [[ ! -e "$staging/Payload/Talos.app/PlugIns/TodayWidget.appex" ]] || { echo "Widget still staged for Personal Team variant" >&2; exit 1; }
     fi
     mkdir -p "$out_dir"
     ditto -c -k --sequesterRsrc --keepParent "$staging/Payload" "$out_dir/$ipa_name"
     rm -rf "$staging"
+    unzip -tq "$out_dir/$ipa_name"
     (cd "$out_dir" && shasum -a 256 "$ipa_name" > "$ipa_name.sha256")
 }
 

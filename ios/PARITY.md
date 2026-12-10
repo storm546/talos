@@ -111,7 +111,8 @@ Status from the source and recent commits. None of it has run on a signed device
 - Thirteen preflight checks guard `XCTestCase.name` declarations and dynamic localization keys.
 - The minor-age simulator test passed in [CI run 48505852747](https://github.com/storm546/talos/actions/runs/48505852747). That run as a whole failed because the weigh-in and adult consent tests failed there.
 - The manual weigh-in was saved and refetched, and it passed in [CI run 48514588206](https://github.com/storm546/talos/actions/runs/48514588206).
-- The adult condition still needs a passing explicit consent end-to-end test. It failed in CI run 48514588206.
+- The adult condition suggestion passed explicit consent and relaunch in the iPhone 17 simulator. [CI run 48550084715](https://github.com/storm546/talos/actions/runs/48550084715)
+- The Personal Team beta IPA built for an iPhone running iOS 17 or later. A disposable HTTPS test against the deployed server revision verified invite redemption, Swift client sign-in, and measurement save and refetch. The beta check still needs signing, installation, launch, invite redemption, and sign-in on a physical iPhone. [Device build 48524801853](https://github.com/storm546/talos/actions/runs/48524801853)
 - The erasure candidate server suite passed 801 tests with 5 skipped.
 - The candidate app compiled through the simulator test stage in [CI run 48515933408](https://github.com/storm546/talos/actions/runs/48515933408). Its runtime remains pending.
 - Native data erasure remains a draft and is not part of the current result.
