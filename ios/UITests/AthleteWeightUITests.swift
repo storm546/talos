@@ -11,11 +11,13 @@ final class AthleteWeightUITests: XCTestCase {
 
         let link = app.buttons["profile-athlete-weight"]
         XCTAssertTrue(link.waitForExistence(timeout: 8))
-        link.tap()
-        XCTAssertTrue(app.buttons["athlete-weight-add"].waitForExistence(timeout: 8))
-        app.buttons["athlete-weight-add"].tap()
+        tap(link, in: app)
+        let addWeight = app.buttons["athlete-weight-add"]
+        XCTAssertTrue(addWeight.waitForExistence(timeout: 8))
+        tap(addWeight, in: app)
         let field = app.textFields["athlete-weight-kg"]
-        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        XCTAssertTrue(field.waitForExistence(timeout: 8),
+                      "athlete-weight-kg not found after tapping add; hierarchy: \(app.debugDescription)")
         field.tap()
         field.typeText("87.3")
         app.buttons["athlete-weight-save"].tap()
@@ -35,12 +37,25 @@ final class AthleteWeightUITests: XCTestCase {
         XCTAssertTrue(profile.waitForExistence(timeout: 8))
         profile.tap()
         XCTAssertTrue(link.waitForExistence(timeout: 8))
-        link.tap()
+        tap(link, in: app)
         XCTAssertTrue(app.staticTexts["Latest trend"].exists || app.staticTexts["Weight trend (kg)"].waitForExistence(timeout: 12))
         for _ in 0..<4 {
             if row.exists { break }
             app.swipeUp()
         }
         XCTAssertTrue(row.waitForExistence(timeout: 12), "The existing club weight must appear after relaunch.")
+    }
+
+    @MainActor
+    private func tap(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<5 {
+            if element.isHittable {
+                element.tap()
+                return
+            }
+            if !element.exists { _ = element.waitForExistence(timeout: 1) }
+            if !element.isHittable { app.swipeUp() }
+        }
+        XCTFail("Could not reach \(element).")
     }
 }

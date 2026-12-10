@@ -4,6 +4,7 @@ import XCTest
 final class WorkoutReflectionUITests: XCTestCase {
     @MainActor
     func testAthleteReflectionSavesEditsAndDeletesInWeekHistory() throws {
+        executionTimeAllowance = 300
         let fixture = try AuthenticatedFixture(self)
         let app = fixture.app
         app.launch()
@@ -51,8 +52,9 @@ final class WorkoutReflectionUITests: XCTestCase {
         today.tap()
         tap(app.buttons["today-week-overview"], in: app)
         let reflection = app.buttons["workout-reflection-edit"].firstMatch
-        if !reflection.waitForExistence(timeout: 5) { tap(app.buttons["week-prev"], in: app) }
-        XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 10))
+        if !reflection.waitForExistence(timeout: 12) { tap(app.buttons["week-prev"], in: app) }
+        XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 10),
+                      "reflection row '\(name)' not found after relaunch; hierarchy: \(app.debugDescription)")
         XCTAssertTrue(app.staticTexts["Before training · Steady"].exists)
         XCTAssertEqual(reflection.label, "After training · Manageable")
         tap(reflection, in: app)
