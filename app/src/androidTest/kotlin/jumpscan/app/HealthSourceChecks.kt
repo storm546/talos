@@ -31,10 +31,14 @@ internal fun healthSourceChecks(test: Instrumentation) {
     val context = test.targetContext
     val accounts = context.getSharedPreferences("account", 0)
     val health = context.getSharedPreferences("health", 0)
-    withTestPreferences(accounts, health, context.guestStarterStore()) {
+    withTestPreferences(accounts, health, context.getSharedPreferences("health-source-guest", 0)) {
         accounts.edit().clear().commit()
-        context.guestStarterStore().edit().clear().commit()
+        context.getSharedPreferences("health-source-guest", 0).edit().clear().commit()
         val guest = checkNotNull(context.healthSourceScope())
+        check(!context.bindHuaweiAuthorization(guest, granted = false))
+        check(!context.huaweiLiveLinked(guest))
+        check(context.bindHuaweiAuthorization(guest, granted = true))
+        check(context.huaweiLiveLinked(guest))
         context.storeHuaweiSessions(guest, parsed)
         context.storeHuaweiSessions(guest, parsed.reversed())
         check(context.savedHuaweiSessions() == parsed)
@@ -42,8 +46,10 @@ internal fun healthSourceChecks(test: Instrumentation) {
         check(context.sourceLinked(guest))
         accounts.edit().putLong("user_id", 710L).putString("server", "http://127.0.0.1:9").putString("token", "fixture").commit()
         val linkedAccount = checkNotNull(context.healthSourceScope())
-        withTestPreferences(context.starterStore()) {
-            context.starterStore().edit().clear().commit()
+        check(!context.huaweiLiveLinked(guest) && !context.huaweiLiveLinked(linkedAccount))
+        check(!context.bindHuaweiAuthorization(guest, granted = true))
+        withTestPreferences(context.scopedProfileStore("health-source")) {
+            context.scopedProfileStore("health-source").edit().clear().commit()
             check(linkedAccount != guest && !context.sourceLinked(guest) && context.savedHuaweiSessions().isEmpty())
             context.storeHuaweiSessions(guest, parsed)
             check(context.savedHuaweiSessions().isEmpty())

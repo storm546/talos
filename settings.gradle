@@ -8,6 +8,12 @@ pluginManagement {
 
 dependencyResolutionManagement {
     repositories {
+        if (providers.gradleProperty('talosHuaweiAppId').isPresent()) {
+            exclusiveContent {
+                forRepository { maven { url = uri('https://developer.huawei.com/repo/') } }
+                filter { includeGroupByRegex 'com\\.huawei(\\..+)?' }
+            }
+        }
         google()
         mavenCentral()
     }

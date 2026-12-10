@@ -72,6 +72,7 @@ class MainActivity : Activity() {
     private var readinessRun = false // the current result is a morning readiness check (SPEC 9)
     private var pendingReadinessScope: String? = null
     private var nudges: NudgeStream? = null
+    internal var huaweiLiveRequestOwner: String? = null
     internal var huaweiImportOwner: String? = null
     internal var healthResult: ((Set<String>) -> Unit)? = null
     internal var healthSteps: Long? = null
@@ -131,6 +132,7 @@ class MainActivity : Activity() {
         val retained = lastNonConfigurationInstance as? RetainedResult
         if (retained != null) { analysis = retained.analysis; uploadedId = retained.uploadedId; test = retained.test; queuedId = retained.queuedId; edits = retained.edits; clientId = retained.clientId; selectedSession = retained.selectedSession; resultSession = retained.resultSession }
         readinessRun = retained?.readinessRun == true
+        huaweiLiveRequestOwner = savedInstanceState?.getString("huawei_live_owner")?.takeIf { it == healthSourceScope() }
         huaweiImportOwner = savedInstanceState?.getString("huawei_import_owner")?.takeIf { it == healthSourceScope() }
         pendingReadinessScope = savedInstanceState?.getString("readiness_capture_scope")?.takeIf { it == diaryScope() }
         lastForm = retained?.form
@@ -254,6 +256,7 @@ class MainActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        huaweiLiveRequestOwner?.let { outState.putString("huawei_live_owner", it) }
         huaweiImportOwner?.let { outState.putString("huawei_import_owner", it) }
         outState.putString("form_exercise", formChoice.exercise)
         outState.putString("form_side", formChoice.side)
@@ -995,6 +998,7 @@ class MainActivity : Activity() {
             return
         }
         if (requestCode in FOOD_REQUESTS) return foodPhotoResult(requestCode, resultCode, data?.data)
+        if (requestCode == HUAWEI_LIVE_REQUEST) return huaweiAuthorizationResult(resultCode, data)
         if (requestCode == HUAWEI_IMPORT_REQUEST) return handleHuaweiFile(resultCode, data?.data)
         if (requestCode == HEALTH_REQUEST) return healthPermissionResult(resultCode, data)
         if (requestCode == FIELD_TOOL_REQUEST) return if (resultCode == RESULT_OK) cameraToolResult(data) else Unit

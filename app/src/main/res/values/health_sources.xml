@@ -30,4 +30,11 @@
     <string name="hs_huawei_minutes">%1$d minutes of activity today · Huawei Health</string>
     <string name="hs_source_steps">%1$d steps today · %2$s</string>
     <string name="hs_permissions">Manage Health Connect sharing</string>
+    <string name="hs_huawei_live_link">Connect Huawei Health</string>
+    <string name="hs_huawei_live_read">Read steps from Huawei Health</string>
+    <string name="hs_huawei_live_stop">Stop reading Huawei steps here</string>
+    <string name="hs_huawei_live_note">Huawei will ask permission to read today’s steps for this profile. You can stop reading here, or withdraw permission in Huawei Health.</string>
+    <string name="hs_huawei_live_denied">Huawei did not grant step access. You can try again or import an export.</string>
+    <string name="hs_huawei_live_error">Huawei Health could not share steps. Check HMS Core, Huawei Health, your region and the app’s step permission.</string>
+    <string name="hs_huawei_live_empty">Huawei Health has no step total for today.</string>
 </resources>

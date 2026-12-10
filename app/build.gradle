@@ -3,6 +3,12 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+// Only a Huawei-registered distribution includes Health Kit. The public file-import route needs no vendor account.
+def huaweiAppId = providers.gradleProperty('talosHuaweiAppId').orNull
+if (huaweiAppId != null && !(huaweiAppId ==~ /[1-9][0-9]{5,15}/)) {
+    throw new GradleException('talosHuaweiAppId must be the numeric app ID assigned by AppGallery Connect.')
+}
+
 def keystorePath = providers.gradleProperty('jumpscanKeystore').orNull
 def keystoreProperties = new Properties()
 if (keystorePath != null) {
@@ -12,7 +18,9 @@ if (keystorePath != null) {
 android {
     namespace 'jumpscan.app'
     compileSdk 35
+    sourceSets.main.java.srcDir(huaweiAppId ? 'src/huaweiRegistered/kotlin' : 'src/huaweiUnregistered/kotlin')
     defaultConfig {
+        manifestPlaceholders.talosHuaweiAppId = huaweiAppId ?: '0'
         applicationId 'jumpscan.app'
         minSdk 26
         targetSdk 35
@@ -47,6 +55,7 @@ android {
 }
 
 dependencies {
+    if (huaweiAppId) implementation 'com.huawei.hms:health:6.11.0.303'
     implementation project(':core')
     // Debug builds retain x86_64 libraries for the emulator.
     implementation 'com.google.mediapipe:tasks-vision:1.2.3'

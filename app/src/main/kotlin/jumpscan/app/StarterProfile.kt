@@ -16,18 +16,20 @@ private fun Context.starterGuest() =
 
 internal fun Context.guestStarterStore(): SharedPreferences = getSharedPreferences("starter-guest", Context.MODE_PRIVATE)
 
-internal fun Context.starterStore(): SharedPreferences {
+internal fun Context.starterStore(): SharedPreferences = scopedProfileStore("starter")
+
+internal fun Context.scopedProfileStore(namespace: String): SharedPreferences {
     val account = todayAccount()
     val key = when {
         account != null && account.id > 0 -> "${account.server}\n${account.id}"
-        starterGuest() -> return guestStarterStore()
+        starterGuest() -> return getSharedPreferences("$namespace-guest", Context.MODE_PRIVATE)
         // Old sign-ins without an identity must never share answers with a guest or another account.
         else -> "unverified\n" + getSharedPreferences("account", Context.MODE_PRIVATE).getString("token", "")
     }
     // Same server and athlete scope as bodyScope(), available to activity and application contexts.
     val scope = MessageDigest.getInstance("SHA-256").digest(key.toByteArray())
         .joinToString("") { "%02x".format(it) }.take(32)
-    return getSharedPreferences("starter-$scope", Context.MODE_PRIVATE)
+    return getSharedPreferences("$namespace-$scope", Context.MODE_PRIVATE)
 }
 
 private fun Context.clubMinor(): Boolean = todayAccount()?.id?.let { it > 0 } == true &&

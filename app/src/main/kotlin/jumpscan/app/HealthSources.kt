@@ -24,7 +24,7 @@ internal fun Context.healthSourceScope(): String? {
 internal fun Context.sourceLinked(scope: String?) = scope != null && scope == healthSourceScope() &&
     getSharedPreferences("health", Context.MODE_PRIVATE).getString(HEALTH_OWNER, null) == scope
 
-internal fun Context.healthPublisher(): String? = starterStore().getString("health.publisher", null)
+internal fun Context.healthPublisher(): String? = scopedProfileStore("health-source").getString("health.publisher", null)
     ?.takeIf { it == SAMSUNG_HEALTH || it == MI_FITNESS }
 
 internal fun Context.healthPublisherLabel(packageName: String): String = when (packageName) {
@@ -43,10 +43,10 @@ internal fun MainActivity.healthSourceControls(parent: LinearLayout) {
     if (healthSourceScope() != PERSONAL_HEALTH) return
     val summary = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     parent.addView(summary)
-    val profile = starterStore()
+    val profile = scopedProfileStore("health-source")
     val health = getSharedPreferences("health", Context.MODE_PRIVATE)
     val changes = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == null || key in setOf(HUAWEI_HISTORY, "health.publisher", HEALTH_OWNER)) personalHealthSummary(summary)
+        if (key == null || key in setOf(HUAWEI_HISTORY, "health.publisher", HEALTH_OWNER, HUAWEI_LIVE_OWNER)) personalHealthSummary(summary)
     }
     // A selection, import or unlink in the sheet updates the still-visible Today screen immediately.
     summary.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
@@ -73,6 +73,7 @@ private fun MainActivity.personalHealthSummary(summary: LinearLayout) {
     val day = java.time.LocalDate.now()
     val minutes = savedHuaweiSessions().filter { it.start.atZone(ZoneId.systemDefault()).toLocalDate() == day }.sumOf { it.minutes }
     if (minutes > 0) text(getString(R.string.hs_huawei_minutes, minutes), 14, parent = summary)
+    huaweiTodaySteps(summary, PERSONAL_HEALTH)
     if (!sourceLinked(PERSONAL_HEALTH) || healthStatus() != HealthConnectClient.SDK_AVAILABLE) return
     val publisher = healthPublisher()
     val value = text("", 14, parent = summary).apply { visibility = android.view.View.GONE }
@@ -98,7 +99,7 @@ private fun MainActivity.healthSourceSheet(scope: String) {
             val label = source?.let(::healthPublisherLabel) ?: getString(R.string.hs_all)
             button(label, parent = panel, look = if (selected == source) ActionTone.TONAL else ActionTone.TEXT) {
                 if (healthSourceScope() == scope) {
-                    starterStore().edit().putString("health.publisher", source).apply()
+                    scopedProfileStore("health-source").edit().putString("health.publisher", source).apply()
                     healthSteps = null
                     dialog.dismiss()
                     healthSourceSheet(scope)
@@ -131,6 +132,7 @@ private fun MainActivity.healthSourceSheet(scope: String) {
         if (sourceLinked(scope)) button(getString(R.string.hc_unlink), parent = panel, look = ActionTone.TEXT) {
             if (healthSourceScope() == scope) { unlinkHealth(); healthSteps = null; dialog.dismiss(); healthSourceSheet(scope) }
         }
+        huaweiLiveControls(panel, scope) { dialog.dismiss() }
         text(getString(R.string.hs_huawei_hint), 14, parent = panel)
         button(getString(R.string.hs_huawei_open), parent = panel) {
             if (healthSourceScope() != scope) return@button
@@ -213,7 +215,7 @@ internal fun MainActivity.handleHuaweiFile(resultCode: Int, uri: Uri?) {
 }
 
 internal fun Context.savedHuaweiSessions(): List<HuaweiSession> {
-    val rows = runCatching { JSONArray(starterStore().getString(HUAWEI_HISTORY, "[]")) }.getOrNull() ?: return emptyList()
+    val rows = runCatching { JSONArray(scopedProfileStore("health-source").getString(HUAWEI_HISTORY, "[]")) }.getOrNull() ?: return emptyList()
     val now = Instant.now()
     return (0 until rows.length()).mapNotNull { i ->
         val row = rows.optJSONObject(i) ?: return@mapNotNull null
@@ -224,7 +226,7 @@ internal fun Context.savedHuaweiSessions(): List<HuaweiSession> {
 internal fun Context.storeHuaweiSessions(scope: String, records: List<HuaweiSession>) {
     if (scope != healthSourceScope()) return
     val newest = (records + savedHuaweiSessions()).distinctBy { it.start }.sortedByDescending { it.start }.take(HUAWEI_PREVIEW_LIMIT)
-    starterStore().edit().putString(HUAWEI_HISTORY, JSONArray(newest.map { it.json() }).toString()).apply()
+    scopedProfileStore("health-source").edit().putString(HUAWEI_HISTORY, JSONArray(newest.map { it.json() }).toString()).apply()
 }
 
 private fun MainActivity.reviewHuawei(scope: String, records: List<HuaweiSession>, saved: Boolean) {
@@ -240,7 +242,7 @@ private fun MainActivity.reviewHuawei(scope: String, records: List<HuaweiSession
         if (saved) button(getString(R.string.hs_forget), parent = panel, look = ActionTone.TEXT) {
             bottomSheet(getString(R.string.hs_forget)) { confirm, box ->
                 button(getString(R.string.hs_forget_confirm), parent = box) {
-                    if (scope == healthSourceScope()) starterStore().edit().remove(HUAWEI_HISTORY).apply()
+                    if (scope == healthSourceScope()) scopedProfileStore("health-source").edit().remove(HUAWEI_HISTORY).apply()
                     confirm.dismiss(); dialog.dismiss()
                 }
             }

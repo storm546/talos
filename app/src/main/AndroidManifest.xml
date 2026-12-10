@@ -30,6 +30,7 @@
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false" android:usesCleartextTraffic="false"
         android:supportsRtl="true">
+        <meta-data android:name="com.huawei.hms.client.appid" android:value="appid=${talosHuaweiAppId}" />
         <provider android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.diagnostic-files"
             android:exported="false" android:grantUriPermissions="true">

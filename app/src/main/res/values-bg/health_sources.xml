@@ -30,4 +30,11 @@
     <string name="hs_huawei_minutes">%1$d минути активност днес · Huawei Health</string>
     <string name="hs_source_steps">%1$d стъпки днес · %2$s</string>
     <string name="hs_permissions">Управление на споделянето с Health Connect</string>
+    <string name="hs_huawei_live_link">Свържи Huawei Health</string>
+    <string name="hs_huawei_live_read">Покажи стъпките от Huawei Health</string>
+    <string name="hs_huawei_live_stop">Спри четенето на стъпки от Huawei тук</string>
+    <string name="hs_huawei_live_note">Huawei ще поиска разрешение за четене на днешните стъпки за този профил. Можеш да спреш четенето тук или да оттеглиш разрешението в Huawei Health.</string>
+    <string name="hs_huawei_live_denied">Huawei не предостави достъп до стъпките. Можеш да опиташ пак или да импортираш файл.</string>
+    <string name="hs_huawei_live_error">Huawei Health не успя да сподели стъпките. Провери HMS Core, Huawei Health, региона си и разрешението за стъпки.</string>
+    <string name="hs_huawei_live_empty">В Huawei Health няма данни за броя на стъпките днес.</string>
 </resources>
