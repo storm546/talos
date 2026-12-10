@@ -79,8 +79,9 @@ struct AuthenticatedFixture {
                 try Self.dismissPasswordPrompt(in: app)
                 return
             }
-            let stillFixture = (app.textFields["Club server URL"].value as? String) == server
-            if !retriedTransientFailure, stillFixture, transientFailure.exists, submit.isEnabled {
+            // The server URL was verified before the first submit and is never edited, so the resubmit does not
+            // re-read that field. Once the sheet has closed, the field is gone and reading it fails the test.
+            if !retriedTransientFailure, signInScreen.exists, transientFailure.exists, submit.isEnabled {
                 retriedTransientFailure = true
                 if !submit.isHittable { app.swipeUp() }
                 try tap(submit)
