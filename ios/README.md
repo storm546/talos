@@ -7,7 +7,7 @@ The native iPhone and iPad port targets iOS 17 and later. Its parity baseline in
 Run these commands from `ios/`.
 
 ```sh
-./check.sh --static              # Swift type names, localizations, fixture discovery and shell syntax
+./check.sh --static              # Swift type names, localizations, XCTestCase name and dynamic localization guards, fixture discovery and shell syntax
 ./check.sh --static --fix        # Repair missing TalosCore imports and string terminators
 ./check.sh                       # Add Swift syntax, route type checking and package tests
 ./test-simulator.sh --compile    # On a Mac, compile the app and both XCTest targets

@@ -108,8 +108,13 @@ Status from the source and recent commits. None of it has run on a signed device
 - The feedback/week journey passed in [CI run 48489676610](https://github.com/storm546/talos/actions/runs/48489676610).
 - The reflection test passed alone in [CI run 48498726139](https://github.com/storm546/talos/actions/runs/48498726139). That run failed the weight and minor checks, so the full run is not a pass.
 - The unsigned iPhone Release build passed in [CI run 48453053006](https://github.com/storm546/talos/actions/runs/48453053006).
-- The next focused candidate, [CI run 48505852747](https://github.com/storm546/talos/actions/runs/48505852747), was pending when this evidence was recorded. It has not passed.
-- Native data erasure remains a draft and is not part of the current shipped result.
+- Thirteen preflight checks guard `XCTestCase.name` declarations and dynamic localization keys.
+- The minor-age simulator test passed in [CI run 48505852747](https://github.com/storm546/talos/actions/runs/48505852747). That run as a whole failed because the weigh-in and adult consent tests failed there.
+- The manual weigh-in was saved and refetched, and it passed in [CI run 48514588206](https://github.com/storm546/talos/actions/runs/48514588206).
+- The adult condition still needs a passing explicit consent end-to-end test. It failed in CI run 48514588206.
+- The erasure candidate server suite passed 801 tests with 5 skipped.
+- The candidate app compiled through the simulator test stage in [CI run 48515933408](https://github.com/storm546/talos/actions/runs/48515933408). Its runtime remains pending.
+- Native data erasure remains a draft and is not part of the current result.
 - Physical signed iPhone and Apple Watch validation remains open.
 
 1. **Algorithm parity.** Run the JVM suite with `./gradlew --no-daemon :core:test`. Use `JumpAnalyzerTest`, `ManualEdgesTest`, `LearnedPolicyValidationTest`, `BenchmarkTest`, `FormAnalyzerTest`, `FormStreamTest`, `FieldTestsTest`, `GymMathTest`, `MuscleLoadTest`, and `NightHeartRateTest` as comparison cases against the iOS-linked code. Replay available public resources under `core/src/test/resources`, including learned front/side and negative clips, from both targets. Run applicable external reference clips separately with their documented provenance. Compare numeric tolerances, timestamps, quality flags and false positives. Compare prerecorded inputs to the full live and import paths separately from the identical-landmark checks.
