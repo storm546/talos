@@ -27,8 +27,8 @@ struct StarterConditionMatchingView: View {
     let canWrite: Bool
 
     @State private var note = ""
+    /// Non-nil while the consent rows are shown; holds the exact note the user is agreeing to send.
     @State private var consentNote: String?
-    @State private var confirming = false
     @State private var phase = Phase.idle
     @State private var matches: [StarterTopic] = []
     @State private var picked: Set<StarterTopic> = []
@@ -76,10 +76,18 @@ struct StarterConditionMatchingView: View {
                         // Resign the note field so the keyboard never sits over the consent dialog.
                         noteFocused = false
                         consentNote = trimmedNote
-                        confirming = true
                     } label: { matchText("match.find") }
                         .disabled(trimmedNote.isEmpty || phase == .loading)
                         .accessibilityIdentifier("starter-preferences-condition-find")
+                    if consentNote != nil {
+                        matchText("match.consent.title")
+                        matchText("match.consent.message")
+                        Button { startMatch() } label: { matchText("match.consent.send") }
+                            .accessibilityIdentifier("starter-preferences-condition-consent-send")
+                        // Cancel keeps the typed note so the user can edit or send it later.
+                        Button { consentNote = nil } label: { matchText("prefs.cancel") }
+                            .accessibilityIdentifier("starter-preferences-condition-consent-cancel")
+                    }
                     status
                     Button(role: .cancel) { invalidate(clearNote: true) } label: { matchText("match.dismiss") }
                         .accessibilityIdentifier("starter-preferences-condition-dismiss")
@@ -93,13 +101,6 @@ struct StarterConditionMatchingView: View {
         }
         .onChange(of: account.sessionID) { invalidate(clearNote: true) }
         .onDisappear { invalidate(clearNote: true) }
-        .confirmationDialog(Text("match.consent.title", tableName: "StarterPreferences"),
-                            isPresented: $confirming, titleVisibility: .visible) {
-            Button { startMatch() } label: { matchText("match.consent.send") }
-            Button(role: .cancel) { consentNote = nil } label: { matchText("prefs.cancel") }
-        } message: {
-            matchText("match.consent.message")
-        }
     }
 
     @ViewBuilder

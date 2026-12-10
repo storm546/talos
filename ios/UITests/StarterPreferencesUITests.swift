@@ -140,15 +140,19 @@ final class StarterPreferencesUITests: XCTestCase {
         try reveal(find, in: app)
         try tap(find)
 
-        // Cancelling consent must leave the note unsent and show no suggestions.
-        let cancel = app.buttons["Cancel"].firstMatch
+        // Cancelling consent must leave the note unsent, keep it in the field, and show no suggestions.
+        let cancel = app.buttons["starter-preferences-condition-consent-cancel"]
+        try reveal(cancel, in: app)
         try tap(cancel)
         XCTAssertFalse(suggestion.waitForExistence(timeout: 2), "Cancelled consent must not show suggestions.")
         XCTAssertFalse(review.exists, "Cancelled consent must not show the review prompt.")
+        XCTAssertFalse(cancel.exists, "Cancelled consent must close the consent rows.")
 
         // Confirming the same note produces the known catalogue suggestion from the fixture.
+        try reveal(find, in: app)
         try tap(find)
-        let send = app.buttons["Send note"].firstMatch
+        let send = app.buttons["starter-preferences-condition-consent-send"]
+        try reveal(send, in: app)
         try tap(send)
         XCTAssertTrue(suggestion.waitForExistence(timeout: 15), "The fixture suggestion must appear after consent.")
         try reveal(suggestion, in: app, centered: true)
