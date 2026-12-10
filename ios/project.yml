@@ -1,0 +1,142 @@
+name: Talos
+options:
+  bundleIdPrefix: cloud.stormlabs.talos
+  deploymentTarget:
+    iOS: "17.0"
+  developmentLanguage: en
+  knownRegions: [en, bg]
+packages:
+  TalosCore:
+    path: .
+  MediaPipeTasks:
+    url: https://github.com/google-ai-edge/mediapipe.git
+    revision: 1b9800ed7baddd397b888eaaaf0c841fe0358241
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+targets:
+  Talos:
+    type: application
+    platform: iOS
+    sources:
+      - Talos
+      - path: ../app/src/main/assets/pose_landmarker_heavy.task
+        buildPhase: resources
+      - path: ../app/src/main/assets/pose_landmarker_lite.task
+        buildPhase: resources
+      - path: ../app/src/main/assets/exercise-guides.json
+        buildPhase: resources
+      - path: ../app/src/main/assets/body/male-front.json
+        buildPhase: resources
+      - path: ../app/src/main/assets/body/male-back.json
+        buildPhase: resources
+      - path: ../app/src/main/assets/body/female-front.json
+        buildPhase: resources
+      - path: ../app/src/main/assets/body/female-back.json
+        buildPhase: resources
+    dependencies:
+      - package: TalosCore
+        product: TalosCore
+      - package: MediaPipeTasks
+        product: MediaPipeTasksVision
+      - sdk: HealthKit.framework
+      - target: TodayWidget
+        embed: true
+      - framework: MovementCore/build/XCFrameworks/release/TalosMovement.xcframework
+        embed: true
+    info:
+      path: build/TalosInfo.plist
+      properties:
+        UIBackgroundModes: [location]
+        CFBundleURLTypes:
+          - CFBundleTypeRole: Editor
+            CFBundleURLName: cloud.stormlabs.talos.tool
+            CFBundleURLSchemes: [talos]
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: cloud.stormlabs.talos.tool.checkin
+            UIApplicationShortcutItemTitle: shortcut.checkin
+            UIApplicationShortcutItemIconSymbolName: list.bullet.clipboard
+          - UIApplicationShortcutItemType: cloud.stormlabs.talos.tool.workout
+            UIApplicationShortcutItemTitle: shortcut.workout
+            UIApplicationShortcutItemIconSymbolName: dumbbell
+          - UIApplicationShortcutItemType: cloud.stormlabs.talos.tool.scan_food
+            UIApplicationShortcutItemTitle: shortcut.scan_food
+            UIApplicationShortcutItemIconSymbolName: barcode.viewfinder
+          - UIApplicationShortcutItemType: cloud.stormlabs.talos.tool.timer
+            UIApplicationShortcutItemTitle: shortcut.timer
+            UIApplicationShortcutItemIconSymbolName: timer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cloud.stormlabs.talos.ios
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) TALOS_CAMERA"
+        MARKETING_VERSION: "1.4.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Talos
+        INFOPLIST_KEY_NSCameraUsageDescription: Talos uses the camera for food scans, jump recordings, exercise form, and progress photos on this device.
+        INFOPLIST_KEY_NSHealthShareUsageDescription: Talos can show recent activity and recovery readings from Apple Health for you to review.
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Talos uses your location to measure outdoor workouts, including while the screen is locked, and to find food stores when you ask.
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        CODE_SIGN_ENTITLEMENTS: Talos/Talos.entitlements
+    scheme:
+      gatherCoverageData: false
+      testTargets:
+        - TalosAppTests
+        - TalosUITests
+  TodayWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - TodayWidget
+    dependencies:
+      - package: TalosCore
+        product: TalosCore
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    info:
+      path: build/TodayWidgetInfo.plist
+      properties:
+        CFBundleDisplayName: Talos
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cloud.stormlabs.talos.ios.widget
+        GENERATE_INFOPLIST_FILE: YES
+        MARKETING_VERSION: "1.4.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SKIP_INSTALL: YES
+        CODE_SIGN_ENTITLEMENTS: TodayWidget/TodayWidget.entitlements
+  TalosAppTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - AppTests
+      - path: ../app/src/androidTest/assets/reordered.mp4
+        buildPhase: resources
+      - path: ../app/src/androidTest/assets/slowmotion.mp4
+        buildPhase: resources
+      - path: Fixtures/twente-cmj-front.mp4
+        buildPhase: resources
+    dependencies:
+      - target: Talos
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cloud.stormlabs.talos.ios.apptests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Talos.app/Talos"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+  TalosUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Talos
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cloud.stormlabs.talos.ios.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Talos

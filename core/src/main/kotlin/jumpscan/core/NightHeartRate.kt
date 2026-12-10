@@ -21,6 +21,6 @@ object NightHeartRate {
             val mean = window.sumOf { it.second } / window.size
             if (lowest == null || mean < lowest) lowest = mean
         }
-        return lowest?.let { Math.round(it).toInt() }
+        return lowest?.let { coreRound(it).toInt() }
     }
 }

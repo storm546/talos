@@ -1,0 +1,7 @@
+"clubTest.title" = "Club test sessions";
+"clubTest.empty" = "No upcoming club test sessions.";
+"clubTest.loading" = "Loading club test sessions";
+"clubTest.failed" = "Could not load club test sessions.";
+"clubTest.cancelled" = "Cancelled";
+"clubTest.progress %lld %lld" = "Jumps saved: %1$lld of %2$lld";
+"clubTest.unavailable" = "This club session is unavailable. You can still save the jump to your own history.";

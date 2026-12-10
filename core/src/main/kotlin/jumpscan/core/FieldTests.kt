@@ -17,9 +17,9 @@ private fun fieldJson(fields: List<Pair<String, Any?>>): String = fields.joinToS
     "\"$key\":" + when (value) {
         null -> "null"
         is String -> "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
-        is Double -> { require(value.isFinite()); (Math.round(value * 100) / 100.0).toString() }
+        is Double -> { require(value.isFinite()); (coreRound(value * 100) / 100.0).toString() }
         is List<*> -> value.joinToString(",", "[", "]") { item ->
-            if (item is String) "\"$item\"" else (Math.round((item as Double) * 100) / 100.0).toString() }
+            if (item is String) "\"$item\"" else (coreRound((item as Double) * 100) / 100.0).toString() }
         else -> value.toString()
     }
 }
@@ -301,7 +301,7 @@ object LineCrossing {
      */
     fun tonePresentedNs(framePosition: Long, presentedNs: Long, toneFrame: Long, sampleRate: Int, clockOffsetNs: Long = 0): Long {
         require(sampleRate > 0)
-        return presentedNs + Math.round((toneFrame - framePosition) * 1e9 / sampleRate) + clockOffsetNs
+        return presentedNs + coreRound((toneFrame - framePosition) * 1e9 / sampleRate) + clockOffsetNs
     }
 
     /** Timing resolution: the median frame interval in ms. */

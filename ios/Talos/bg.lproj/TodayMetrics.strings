@@ -1,0 +1,11 @@
+"todayMetrics.records" = "Скорошни рекорди";
+"todayMetrics.noRecords" = "Няма нови рекорди тази седмица.";
+"todayMetrics.record" = "Рекорд";
+"todayMetrics.body" = "Телесни мазнини";
+"todayMetrics.technique" = "Последна техника";
+"todayMetrics.reps %lld" = "%lld повторения";
+"todayMetrics.holdSeconds %@" = "%@ с задържане";
+"todayMetrics.noReading" = "Няма измерване";
+"todayMetrics.notes %lld" = "Бележки: %lld";
+"todayMetrics.consistency" = "Постоянство";
+"todayMetrics.noConsistency" = "Започва с първия ти check-in или тренировка.";

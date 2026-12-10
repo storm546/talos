@@ -27,6 +27,7 @@ from . import training_nutrition as tn
 from .exercise_guides import GUIDES
 from .exercise_catalogue import LIBRARY, DEFAULTS as EXERCISE_COLUMNS, Equipment, Measure, Muscle, db_values, exercise_json
 from .weight_trend import daily_trend
+from . import offline_receipts
 from .input_bounds import Offset, SQLITE_MAX, SqlitePath
 
 FOODS_CSV = Path(__file__).with_name("data") / "foods.csv"
@@ -1450,6 +1451,7 @@ def install(app, h):
         need_consent(user, "meals")
         entry = body if isinstance(body, FoodEntry) else FoodEntry.model_validate(body.model_dump())
         if emit is not None and entry.client_id is not None:
+            offline_receipts.accept(db, user["id"], "food_logs", entry.client_id)
             previous = db.execute("SELECT id FROM food_logs WHERE athlete_id = ? AND client_id = ?",
                                   (user["id"], entry.client_id)).fetchone()
             if previous is not None:
@@ -1484,6 +1486,13 @@ def install(app, h):
             audit(db, user["id"], "food_logs_batch", user["id"], {"count": len(rows)})
             return rows
 
+    def copied_food_log_ids(db, athlete_id, copy_id):
+        # The range uses the client ID index. The parser excludes unrelated IDs sharing that prefix.
+        rows = db.execute(
+            "SELECT id, client_id FROM food_logs WHERE athlete_id = ? AND client_id >= ? AND client_id < ? ORDER BY id",
+            (athlete_id, copy_id + ":", copy_id + ";"))
+        return (row["id"] for row in rows if offline_receipts.food_copy_id(row["client_id"]) == copy_id)
+
     @app.post("/api/food-logs/copy", status_code=201, dependencies=[Depends(current_user)])
     def copy_food_logs(body: FoodLogCopy, request: Request, db=Depends(get_db)):
         """Copy a day (or one meal) to another day (or meal); a repeated client_id returns the first copy."""
@@ -1491,9 +1500,8 @@ def install(app, h):
             require_role(user, "athlete")
             need_consent(user, "meals")
             if body.client_id is not None:
-                done = [r["id"] for r in db.execute(
-                    "SELECT id FROM food_logs WHERE athlete_id = ? AND client_id >= ? AND client_id < ? ORDER BY id",
-                    (user["id"], body.client_id + ":", body.client_id + ";"))]
+                offline_receipts.accept(db, user["id"], "food_copy", body.client_id)
+                done = list(copied_food_log_ids(db, user["id"], body.client_id))
                 if done:
                     return JSONResponse(status_code=200, content=[log_row(db, user["id"], i) for i in done])
             check_log_day(body.to_day)
@@ -1501,8 +1509,7 @@ def install(app, h):
                 "SELECT id FROM food_logs WHERE athlete_id = ? AND day = ? AND (? IS NULL OR meal = ?) ORDER BY id",
                 (user["id"], body.from_day, body.from_meal, body.from_meal))]
             if not sources:
-                return JSONResponse(status_code=422, content={"detail": "Nothing to copy from that day",
-                                                              "code": "nothing_to_copy"})
+                raise offline_receipts.CodedWriteError(422, "nothing_to_copy", "Nothing to copy from that day")
             created_at = h.now_iso()
             copied = [db.execute(
                 "INSERT INTO food_logs(athlete_id, day, meal, food_id, grams, client_id, created_at, serving_label, "
@@ -1566,13 +1573,23 @@ def install(app, h):
             publish(db, user, "food", log_id, h.now_iso(), emit)
             return log_row(db, user["id"], log_id)
 
-    @app.delete("/api/food-logs/{log_id}", status_code=204)
-    def delete_food_log(log_id: SqlitePath, user=Depends(current_user), db=Depends(get_db)):
-        require_role(user, "athlete")
-        if db.execute("DELETE FROM food_logs WHERE id = ? AND athlete_id = ?", (log_id, user["id"])).rowcount == 0:
-            raise HTTPException(404, "Meal entry not found")
-        audit(db, user["id"], "food_deleted_log", log_id)
-        db.commit()
+    @app.delete("/api/food-logs/{log_id}", status_code=204, dependencies=[Depends(current_user)])
+    def delete_food_log(log_id: SqlitePath, request: Request, db=Depends(get_db)):
+        with h.authorized_write(db, request) as (user, _):
+            require_role(user, "athlete")
+            athlete_id = user["id"]
+            entry = db.execute("SELECT client_id FROM food_logs WHERE id = ? AND athlete_id = ?",
+                               (log_id, athlete_id)).fetchone()
+            if entry is None:
+                raise HTTPException(404, "Meal entry not found")
+            db.execute("DELETE FROM food_logs WHERE id = ? AND athlete_id = ?", (log_id, athlete_id))
+            if (client_id := entry["client_id"]) is not None:
+                offline_receipts.erase(db, athlete_id, "food_logs", client_id)
+                if (copy_id := offline_receipts.food_copy_id(client_id)) and next(
+                    copied_food_log_ids(db, athlete_id, copy_id), None
+                ) is None:
+                    offline_receipts.erase(db, athlete_id, "food_copy", copy_id)
+            audit(db, athlete_id, "food_deleted_log", log_id)
 
     # --- recipes: a recipe is backed by a food (source "recipe") so it is logged like any food ---
 

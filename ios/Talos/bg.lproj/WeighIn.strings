@@ -1,0 +1,17 @@
+"weighIn.title" = "Преглед на теглото";
+"weighIn.appleHealth" = "Измерване от Apple Health";
+"weighIn.source" = "Източник";
+"weighIn.observedAt" = "Измерено на";
+"weighIn.observedWeight" = "Стойност";
+"weighIn.readingKg %@" = "%@ кг";
+"weighIn.date" = "Дата в дневника";
+"weighIn.weight" = "Телесно тегло (кг)";
+"weighIn.manualOtherDate" = "Измерването от Apple Health попълва датата на измерване. Въведете тегло за тази дата.";
+"weighIn.save" = "Запазете теглото";
+"weighIn.saveDetail" = "Клубът Ви получава датата и теглото. Запазването заменя предишния запис за тази дата.";
+"weighIn.saved" = "Теглото е запазено";
+"weighIn.done" = "Готово";
+"weighIn.invalidWeight" = "Въведете тегло от 20 до 400 кг.";
+"weighIn.invalidDate" = "Изберете скорошна дата, която клубният сървър приема.";
+"weighIn.forbidden" = "Клубът не разреши записа. Обърнете се към треньора си, ако липсва съгласие.";
+"weighIn.unconfirmed" = "Клубът не е потвърдил записа. Проверете записа, преди да опитате отново.";

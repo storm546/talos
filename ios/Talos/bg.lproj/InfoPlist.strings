@@ -1,0 +1,8 @@
+"CFBundleDisplayName" = "Talos";
+"NSHealthShareUsageDescription" = "Talos може да Ви покаже последните данни за активност и възстановяване от Apple Health.";
+"NSCameraUsageDescription" = "Talos използва камерата за сканиране на храни, запис на скокове, анализ на техниката и снимки на напредъка на това устройство.";
+"shortcut.checkin" = "Самочувствие";
+"shortcut.workout" = "Тренировка";
+"shortcut.scan_food" = "Сканирайте храна";
+"shortcut.timer" = "Интервален таймер";
+"NSLocationWhenInUseUsageDescription" = "Talos използва местоположението Ви, за да измерва тренировки на открито, включително при заключен екран, и за да намира хранителни магазини, когато поискате.";

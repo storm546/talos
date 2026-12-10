@@ -1,0 +1,3 @@
+"todayCache.saved %@" = "Запазено в %@";
+"todayCache.updated %@" = "Обновено в %@";
+"todayCache.offline %@" = "Данните не можаха да се обновят. Показани са данните от %@.";

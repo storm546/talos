@@ -14,10 +14,9 @@ internal object LearnedFlight {
     private val layers: List<Layer>
 
     init {
-        val tokens = requireNotNull(javaClass.getResourceAsStream("/jumpscan/core/airborne-v1.txt"))
-            .bufferedReader().use { reader -> reader.readLines().flatMap {
-                it.substringBefore('#').trim().split(Regex("\\s+")).filter(String::isNotEmpty)
-            } }.iterator()
+        val tokens = readCoreAsset("jumpscan/core/airborne-v1.txt").lineSequence().flatMap {
+            it.substringBefore('#').trim().split(Regex("\\s+")).filter(String::isNotEmpty)
+        }.iterator()
         require(tokens.next() == "jumpscan-temporal-conv-v1")
         channels = tokens.next().toInt()
         threshold = tokens.next().toDouble()
@@ -64,15 +63,15 @@ internal object LearnedFlight {
         if (frames.size < 2) return null
         if (!fps.isFinite() || fps < 24) return null
         val stepMs = 1000 / if (fps <= 36) fps else 30.0
-        val first = Math.rint(frames.first().tMs / stepMs).toLong()
-        val last = Math.rint(frames.last().tMs / stepMs).toLong()
+        val first = coreRint(frames.first().tMs / stepMs).toLong()
+        val last = coreRint(frames.last().tMs / stepMs).toLong()
         val size = (last - first + 1).toInt()
         if (size < 2) return null
         val times = DoubleArray(size) { (first + it) * stepMs }
         val observed = arrayOfNulls<Frame>(size)
         for (frame in frames) {
             // Ties to even match the reference and keep a half-step observation in only one cell.
-            val i = (Math.rint(frame.tMs / stepMs).toLong() - first).toInt()
+            val i = (coreRint(frame.tMs / stepMs).toLong() - first).toInt()
             if (i !in times.indices || abs(frame.tMs - times[i]) > stepMs / 2 + 1e-9) continue
             val previous = observed[i]
             if (previous == null || abs(frame.tMs - times[i]) < abs(previous.tMs - times[i])) observed[i] = frame

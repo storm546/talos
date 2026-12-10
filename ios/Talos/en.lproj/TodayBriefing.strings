@@ -1,0 +1,10 @@
+"briefing.title" = "Daily briefing";
+"briefing.loading" = "Loading briefing…";
+"briefing.attribution" = "Written by the club’s language model.";
+"briefing.more" = "Read full briefing";
+"briefing.less" = "Show less";
+"briefing.stale" = "Earlier briefing. Today’s data has changed.";
+"briefing.offline" = "Offline. Showing the saved briefing.";
+"briefing.unavailable" = "No briefing is available.";
+"briefing.failed" = "Couldn’t load the briefing.";
+"briefing.retry" = "Refresh briefing";

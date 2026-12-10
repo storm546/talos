@@ -1,0 +1,10 @@
+"starter.food.title" = "Your next meal";
+"starter.food.familiar" = "What is a familiar meal you enjoy and can make or get today? Think about what you have at home, your budget, and any foods you avoid.";
+"starter.food.existing" = "Pick a familiar meal that fits your dietary needs and any plan your care team gave you. If you have a food allergy, check the ingredients with the person preparing it.";
+"starter.food.young" = "If you would like help choosing or preparing a meal, ask a parent, carer or another adult you trust.";
+"starter.food.pick" = "I’ve picked my meal";
+"starter.food.chosen" = "You picked a meal for today.";
+"starter.food.undo" = "Undo my choice";
+"starter.food.untracked" = "You can read the meal guidance below and return to Today whenever you are ready. There is nothing to record.";
+"starter.food.return" = "Return to Today";
+"starter.food.storageError" = "Your meal choice is unavailable. Try again.";

@@ -1,0 +1,207 @@
+name: iOS simulator
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - 'core/src/main/**'
+      - 'core/src/test/resources/**'
+      - 'app/src/main/assets/pose_landmarker_*.task'
+      - 'app/src/main/assets/exercise-guides.json'
+      - 'app/src/main/assets/body/*.json'
+      - 'app/src/androidTest/assets/*.mp4'
+      - 'server/**'
+      - 'gradle/wrapper/**'
+      - 'gradlew'
+      - '.github/workflows/ios.yml'
+  pull_request:
+    paths:
+      - 'ios/**'
+      - 'core/src/main/**'
+      - 'core/src/test/resources/**'
+      - 'app/src/main/assets/pose_landmarker_*.task'
+      - 'app/src/main/assets/exercise-guides.json'
+      - 'app/src/main/assets/body/*.json'
+      - 'app/src/androidTest/assets/*.mp4'
+      - 'server/**'
+      - 'gradle/wrapper/**'
+      - 'gradlew'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: Validation to run
+        type: choice
+        default: full
+        options: [preflight, compile, device, full]
+      only_test:
+        description: Optional comma-separated XCTest paths in Target/Class/testMethod form
+        type: string
+        default: ''
+      personal_team_beta:
+        description: Build the unsigned Personal Team beta IPA without the widget (device stage only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-simulator-${{ github.ref }}-${{ github.event_name }}-${{ inputs.stage || 'full' }}-${{ (github.event_name == 'workflow_dispatch' && inputs.only_test && github.run_id) || 'all' }}
+  cancel-in-progress: true
+
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      auth_fixture: ${{ steps.check.outputs.auth_fixture }}
+      iphone_matrix: ${{ steps.check.outputs.iphone_matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check localization, Swift and fixture integrity
+        id: check
+        env:
+          TALOS_ONLY_TESTING: ${{ inputs.only_test }}
+          TALOS_CI_SHARD_FULL: ${{ (github.event_name != 'workflow_dispatch' || (inputs.stage == 'full' && !inputs.only_test)) && '1' || '' }}
+        run: ./ios/check.sh
+
+  iphone:
+    name: ${{ matrix.label }}
+    needs: preflight
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.stage != 'preflight' }}
+    runs-on: macos-26
+    timeout-minutes: ${{ fromJSON((github.event_name != 'workflow_dispatch' || inputs.stage == 'full') && !inputs.only_test && '90' || '55') }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.preflight.outputs.iphone_matrix) }}
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      TALOS_RUN_FULL: ${{ github.event_name != 'workflow_dispatch' || inputs.stage == 'full' }}
+      TALOS_AUTH_FIXTURE: ${{ matrix.auth_fixture }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            gradle/wrapper/gradle-wrapper.properties
+            ios/MovementCore/*.gradle
+      - name: Restore Kotlin/Native toolchain
+        id: konan
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.konan/dependencies
+            ~/.konan/kotlin-native-prebuilt-macos-aarch64-*
+          key: ios-konan-${{ runner.arch }}-xcode-26.4.1-${{ hashFiles('ios/MovementCore/*.gradle') }}
+      - name: Restore movement framework
+        id: movement
+        uses: actions/cache/restore@v4
+        with:
+          path: ios/MovementCore/build/XCFrameworks/release/TalosMovement.xcframework
+          key: ios-movement-${{ runner.arch }}-xcode-26.4.1-${{ hashFiles('ios/MovementCore/*.gradle', 'ios/MovementCore/src/commonMain/**', 'core/src/main/**', 'gradle/wrapper/**', 'gradlew') }}
+      - name: Restore Swift package checkouts and binaries
+        id: packages
+        uses: actions/cache/restore@v4
+        with:
+          path: ios/build/SourcePackages
+          key: ios-packages-${{ runner.arch }}-xcode-26.4.1-${{ hashFiles('ios/project.yml') }}
+      - name: Install XcodeGen
+        run: command -v xcodegen || brew install xcodegen
+      - name: Select a disposable iPhone 17
+        if: inputs.stage != 'device'
+        run: |
+          udid=$(xcrun simctl create Talos-iPhone-17 com.apple.CoreSimulator.SimDeviceType.iPhone-17 com.apple.CoreSimulator.SimRuntime.iOS-26-4)
+          echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
+      - name: ${{ inputs.stage == 'device' && (inputs.personal_team_beta && 'Build unsigned Personal Team beta iPhone release' || 'Build unsigned iPhone release') || 'Compile the app and both XCTest targets' }}
+        id: compile
+        working-directory: ios
+        env:
+          TALOS_BUILD_RESULT: ${{ runner.temp }}/TalosBuild.xcresult
+          TALOS_REUSE_MOVEMENT: ${{ steps.movement.outputs.cache-hit == 'true' && '1' || '0' }}
+          TALOS_DEVICE_ARTIFACT_DIR: ${{ inputs.stage == 'device' && format('{0}/device-artifact', runner.temp) || '' }}
+          TALOS_PERSONAL_TEAM_BETA: ${{ inputs.stage == 'device' && inputs.personal_team_beta && '1' || '' }}
+        run: ./test-simulator.sh ${{ inputs.stage == 'device' && '--device' || '--compile' }}
+      - name: Upload unsigned iPhone IPA
+        if: inputs.stage == 'device' && !inputs.personal_team_beta
+        uses: actions/upload-artifact@v4
+        with:
+          name: Talos-unsigned-ipa
+          path: |
+            ${{ runner.temp }}/device-artifact/Talos-unsigned.ipa
+            ${{ runner.temp }}/device-artifact/Talos-unsigned.ipa.sha256
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload unsigned Personal Team beta IPA
+        if: inputs.stage == 'device' && inputs.personal_team_beta
+        uses: actions/upload-artifact@v4
+        with:
+          name: Talos-personal-team-beta-ipa
+          path: |
+            ${{ runner.temp }}/device-artifact/Talos-personal-team.ipa
+            ${{ runner.temp }}/device-artifact/Talos-personal-team.ipa.sha256
+          if-no-files-found: error
+          retention-days: 7
+      - name: Save movement framework
+        if: ${{ !cancelled() && steps.movement.outputs.cache-hit != 'true' && steps.compile.outputs.movement-ready == '1' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ios/MovementCore/build/XCFrameworks/release/TalosMovement.xcframework
+          key: ${{ steps.movement.outputs.cache-primary-key }}
+      - name: Save Kotlin/Native toolchain
+        if: ${{ !cancelled() && steps.konan.outputs.cache-hit != 'true' && steps.compile.outputs.movement-ready == '1' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.konan/dependencies
+            ~/.konan/kotlin-native-prebuilt-macos-aarch64-*
+          key: ${{ steps.konan.outputs.cache-primary-key }}
+      - name: Save Swift packages
+        if: ${{ !cancelled() && steps.packages.outputs.cache-hit != 'true' && hashFiles('ios/build/SourcePackages/workspace-state.json') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ios/build/SourcePackages
+          key: ${{ steps.packages.outputs.cache-primary-key }}
+      - name: Test the shared movement core
+        if: env.TALOS_RUN_FULL == 'true' && !inputs.only_test && matrix.release_checks
+        working-directory: ios
+        run: ./test-simulator.sh --movement-tests
+      - uses: actions/setup-python@v6
+        if: env.TALOS_RUN_FULL == 'true' && env.TALOS_AUTH_FIXTURE == '1'
+        with:
+          python-version: '3.13'
+      - name: Install fixture server dependencies
+        if: env.TALOS_RUN_FULL == 'true' && env.TALOS_AUTH_FIXTURE == '1'
+        run: python3 -m pip install -r server/requirements.txt
+      - name: Test Talos on iPhone 17
+        if: env.TALOS_RUN_FULL == 'true'
+        timeout-minutes: ${{ inputs.only_test && 25 || 65 }}
+        working-directory: ios
+        env:
+          TALOS_ONLY_TESTING: ${{ matrix.only_test }}
+        run: ./test-simulator.sh --test-built
+      - name: Build unsigned iPhone release
+        if: env.TALOS_RUN_FULL == 'true' && !inputs.only_test && matrix.release_checks
+        working-directory: ios
+        env:
+          TALOS_REUSE_MOVEMENT: '1'
+        run: ./test-simulator.sh --device
+      - name: Keep build and test diagnostics on failure
+        if: failure() && inputs.stage != 'device'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ (github.event_name != 'workflow_dispatch' || (inputs.stage == 'full' && !inputs.only_test)) && format('Talos-simulator-result-{0}', matrix.label) || 'Talos-simulator-result' }}
+          path: |
+            ${{ runner.temp }}/TalosBuild.xcresult
+            ${{ runner.temp }}/Talos.xcresult
+            ${{ runner.temp }}/TalosFixture.log
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Delete the disposable iPhone
+        if: ${{ always() && env.SIMULATOR_UDID != '' }}
+        run: xcrun simctl delete "$SIMULATOR_UDID"

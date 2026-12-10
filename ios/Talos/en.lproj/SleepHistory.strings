@@ -1,0 +1,17 @@
+"sleep.title" = "Sleep";
+"sleep.athleteRequired" = "Sign in as an athlete to see your sleep.";
+"sleep.intro" = "See your time in bed from the bedtime and wake time in your check-ins.";
+"sleep.log" = "Open today’s check-in";
+"sleep.loading" = "Loading sleep history…";
+"sleep.unavailable" = "Sleep history is unavailable. You can still open the check-in.";
+"sleep.retry" = "Retry history";
+"sleep.timeInBed" = "Average time in bed";
+"sleep.weekAverage" = "Last 7 nights";
+"sleep.referenceAverage" = "Previous 28 nights";
+"sleep.nightsLogged %lld %lld" = "Nights with times: %1$lld of %2$lld";
+"sleep.none" = "No entries";
+"sleep.lastWeek" = "Last 7 check-in dates";
+"sleep.duration %lld %lld" = "%1$lld h %2$02lld min";
+"sleep.missing" = "No times recorded";
+"sleep.timeRange %@ %@" = "Bedtime %1$@ · Wake time %2$@";
+"sleep.source" = "History comes from saved check-ins. The original source of the times is unavailable.";

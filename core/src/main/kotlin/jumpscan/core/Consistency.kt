@@ -23,5 +23,5 @@ object Consistency {
         days.foldIndexed(0.0) { index, score, done -> step(frequency(index), score, done) }
 
     /** The score as a whole percentage, as shown beside "12 of the last 14 days". */
-    fun percent(score: Double): Int = Math.round(score * 100).toInt()
+    fun percent(score: Double): Int = coreRound(score * 100).toInt()
 }

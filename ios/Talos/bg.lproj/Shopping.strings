@@ -1,0 +1,13 @@
+"shopping.title" = "Списък за пазаруване";
+"shopping.guest" = "Този списък за гости се пази на устройството. Всеки, който използва Talos като гост тук, може да го вижда и променя.";
+"shopping.local" = "Този списък се пази на устройството във Вашия профил в Talos.";
+"shopping.item" = "Какво да купя";
+"shopping.add" = "Добавете продукт";
+"shopping.empty" = "Списъкът е празен.";
+"shopping.removeChecked" = "Премахнете отметнатите";
+"shopping.retry" = "Опитайте отново";
+"shopping.invalidName" = "Въведете име на продукт.";
+"shopping.nameTooLong %lld" = "Въведете до %lld знака.";
+"shopping.duplicate" = "Този продукт вече е в списъка.";
+"shopping.full %lld" = "Списъкът побира до %lld продукта.";
+"shopping.storageError" = "Списъкът на това устройство не е достъпен.";

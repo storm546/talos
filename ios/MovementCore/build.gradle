@@ -1,0 +1,70 @@
+import groovy.json.JsonOutput
+import java.util.zip.GZIPInputStream
+import org.jetbrains.kotlin.gradle.plugin.mpp.apple.XCFrameworkConfig
+
+plugins {
+    // Kotlin/Native 2.4 supports Xcode 26.4. The Android Gradle project uses its own compiler.
+    id 'org.jetbrains.kotlin.multiplatform' version '2.4.21'
+}
+
+def coreDir = layout.projectDirectory.dir('../../core/src/main')
+def registerAssetReader = { taskName, root, paths, functionName ->
+    def output = layout.buildDirectory.dir("generated/${taskName}")
+    def task = tasks.register(taskName) {
+        inputs.files(paths.collect { root.file(it) }).withPathSensitivity(PathSensitivity.RELATIVE)
+        outputs.dir(output)
+        doLast {
+            def source = output.get().file("${functionName}.kt").asFile
+            source.parentFile.mkdirs()
+            source.withWriter('UTF-8') { writer ->
+                writer.println('package jumpscan.core')
+                writer.println("internal fun ${functionName}(path: String): String = when (path) {")
+                paths.each { path ->
+                    writer.println("    ${JsonOutput.toJson(path)} -> listOf(")
+                    def asset = root.file(path).asFile
+                    def contents = path.endsWith('.gz') ?
+                        asset.withInputStream { input -> new GZIPInputStream(input).getText('UTF-8') } :
+                        asset.getText('UTF-8')
+                    contents.toList().collate(4000).each { chunk ->
+                        def literal = JsonOutput.toJson(chunk.join()).replace('$', '\\$')
+                        writer.println("        ${literal},")
+                    }
+                    writer.println('    ).joinToString("")')
+                }
+                writer.println('    else -> error("Unknown asset: $path")')
+                writer.println('}')
+            }
+        }
+    }
+    files(output).builtBy(task)
+}
+def coreAssets = registerAssetReader('embedCoreAssets', coreDir.dir('resources'),
+    ['form_exercises.json', 'jumpscan/core/airborne-v1.txt'], 'readCoreAsset')
+def referenceClips = registerAssetReader('embedReferenceClips', layout.projectDirectory.dir('../../core/src/test/resources'),
+    ['learned/twente-front.txt', 'learned/twente-side.txt', 'learned/webcam.txt', 'squat_jumps_one_person.csv.gz'], 'readReferenceClip')
+
+kotlin {
+    jvmToolchain(17)
+    jvm()
+
+    def framework = new XCFrameworkConfig(project, 'TalosMovement')
+    [iosArm64(), iosSimulatorArm64(), iosX64()].each { appleTarget ->
+        appleTarget.binaries.framework {
+            baseName = 'TalosMovement'
+            isStatic = false
+            framework.add(it)
+        }
+    }
+
+    sourceSets {
+        commonMain {
+            kotlin.srcDir(coreDir.dir('kotlin'))
+            kotlin.exclude('**/Batch.kt', '**/FormBatch.kt', '**/JvmCorePlatform.kt')
+            kotlin.srcDir(coreAssets)
+        }
+        commonTest {
+            kotlin.srcDir(referenceClips)
+            dependencies { implementation 'org.jetbrains.kotlin:kotlin-test:2.4.21' }
+        }
+    }
+}

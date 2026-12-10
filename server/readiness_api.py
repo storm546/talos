@@ -21,7 +21,7 @@ from fastapi import Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import assistant_api, readiness as r
+from . import assistant_api, offline_receipts, readiness as r
 from .input_bounds import SQLITE_MAX, SqlitePath
 
 SESSION_KINDS = ("practice", "gym", "match", "conditioning", "other")
@@ -150,6 +150,10 @@ def days_between(first, last):
 
 # --- data for one athlete ---
 
+# Legacy uploads have only a receipt date. Explicitly unknown observations never fill a readiness day.
+JUMP_DAY = "CASE WHEN observation_source IS NULL THEN substr(created_at, 1, 10) ELSE observed_local_day END"
+
+
 def athlete_data(db, athlete_id, first, last):
     """Check-ins by day and readiness jumps (valid trials by day in order, and excluded counts) in [first, last]."""
     checkins = {row["day"]: dict(row) for row in db.execute(
@@ -157,10 +161,11 @@ def athlete_data(db, athlete_id, first, last):
         (athlete_id, first.isoformat(), last.isoformat()))}
     trials, excluded = {}, {}
     for row in db.execute(
-            "SELECT created_at, metrics FROM jumps WHERE athlete_id = ? AND json_extract(metrics, '$.test') = 'readiness' "
-            "AND created_at >= ? AND created_at < ? ORDER BY created_at, id",
-            (athlete_id, first.isoformat(), (last + timedelta(days=1)).isoformat())):
-        metrics, day = json.loads(row["metrics"]), row["created_at"][:10]
+            f"SELECT {JUMP_DAY} AS day, metrics FROM jumps "
+            "WHERE athlete_id = ? AND json_extract(metrics, '$.test') = 'readiness' "
+            f"AND ({JUMP_DAY}) BETWEEN ? AND ? ORDER BY day, julianday(coalesce(observed_at, created_at)), id",
+            (athlete_id, first.isoformat(), last.isoformat())):
+        metrics, day = json.loads(row["metrics"]), row["day"]
         if metrics.get("warnings") or not metrics.get("jump_height_cm"):
             excluded[day] = excluded.get(day, 0) + 1  # uncertain results are left out and counted (SPEC 9)
         else:
@@ -361,14 +366,15 @@ def install(app, h):
         h.require_role(user, "athlete")
         if not user["consent_recorded"]:
             raise HTTPException(403, "Consent must be recorded by a coach or admin before recording sessions")
-        day = parse_day(body.day, earliest=30)
-        if emit is None:
-            return
-        if body.client_id is not None:
+        if emit is not None and body.client_id is not None:
+            offline_receipts.accept(db, user["id"], "training_sessions", body.client_id)
             previous = db.execute("SELECT * FROM training_sessions WHERE athlete_id = ? AND client_id = ?",
                                   (user["id"], body.client_id)).fetchone()
             if previous is not None:
                 return JSONResponse(status_code=200, content=session_row(previous))
+        day = parse_day(body.day, earliest=30)
+        if emit is None:
+            return
         now = h.now_iso()
         cursor = db.execute(
             "INSERT INTO training_sessions(athlete_id, day, kind, minutes, rpe, source, notes, client_id, created_at) "
@@ -394,6 +400,9 @@ def install(app, h):
                 raise HTTPException(404, "Session not found")
             if row["source"] == "checkin":
                 raise HTTPException(409, "This session comes from the check-in; change it there")
+            if row["client_id"]:
+                # A phone may still have the original request queued after a lost response.
+                offline_receipts.erase(db, user["id"], "training_sessions", row["client_id"])
             db.execute("DELETE FROM training_sessions WHERE id = ?", (session_id,))
             h.audit(db, user["id"], "training_session_deleted", session_id)
             emit(h.athlete_viewers(db, user), {"type": "training_session", "id": session_id,
