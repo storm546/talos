@@ -32,7 +32,8 @@ struct StarterPreferencesView: View {
         let term = query.trimmingCharacters(in: .whitespaces)
         guard !term.isEmpty else { return StarterTopic.allCases }
         return StarterTopic.allCases.filter {
-            String(localized: String.LocalizationValue("prefs.topic.\($0.rawValue)"), table: "StarterPreferences", locale: locale)
+            let exactKey = "prefs.topic.\($0.rawValue)"
+            return String(localized: String.LocalizationValue(exactKey), table: "StarterPreferences", locale: locale)
                 .localizedCaseInsensitiveContains(term)
         }
     }
@@ -112,7 +113,9 @@ struct StarterPreferencesView: View {
     }
 
     private func ageBandName(_ band: StarterPreferences.AgeBand) -> String {
-        String(localized: String.LocalizationValue("prefs.age.\(band.rawValue)"), table: "StarterPreferences", locale: locale)
+        // Build the exact key first: interpolating inside LocalizationValue would resolve to "prefs.age.%@".
+        let exactKey = "prefs.age.\(band.rawValue)"
+        return String(localized: String.LocalizationValue(exactKey), table: "StarterPreferences", locale: locale)
     }
 
     private func applyClub() { if clubMinor { draft.age = .minor } }
