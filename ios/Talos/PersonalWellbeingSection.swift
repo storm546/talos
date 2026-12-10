@@ -34,6 +34,7 @@ struct PersonalWellbeingSection: View {
                         }
                     }
                     .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("personal-wellbeing-today")
                 }
                 if let weekly = journal.weeklyEnergy(days: days) {
                     let average = weekly.average.formatted(.number.precision(.fractionLength(1)))

@@ -108,6 +108,9 @@ final class TalosLaunchTests: XCTestCase {
         app.launch()
         for _ in 0..<7 where !edit.isHittable { app.swipeUp() }
         XCTAssertEqual(edit.label, "Edit today’s check-in")
+        let today = app.descendants(matching: .any)["personal-wellbeing-today"]
+        XCTAssertTrue(today.waitForExistence(timeout: 5))
+        XCTAssertTrue(today.label.contains("Energy today: 4/5"), today.label)
         try open(app.buttons["everyday-health-sources"])
         XCTAssertTrue(app.navigationBars["Apple Health"].waitForExistence(timeout: 8))
     }
