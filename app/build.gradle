@@ -24,8 +24,8 @@ android {
         applicationId 'jumpscan.app'
         minSdk 26
         targetSdk 35
-        versionCode 55
-        versionName '1.4.0-beta51'
+        versionCode 56
+        versionName '1.4.0-beta52'
         testInstrumentationRunner 'jumpscan.app.AppChecks'
     }
     signingConfigs {
