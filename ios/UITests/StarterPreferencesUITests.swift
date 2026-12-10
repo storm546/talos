@@ -174,8 +174,10 @@ final class StarterPreferencesUITests: XCTestCase {
     private func dismissKeyboard(in app: XCUIApplication) throws {
         let keyboard = app.keyboards.firstMatch
         guard keyboard.exists else { return }
-        let done = keyboard.buttons["Done"].firstMatch
-        if done.exists { done.tap() } else { app.navigationBars.firstMatch.tap() }
+        // Drag the form content down so the keyboard retracts interactively; no navigation bar tap.
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+        from.press(forDuration: 0.05, thenDragTo: to)
         _ = try XCTUnwrap(keyboard.waitForNonExistence(timeout: 5) ? true : nil,
                           "The keyboard must close before the consent action is tapped.")
     }

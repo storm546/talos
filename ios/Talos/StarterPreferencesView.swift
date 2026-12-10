@@ -93,6 +93,8 @@ struct StarterPreferencesView: View {
             }
             .disabled(!canWrite)
         }
+        // Dragging the form lets the user dismiss the keyboard opened by the suggestion note.
+        .scrollDismissesKeyboard(.interactively)
         .navigationTitle(Text("prefs.title", tableName: "StarterPreferences"))
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
                     prompt: Text("prefs.search", tableName: "StarterPreferences"))
