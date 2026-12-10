@@ -31,10 +31,45 @@ private fun checkSuggestionHistory(store: SharedPreferences, today: LocalDate) =
     check(store.everydaySuggestion(today, 1) == null)
 }
 
+private fun checkDismissalHistory(store: SharedPreferences, today: LocalDate) = withTestPreferences(store) {
+    store.edit().clear().commit()
+    val walk = EverydayChoice(EverydayAction.WALK, true)
+    val rest = EverydayChoice(EverydayAction.REST, true)
+    val first = today.minusDays(6)
+    store.setEverydayChoice(first, walk)
+    store.setEverydayChoice(today.minusDays(5), walk)
+    store.dismissEverydaySuggestion(first, walk.action)
+    store.dismissEverydaySuggestion(first, walk.action)
+    store.dismissEverydaySuggestion(first, rest.action)
+    check(store.everydaySuggestion(today, 5) == EverydaySuggestion(walk.action, 2))
+    store.dismissEverydaySuggestion(today.minusDays(2), walk.action)
+    store.dismissEverydaySuggestion(today.minusDays(2), rest.action)
+    check(store.everydaySuggestion(today, 5) == null)
+    store.setEverydayChoice(first, rest)
+    store.setEverydayChoice(today.minusDays(5), rest)
+    check(store.everydaySuggestion(today, 5) == null)
+    check(store.everydaySuggestion(today, 1) == EverydaySuggestion(rest.action))
+    store.dismissEverydaySuggestion(today, rest.action)
+    check(store.everydaySuggestion(today, 1) == null)
+    store.undoEverydayDismissals(today)
+    check(store.everydaySuggestion(today, 1) == EverydaySuggestion(rest.action))
+    check(store.everydaySuggestion(today, 5) == null)
+    store.setEverydayChoice(today, walk.copy(done = false))
+    check(store.everydaySuggestion(today, 2) == null)
+    store.setEverydayChoice(today, null)
+    store.dismissEverydaySuggestion(today.plusDays(2), rest.action)
+    check(store.everydaySuggestion(today, 1) == EverydaySuggestion(rest.action))
+    check(store.everydaySuggestion(today.plusDays(2), 1) == EverydaySuggestion(rest.action))
+    store.dismissEverydaySuggestion(today, rest.action)
+    check(store.everydaySuggestion(today.plusDays(90), 1) == EverydaySuggestion(rest.action))
+    check(store.everydaySuggestion(today, 1) == EverydaySuggestion(rest.action))
+}
+
 internal fun checkEverydaySuggestions(test: Instrumentation, host: MainActivity) {
     val guest = host.starterStore()
     val today = LocalDate.now()
     checkSuggestionHistory(guest, today)
+    checkDismissalHistory(guest, today)
     fun touch(tag: String) {
         test.waitForIdleSync()
         val rect = Rect()
@@ -76,6 +111,47 @@ internal fun checkEverydaySuggestions(test: Instrumentation, host: MainActivity)
     touch("wellbeing-energy-4")
     touch("wellbeing-save")
     offer(null)
+    touch("wellbeing-energy-2")
+    touch("wellbeing-save")
+    offer(R.string.everyday_rest)
+    val accounts = host.getSharedPreferences("account", 0)
+    test.runOnMainSync {
+        val staleDismiss = host.page.findViewWithTag<View>("everyday-dismiss")
+        withTestPreferences(accounts) {
+            accounts.edit().clear().putLong("user_id", 710L).putString("server", "http://127.0.0.1:9")
+                .putString("token", "everyday-test").commit()
+            val other = host.starterStore()
+            check(other !== guest)
+            withTestPreferences(other) {
+                other.edit().clear().commit()
+                staleDismiss.performClick()
+                check(guest.everydaySuggestion(today, 2) == EverydaySuggestion(EverydayAction.REST))
+                check(other.everydaySuggestion(today, 2) == EverydaySuggestion(EverydayAction.REST))
+                other.dismissEverydaySuggestion(today, EverydayAction.REST)
+                check(guest.everydaySuggestion(today, 2) == EverydaySuggestion(EverydayAction.REST))
+            }
+        }
+        guest.setEverydayChoice(today.minusDays(2), EverydayChoice(EverydayAction.WALK, true))
+        guest.setEverydayChoice(today.minusDays(1), EverydayChoice(EverydayAction.WALK, true))
+    }
+    touch("everyday-dismiss")
+    offer(null)
+    check(guest.everydayChoice(today) == null)
+    touch("wellbeing-energy-4")
+    touch("wellbeing-save")
+    offer(R.string.everyday_walk)
+    test.runOnMainSync { host.home() }
+    offer(R.string.everyday_walk)
+    touch("everyday-dismiss")
+    offer(null)
+    test.runOnMainSync { host.home() }
+    touch("everyday-undo-dismissals")
+    offer(R.string.everyday_walk)
+    test.runOnMainSync {
+        guest.setEverydayChoice(today.minusDays(1), null)
+        guest.setEverydayChoice(today.minusDays(2), null)
+    }
+    touch("wellbeing-edit")
     touch("wellbeing-energy-2")
     touch("wellbeing-save")
     offer(R.string.everyday_rest)

@@ -8,6 +8,8 @@
     <string name="everyday_prompt">What would feel good today?</string>
     <string name="everyday_energy_reason">You rated your energy %1$d out of 5 today. Want to make time for rest?</string>
     <string name="everyday_repeat_reason">You did this on %1$d days in the past week. Want to do it again?</string>
+    <string name="everyday_dismiss">Not today</string>
+    <string name="everyday_undo_dismissals">Undo today’s dismissals</string>
     <string name="everyday_pause">Pause Today suggestions</string>
     <string name="everyday_resume">Resume Today suggestions</string>
     <string name="everyday_choose">Choose something for today</string>
