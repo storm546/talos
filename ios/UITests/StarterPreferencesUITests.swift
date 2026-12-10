@@ -95,13 +95,14 @@ final class StarterPreferencesUITests: XCTestCase {
         let notice = app.staticTexts["Your club says you are under 18, so this is set for you."]
         _ = try XCTUnwrap(notice.waitForExistence(timeout: 12) ? notice : nil,
                           "The club-reported minor must see the club age notice.")
-        // A disabled picker is not hittable, so query it by identifier and check state without revealing it.
+        // The club-reported minor sees a fixed age row, not a picker; query the row by identifier.
         let age = app.descendants(matching: .any).matching(identifier: "starter-preferences-age").firstMatch
-        XCTAssertTrue(age.waitForExistence(timeout: 5), "The age picker must exist.")
-        XCTAssertFalse(age.isEnabled, "The club-reported minor must lock the age picker.")
+        XCTAssertTrue(age.waitForExistence(timeout: 5), "The age row must exist.")
         let shown = (age.label) + " " + ((age.value as? String) ?? "")
-        XCTAssertTrue(shown.contains("Under 18"), "The locked age picker must show the Under 18 choice.")
-        XCTAssertFalse(shown.contains("prefs.age"), "The age picker must not expose raw localization keys.")
+        XCTAssertTrue(shown.contains("Under 18"), "The age row must show the localized Under 18 choice.")
+        XCTAssertFalse(shown.contains("prefs.age"), "The age row must not expose raw localization keys.")
+        let agePicker = app.descendants(matching: .any).matching(identifier: "starter-preferences-age-picker").firstMatch
+        XCTAssertFalse(agePicker.exists, "The club-reported minor must not get an age picker action.")
         let conditionNote = app.descendants(matching: .any).matching(identifier: "starter-preferences-condition-note").firstMatch
         XCTAssertFalse(conditionNote.exists, "The club-reported minor must not see condition matching.")
     }
@@ -116,7 +117,7 @@ final class StarterPreferencesUITests: XCTestCase {
 
         try openPreferences(in: app)
         // The club-verified adult athlete still needs an explicit adult age before matching is offered.
-        let age = app.descendants(matching: .any).matching(identifier: "starter-preferences-age").firstMatch
+        let age = app.descendants(matching: .any).matching(identifier: "starter-preferences-age-picker").firstMatch
         try tap(age)
         let adult = app.buttons["18 to 64"].firstMatch.exists
             ? app.buttons["18 to 64"].firstMatch
