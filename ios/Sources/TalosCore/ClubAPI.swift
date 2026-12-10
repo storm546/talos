@@ -82,9 +82,11 @@ public struct ClubAPI: Sendable {
         return data
     }
 
+    /// Erases the athlete's data via the session-scoped endpoint, which also revokes the bearer token used for the call.
+    /// Expects a strict 204 with an empty body; no fallback to the generic data path.
     public func eraseAthleteData(session: ClubSession) async throws {
         guard session.server == server, session.user.role == "athlete" else { throw ClubError.invalidResponse }
-        let data = try await send("/api/me/data", method: "DELETE", token: session.token, requiredStatus: 204)
+        let data = try await send("/api/me/data/session", method: "DELETE", token: session.token, requiredStatus: 204)
         guard data.isEmpty else { throw ClubError.invalidResponse }
     }
 
