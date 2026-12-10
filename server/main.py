@@ -1357,26 +1357,41 @@ def create_app(db_path=None):
         if row is not None and row["email"].endswith("@demo.test"):
             raise HTTPException(403, "Demo accounts are shared, so this change is turned off on the demo server.")
 
+    def erase_athlete_data(db, user):
+        db.execute("UPDATE offline_receipts SET erased = 1 WHERE athlete_id = ? AND erased = 0", (user["id"],))
+        db.execute("DELETE FROM comments WHERE athlete_id = ?", (user["id"],))
+        db.execute("DELETE FROM checkins WHERE athlete_id = ?", (user["id"],))
+        training_nutrition_api.delete_data(db, user["id"])
+        readiness_api.delete_data(db, user["id"])
+        measurements_api.delete_data(db, user["id"])
+        assistant_api.delete_data(db, user["id"])
+        week_api.delete_data(db, user["id"])
+        # Earlier public versions accepted jumps without durable receipts.
+        for (client_id,) in db.execute("SELECT client_id FROM jumps WHERE athlete_id = ? AND client_id IS NOT NULL",
+                                       (user["id"],)):
+            offline_receipts.erase(db, user["id"], "jumps", client_id)
+        db.execute("DELETE FROM jumps WHERE athlete_id = ?", (user["id"],))
+        db.execute("DELETE FROM form_sets WHERE athlete_id = ?", (user["id"],))
+        audit(db, user["id"], "data_deleted", user["id"])
+        app.state.briefings.forget(user["id"])
+
     @app.delete("/api/me/data", status_code=204, dependencies=[Depends(current_user)])
     def delete_data(request: Request, db=Depends(get_db)):
         with authorized_write(db, request) as (user, _):
             require_role(user, "athlete")
             refuse_demo(db, user["id"])
-            db.execute("UPDATE offline_receipts SET erased = 1 WHERE athlete_id = ? AND erased = 0", (user["id"],))
-            db.execute("DELETE FROM comments WHERE athlete_id = ?", (user["id"],))
-            db.execute("DELETE FROM checkins WHERE athlete_id = ?", (user["id"],))
-            training_nutrition_api.delete_data(db, user["id"])
-            readiness_api.delete_data(db, user["id"])
-            measurements_api.delete_data(db, user["id"])
-            assistant_api.delete_data(db, user["id"])
-            week_api.delete_data(db, user["id"])
-            # Earlier public versions accepted jumps without durable receipts.
-            for (client_id,) in db.execute("SELECT client_id FROM jumps WHERE athlete_id = ? AND client_id IS NOT NULL",
-                                           (user["id"],)):
-                offline_receipts.erase(db, user["id"], "jumps", client_id)
-            db.execute("DELETE FROM jumps WHERE athlete_id = ?", (user["id"],))
-            db.execute("DELETE FROM form_sets WHERE athlete_id = ?", (user["id"],))
-            audit(db, user["id"], "data_deleted", user["id"])
+            erase_athlete_data(db, user)
+
+    @app.delete("/api/me/data/session", status_code=204, dependencies=[Depends(current_user)])
+    def delete_data_and_revoke_session(request: Request, db=Depends(get_db)):
+        # Erasure and revocation of this exact bearer share one BEGIN IMMEDIATE transaction;
+        # authorized_write re-reads the token inside it, so a concurrent revoke cannot race past the check.
+        with authorized_write(db, request) as (user, _):
+            require_role(user, "athlete")
+            refuse_demo(db, user["id"])
+            erase_athlete_data(db, user)
+            bearer = request.headers["authorization"].split()[1]
+            db.execute("DELETE FROM tokens WHERE token_hash = ?", (token_hash(bearer),))
 
     @app.patch("/api/users/{target_id}/consent")
     def set_consent(target_id: SqlitePath, body: Consent, user=Depends(current_user), db=Depends(get_db)):
