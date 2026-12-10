@@ -102,18 +102,25 @@ final class TalosAuthenticatedUITests: XCTestCase {
         let energy = app.textFields["Energy"]
         energy.tap()
         energy.typeText("237")
-        let save = app.buttons["Save to diary"]
-        try app.revealNutritionControl(save) {
-            // Start above the decimal keypad when the quick add form is open.
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.exists {
+            // Scroll the form above the keypad to clear the keyboard toolbar from the save row.
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.58))
             let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.32))
             start.press(forDuration: 0.05, thenDragTo: end)
+            _ = try XCTUnwrap(keyboard.waitForNonExistence(timeout: 8) ? true : nil,
+                              "The keyboard must clear the save row before tapping Save to diary.")
         }
+        let save = app.buttons["Save to diary"]
+        try app.revealNutritionControl(save)
         save.tap()
 
         let deleteRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
                                                          "nutrition-delete-", name)).firstMatch
-        XCTAssertTrue(app.navigationBars["Log food"].waitForNonExistence(timeout: 15))
+        let foodSheet = app.navigationBars.matching(NSPredicate(format: "identifier IN %@", ["Quick add", "Log food"]))
+            .firstMatch
+        _ = try XCTUnwrap(foodSheet.waitForNonExistence(timeout: 15) ? true : nil,
+                          "Saving must close the food logging sheet.")
         let totals = app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Logged totals")).firstMatch
         XCTAssertTrue(totals.waitForExistence(timeout: 12))
         try app.revealNutritionControl(deleteRow)
