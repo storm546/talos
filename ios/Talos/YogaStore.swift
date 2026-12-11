@@ -2,6 +2,7 @@ import Foundation
 import TalosCore
 
 /// Yoga settings and the last 60 sessions, kept on the phone per person (guest or club account).
+@MainActor
 enum YogaStore {
     struct Record: Codable, Equatable {
         var settings = YogaSettings()
