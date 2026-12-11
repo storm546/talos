@@ -86,6 +86,50 @@ final class GymEquipmentTests: XCTestCase {
         XCTAssertNil(GymEquipment.saved(owner: "https://a#3", defaults: store))
     }
 
+    @MainActor
+    func testKitSaveAndLaterPresetChoicesAreScopedToOneProfile() {
+        let store = defaults()
+        let club = "https://a#1"
+        let filters = ExerciseEquipmentFilters(defaults: store)
+        filters.select(.home, owner: club)
+        filters.save(["dumbbell"], owner: nil)
+        XCTAssertEqual(filters.selection(owner: nil).preset, .mine)
+        XCTAssertEqual(filters.selection(owner: nil).kit, ["dumbbell"])
+        XCTAssertEqual(filters.selection(owner: club).preset, .home)
+        XCTAssertEqual(filters.selection(owner: "https://a#2").preset, .any)
+
+        filters.save([], owner: nil)
+        XCTAssertEqual(filters.selection(owner: nil).kit, [])
+        filters.select(.any, owner: nil)
+        let reopened = ExerciseEquipmentFilters(defaults: store)
+        XCTAssertEqual(reopened.selection(owner: nil).preset, .any)
+        XCTAssertNil(reopened.selection(owner: nil).kit)
+        XCTAssertEqual(reopened.selection(owner: club).preset, .home)
+        reopened.select(.mine, owner: nil)
+        XCTAssertEqual(reopened.selection(owner: nil).kit, [])
+    }
+
+    @MainActor
+    func testUpgradeKeepsPreviousPresetAndFindsExistingKits() {
+        let store = defaults()
+        let key = "exerciseGuide.equipmentPreset"
+        let club = "https://a#1"
+        GymEquipment.save(["barbell"], owner: nil, defaults: store)
+        let filters = ExerciseEquipmentFilters(defaults: store)
+        XCTAssertEqual(filters.selection(owner: nil).preset, .mine)
+        XCTAssertEqual(filters.selection(owner: nil).kit, ["barbell"])
+        XCTAssertEqual(filters.selection(owner: club).preset, .any)
+
+        store.set("bodyweight", forKey: key)
+        XCTAssertEqual(filters.selection(owner: nil).preset, .bodyweight)
+        XCTAssertEqual(filters.selection(owner: club).preset, .bodyweight)
+        filters.save(["rack"], owner: nil)
+        XCTAssertEqual(filters.selection(owner: nil).kit, ["rack"])
+        XCTAssertEqual(filters.selection(owner: club).preset, .bodyweight)
+        store.set("mine", forKey: key)
+        XCTAssertEqual(filters.selection(owner: club).preset, .any)
+    }
+
     func testDetectsEnglishAndBulgarianLabels() {
         XCTAssertEqual(GymEquipment.detect(inText: ["TREADMILL", "Dumbbells 2-30 kg"]), ["dumbbell", "treadmill"])
         XCTAssertEqual(GymEquipment.detect(inText: ["EXERCISE", "BIKE"]), ["exercise_bike"])

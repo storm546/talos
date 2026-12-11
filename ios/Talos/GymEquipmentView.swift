@@ -5,7 +5,7 @@ import TalosCore
 /// Manual kit editor with optional photo detection. Photos only add to the draft; Save is explicit.
 @MainActor
 struct GymEquipmentView: View {
-    let onSaved: () -> Void
+    var offersLibrary = false
 
     @Environment(ClubAccount.self) private var account
     @Environment(\.scenePhase) private var scenePhase
@@ -69,6 +69,10 @@ struct GymEquipmentView: View {
             } header: { gymText("gym.manual") }
             Section {
                 Button(action: save) { gymText("gym.save") }
+                if offersLibrary && saved && ExerciseEquipmentFilters.shared.selection(owner: owner).preset == .mine {
+                    NavigationLink { ExerciseGuideLibraryView() } label: { gymText("gym.browseMatches") }
+                        .accessibilityIdentifier("gym-browse-matches")
+                }
                 gymText(saved ? "gym.saved" : "gym.unsaved").foregroundStyle(.secondary)
             }
         }
@@ -181,10 +185,9 @@ struct GymEquipmentView: View {
 
     private func save() {
         guard loadedSession == account.sessionID else { return }
-        GymEquipment.save(draft, owner: owner)
+        ExerciseEquipmentFilters.shared.save(draft, owner: owner)
         saved = true
         status = nil
-        onSaved()
     }
 }
 

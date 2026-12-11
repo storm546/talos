@@ -1,4 +1,7 @@
 import Foundation
+#if os(iOS)
+import Observation
+#endif
 
 /// The user's own gym kit: manual picks merged with labels read from photos, saved per account (or per guest).
 public enum GymEquipment {
@@ -109,6 +112,70 @@ public enum GymEquipment {
 
     public static func save(_ kit: Set<String>, owner: String?, defaults: UserDefaults = .standard) {
         defaults.set(canonical(Array(kit)), forKey: key(owner: owner))
+    }
+}
+
+public enum EquipmentPreset: String, CaseIterable, Identifiable, Sendable {
+    case any, home, bodyweight, gym, mine
+
+    public var id: Self { self }
+
+    /// nil means every exercise qualifies. Matches the Android presets.
+    var kit: Set<String>? {
+        switch self {
+        case .any: nil
+        case .home: ["dumbbell", "pullup_bar"]
+        case .bodyweight: []
+        case .gym: [
+            "dumbbell", "pullup_bar", "barbell", "rack", "bench", "machine", "cable", "dip_bars", "kettlebell",
+            "smith", "band", "trap_bar", "ez_bar", "low_bar", "jump_rope", "rower", "assisted_station",
+            "wearable_weights", "back_extension", "treadmill", "exercise_bike", "elliptical",
+        ]
+        case .mine: nil
+        }
+    }
+}
+
+// The library and open guide details observe the same profile-specific selection.
+#if os(iOS)
+@Observable
+#endif
+@MainActor
+public final class ExerciseEquipmentFilters {
+    public struct Selection {
+        public let preset: EquipmentPreset
+        public let kit: Set<String>?
+    }
+
+    public static let shared = ExerciseEquipmentFilters()
+    private static let legacyKey = "exerciseGuide.equipmentPreset"
+    private let defaults: UserDefaults
+    private var selections: [String: Selection] = [:]
+
+    public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    public func selection(owner: String?) -> Selection {
+        let key = Self.legacyKey + "." + (owner ?? "guest")
+        if let current = selections[key] { return current }
+        let saved = GymEquipment.saved(owner: owner, defaults: defaults)
+        let scoped = defaults.string(forKey: key).flatMap(EquipmentPreset.init(rawValue:))
+        let legacy = defaults.string(forKey: Self.legacyKey).flatMap(EquipmentPreset.init(rawValue:))
+        // An older device-wide preset has no owner. Only inherit "mine" if this profile has a kit.
+        let inherited = legacy == .mine && saved == nil ? .any : legacy
+        let preset = scoped ?? inherited ?? (saved == nil ? .any : .mine)
+        return Selection(preset: preset, kit: preset == .mine ? saved : preset.kit)
+    }
+
+    public func select(_ preset: EquipmentPreset, owner: String?) {
+        let key = Self.legacyKey + "." + (owner ?? "guest")
+        let kit = preset == .mine ? GymEquipment.saved(owner: owner, defaults: defaults) : preset.kit
+        defaults.set(preset.rawValue, forKey: key)
+        selections[key] = Selection(preset: preset, kit: kit)
+    }
+
+    public func save(_ kit: Set<String>, owner: String?) {
+        GymEquipment.save(kit, owner: owner, defaults: defaults)
+        select(.mine, owner: owner)
     }
 }
 

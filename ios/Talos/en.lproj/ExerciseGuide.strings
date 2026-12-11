@@ -85,6 +85,7 @@
 "gym.failed" = "Could not analyse these photos. Retry or read their labels on this phone.";
 "gym.photoFailed" = "That photo could not be read.";
 "gym.full" = "You can use up to 4 photos at once.";
+"gym.browseMatches" = "Browse matching exercises";
 "gym.saved" = "Saved.";
 "gym.unsaved" = "Not saved yet";
 "gym.readLocal" = "Read equipment labels on this phone";

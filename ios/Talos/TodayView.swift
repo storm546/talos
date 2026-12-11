@@ -249,7 +249,7 @@ struct TodayView: View {
                 link("everyday-health-sources") { HealthReviewView() } label: {
                     iconLabel(Text("everyday.healthApps"), "heart.text.square")
                 }
-                link("everyday-equipment") { GymEquipmentView(onSaved: {}) } label: {
+                link("everyday-equipment") { GymEquipmentView(offersLibrary: true) } label: {
                     iconLabel(Text("everyday.equipment"), "dumbbell")
                 }
                 link("today-starter-preferences") { StarterPreferencesView(owner: owner) } label: {

@@ -1,31 +1,7 @@
 import SwiftUI
 import TalosCore
 
-private enum EquipmentPreset: String, CaseIterable, Identifiable {
-    case any, home, bodyweight, gym, mine
-
-    var id: Self { self }
-
-    /// nil means every exercise qualifies. Matches the Android presets.
-    var kit: Set<String>? {
-        switch self {
-        case .any: nil
-        case .home: ["dumbbell", "pullup_bar"]
-        case .bodyweight: []
-        case .gym: [
-            "dumbbell", "pullup_bar", "barbell", "rack", "bench", "machine", "cable", "dip_bars", "kettlebell",
-            "smith", "band", "trap_bar", "ez_bar", "low_bar", "jump_rope", "rower", "assisted_station",
-            "wearable_weights", "back_extension", "treadmill", "exercise_bike", "elliptical",
-        ]
-        case .mine: nil
-        }
-    }
-
-    /// The kit to filter by; "mine" is whatever this owner explicitly saved, and filters nothing until then.
-    func kit(owner: String?) -> Set<String>? {
-        self == .mine ? GymEquipment.saved(owner: owner) : kit
-    }
-
+private extension EquipmentPreset {
     var title: LocalizedStringKey {
         switch self {
         case .any: "guide.preset.any"
@@ -37,16 +13,15 @@ private enum EquipmentPreset: String, CaseIterable, Identifiable {
     }
 }
 
-private let presetKey = "exerciseGuide.equipmentPreset"
-
 struct ExerciseGuideLibraryView: View {
     @Environment(\.locale) private var locale
     @Environment(ClubAccount.self) private var account
-    @AppStorage(presetKey) private var presetName = EquipmentPreset.any.rawValue
+    private let filters = ExerciseEquipmentFilters.shared
     @State private var store = ExerciseGuideStore.shared
     @State private var query = ""
 
-    private var preset: EquipmentPreset { EquipmentPreset(rawValue: presetName) ?? .any }
+    private var owner: String? { account.session?.owner }
+    private var selection: ExerciseEquipmentFilters.Selection { filters.selection(owner: owner) }
 
     private var library: ExerciseGuideLibrary? { store.library }
     private var loadFailed: Bool { store.failed }
@@ -55,9 +30,10 @@ struct ExerciseGuideLibraryView: View {
         guard let library else { return [] }
         let language = exerciseGuideLanguage(locale)
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let kit = selection.kit
         return library.entries
             .filter { guide in
-                preset.kit(owner: account.session?.owner).map { Set(guide.required).isSubset(of: $0) } ?? true
+                kit.map { Set(guide.required).isSubset(of: $0) } ?? true
             }
             .filter { guide in
                 needle.isEmpty || [guide.name, guide.nameEn].contains {
@@ -71,16 +47,16 @@ struct ExerciseGuideLibraryView: View {
         List {
             if let library {
                 Section {
-                    Picker(selection: $presetName) {
-                        ForEach(EquipmentPreset.allCases) { Text($0.title, tableName: "ExerciseGuide").tag($0.rawValue) }
+                    Picker(selection: Binding(get: { selection.preset }, set: { filters.select($0, owner: owner) })) {
+                        ForEach(EquipmentPreset.allCases) { Text($0.title, tableName: "ExerciseGuide").tag($0) }
                     } label: { exerciseGuideText("guide.equipment") }
                     .accessibilityIdentifier("exercise-guide-equipment")
-                    if preset == .mine {
-                        if GymEquipment.saved(owner: account.session?.owner) == nil {
+                    if selection.preset == .mine {
+                        if selection.kit == nil {
                             exerciseGuideText("guide.mine.unsaved").foregroundStyle(.secondary)
                         }
                         NavigationLink {
-                            GymEquipmentView { presetName = EquipmentPreset.mine.rawValue }
+                            GymEquipmentView()
                         } label: { exerciseGuideText("guide.mine.edit") }
                         .accessibilityIdentifier("exercise-guide-my-equipment")
                     }
@@ -89,8 +65,8 @@ struct ExerciseGuideLibraryView: View {
                 if guides.isEmpty {
                     Section {
                         exerciseGuideText("guide.empty").foregroundStyle(.secondary)
-                        if preset != .any {
-                            Button { presetName = EquipmentPreset.any.rawValue } label: { exerciseGuideText("guide.showAll") }
+                        if selection.preset != .any {
+                            Button { filters.select(.any, owner: owner) } label: { exerciseGuideText("guide.showAll") }
                         }
                     }
                 } else {
@@ -174,9 +150,9 @@ struct ExerciseGuideDetail: View {
 
     @Environment(\.locale) private var locale
     @Environment(ClubAccount.self) private var account
-    @AppStorage(presetKey) private var presetName = EquipmentPreset.any.rawValue
+    private let filters = ExerciseEquipmentFilters.shared
 
-    private var kit: Set<String>? { (EquipmentPreset(rawValue: presetName) ?? .any).kit(owner: account.session?.owner) }
+    private var kit: Set<String>? { filters.selection(owner: account.session?.owner).kit }
 
     var body: some View {
         let language = exerciseGuideLanguage(locale)
