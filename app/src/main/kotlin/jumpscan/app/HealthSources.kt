@@ -140,7 +140,7 @@ private fun MainActivity.healthSourceSheet(scope: String) {
                 try { startActivity(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)) }
                 catch (_: android.content.ActivityNotFoundException) { snack(getString(R.string.hc_unavailable)) }
             }
-        } else text(getString(R.string.hs_hc_missing), 14, parent = panel)
+        } else text(getString(if (inHealthProfile()) R.string.hc_profile else R.string.hs_hc_missing), 14, parent = panel)
         if (sourceLinked(scope)) button(getString(R.string.hc_unlink), parent = panel, look = ActionTone.TEXT) {
             if (healthSourceScope() == scope) { unlinkHealth(); healthSteps = null; dialog.dismiss(); healthSourceSheet(scope) }
         }

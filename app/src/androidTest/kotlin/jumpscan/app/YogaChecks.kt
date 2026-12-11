@@ -48,31 +48,35 @@ internal fun yogaChecks(test: Instrumentation) {
                 host.guestTraining()
                 check(action("guest-tool-yoga").performClick())
             }
-            val practices = listOf(
-                "yoga-seated" to R.string.yoga_seated_shoulders,
-                "yoga-standing" to R.string.yoga_standing_preview,
-                "yoga-quiet" to R.string.yoga_quiet_notice
-            )
-            for ((choice, restoredCue) in practices) {
+            for (option in listOf(YogaOption.SEATED, YogaOption.STANDING, YogaOption.QUIET)) {
+                val steps = yogaSteps(option, host.yogaSettings(), host.selectedStarterConditions())
+                check(steps.size >= 3) { "Yoga ${option.tag} is too short" }
                 test.runOnMainSync {
-                    val start = action(choice) as Button
+                    val start = action(option.tag) as Button
                     check(start.minHeight >= host.dp(48))
                     check(start.performClick())
-                    if (choice != "yoga-standing") check(action("yoga-skip").performClick())
+                    check((action("yoga-pause") as Button).text == host.getString(R.string.yoga_start)) { "Yoga must wait for Start" }
+                    check(action("yoga-next").performClick())
                 }
                 recreate()
                 test.runOnMainSync {
-                    check(host.getString(restoredCue) in texts(host.page)) { "Wrong Yoga step for $choice" }
-                    if (choice == "yoga-standing") {
-                        check(host.page.findViewWithTag<View>("yoga-skip") == null)
-                    } else {
-                        check(action("yoga-previous").performClick())
-                        check(action("yoga-next").performClick())
-                        check(action("yoga-next").performClick())
-                    }
-                    check(action("yoga-next").performClick())
+                    check(host.getString(steps[1].pose.how) in texts(host.page)) { "Wrong Yoga step for ${option.tag}" }
+                    check(action("yoga-previous").performClick())
+                    check(host.getString(steps[0].pose.how) in texts(host.page))
+                    repeat(steps.size) { check(action("yoga-next").performClick()) }
                     check(action("yoga-return").performClick())
                 }
+            }
+            test.runOnMainSync {
+                check(action("yoga-chair-only").performClick())
+                val chair = yogaSteps(YogaOption.MORNING, host.yogaSettings(), emptySet())
+                check(host.yogaSettings().chairOnly && chair.none { it.pose.floor || it.pose.prop == YogaProp.SUPPORT }) {
+                    "Chair-only Morning still needs the floor"
+                }
+                check(yogaSteps(YogaOption.BACK, YogaSettings(false, YogaPace.USUAL, false, false), setOf("pregnancy"))
+                    .none { it.pose.onBack || it.pose.onFront }) { "Pregnancy keeps lying poses" }
+                check(action("yoga-chair-only").performClick())
+                check(!host.yogaSettings().chairOnly)
             }
             test.runOnMainSync {
                 check(action("yoga-quiet").performClick())
@@ -117,7 +121,7 @@ internal fun yogaChecks(test: Instrumentation) {
             test.runOnMainSync {
                 check(host.page.findViewWithTag<View>("today-yoga") == null)
                 check(action("guest-practice-start").performClick())
-                check(host.getString(R.string.yoga_seated_settle) in texts(host.page))
+                check(host.getString(R.string.yoga_p_seated_mountain_how) in texts(host.page))
                 host.home()
             }
             selectPin(host.getString(R.string.yoga_quiet))

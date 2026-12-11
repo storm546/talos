@@ -17,6 +17,8 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.metadata.DataOrigin
+import androidx.health.connect.client.records.metadata.Device
+import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
@@ -37,8 +39,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.reflect.KClass
 
-// Health Connect (SPEC 10.5). Read only: Talos never writes to it. What is read stays on the phone until the athlete
-// saves a check-in, weigh-in or training session through the normal routes; steps are never uploaded.
+// Health Connect (SPEC 10.5). What is read stays on the phone until the person saves a check-in, weigh-in or training
+// session through the normal routes; steps are never uploaded. The only write is an exercise session the person
+// finished in Talos and chose to copy, so other health apps count it too.
 
 internal const val HEALTH_REQUEST = 60
 internal const val HEALTH_PROVIDER = "com.google.android.apps.healthdata"
@@ -51,6 +54,22 @@ internal val healthTypes: List<Pair<KClass<out Record>, Int>> = listOf(RestingHe
     SleepSessionRecord::class to R.string.hc_p_sleep, StepsRecord::class to R.string.hc_p_steps,
     WeightRecord::class to R.string.hc_p_weight, ExerciseSessionRecord::class to R.string.hc_p_exercise)
 internal val HEALTH_READ: Set<String> = healthTypes.map { HealthPermission.getReadPermission(it.first) }.toSet()
+internal val HEALTH_WRITE_EXERCISE: String = HealthPermission.getWritePermission(ExerciseSessionRecord::class)
+internal const val YOGA_SESSION = ExerciseSessionRecord.EXERCISE_TYPE_YOGA
+
+/** Copies one finished session; false when Health Connect refused it. */
+internal fun Context.writeExerciseSession(start: Instant, end: Instant, title: String, type: Int): Boolean = runCatching {
+    val rules = ZoneId.systemDefault().rules
+    runBlocking {
+        HealthConnectClient.getOrCreate(this@writeExerciseSession).insertRecords(listOf(ExerciseSessionRecord(
+            start, rules.getOffset(start), end, rules.getOffset(end), Metadata.activelyRecorded(Device(type = Device.TYPE_PHONE)),
+            type, title)))
+    }
+}.isSuccess
+
+/** True when Talos runs in a work profile, Secure Folder or private space, where Health Connect cannot be used. */
+internal fun Context.inHealthProfile() = android.os.Build.VERSION.SDK_INT >= 34 &&
+    runCatching { getSystemService(android.os.UserManager::class.java).isProfile }.getOrDefault(false)
 
 internal fun Context.healthStatus() = HealthConnectClient.getSdkStatus(this, HEALTH_PROVIDER)
 
@@ -82,6 +101,7 @@ internal fun unknownSessions(sessions: List<HealthSession>, known: List<Instant>
 
 internal class HealthReader(context: Context, private val zone: ZoneId = ZoneId.systemDefault(),
                             publisher: String? = null) {
+    private val own = context.packageName
     private val origins = publisher?.let { setOf(DataOrigin(it)) }.orEmpty()
     private val client by lazy { HealthConnectClient.getOrCreate(context) }
     private fun startOf(day: LocalDate) = day.atStartOfDay(zone).toInstant()
@@ -146,7 +166,8 @@ internal class HealthReader(context: Context, private val zone: ZoneId = ZoneId.
 
     /** Exercise sessions of today and yesterday that fit a training session (1 to 600 minutes). */
     fun sessions(granted: Set<String>, now: Instant = Instant.now()): List<HealthSession> =
-        read(ExerciseSessionRecord::class, granted, startOf(now.atZone(zone).toLocalDate().minusDays(1)), now).map {
+        read(ExerciseSessionRecord::class, granted, startOf(now.atZone(zone).toLocalDate().minusDays(1)), now)
+            .filter { it.metadata.dataOrigin.packageName != own }.map {
             HealthSession(it.startTime, Duration.between(it.startTime, it.endTime).toMinutes().toInt(), it.exerciseType, it.title,
                 it.metadata.dataOrigin.packageName)
         }.filter { it.minutes in 1..600 }
@@ -215,6 +236,10 @@ internal fun MainActivity.connectHealth(done: () -> Unit) {
     if (healthStatus() == HealthConnectClient.SDK_AVAILABLE) return asHealthOwner {
         requestHealth { granted -> snack(getString(if (granted.isEmpty()) R.string.hc_denied else R.string.hc_connected)); done() }
     }
+    if (android.os.Build.VERSION.SDK_INT >= 34) {
+        // Built into the system here; the Play Store page would only say the app is not compatible.
+        return snack(getString(if (inHealthProfile()) R.string.hc_profile else R.string.hc_unavailable))
+    }
     val store = Uri.parse("market://details?id=$HEALTH_PROVIDER&url=healthconnect%3A%2F%2Fonboarding")
     try { startActivity(Intent(Intent.ACTION_VIEW, store).setPackage("com.android.vending")) }
     catch (_: ActivityNotFoundException) {
@@ -249,7 +274,11 @@ internal fun MainActivity.healthProfile() {
             }
         }
         HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> value.text = getString(R.string.hc_state_update)
-        else -> value.text = getString(R.string.hc_state_missing)
+        else -> value.text = getString(when {
+            inHealthProfile() -> R.string.hc_state_profile
+            android.os.Build.VERSION.SDK_INT >= 34 -> R.string.hc_state_unavailable
+            else -> R.string.hc_state_missing
+        })
     }
     value.visibility = android.view.View.VISIBLE
 }

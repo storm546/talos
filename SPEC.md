@@ -1087,9 +1087,11 @@ Implementation details:
 
 ### 10.5 Health Connect and Samsung Health (added 2026-11-24)
 
-Samsung Health can share records with Android Health Connect. Talos reads those records through Health Connect. Read
-only: Talos never writes to Health Connect. Data stays on the phone until the athlete saves a check-in, a weigh-in or a
-training session, which then go to the server through the existing routes and offline queue (no server change).
+Samsung Health can share records with Android Health Connect. Talos reads those records through Health Connect. Data
+stays on the phone until the person saves a check-in, a weigh-in or a training session, which then go to the server
+through the existing routes and offline queue (no server change). The one write is an exercise session finished in
+Talos (yoga, added 2026-12-11) that the person copies with an explicit button on the finish screen; it is written with
+`Metadata.activelyRecorded` for a phone, and Talos skips its own records when it lists sessions to import.
 
 - **Library and manifest:** `androidx.health.connect:connect-client` (Apache-2.0; record it in LICENSES-AUDIT.md), the
   read permissions for resting heart rate, heart rate, heart rate variability (RMSSD), sleep sessions, steps, weight and
@@ -1137,7 +1139,7 @@ choices with no reference measurement behind them; a phone without a watch recor
   the training-session form with the minutes filled and the athlete choosing type and RPE.
 - The source is "Samsung Health" when the record came from `com.sec.android.app.shealth`, otherwise "Health Connect".
 - Debug builds also declare the Health Connect write permissions, only so the instrumentation checks can insert fake
-  records; the release manifest declares read permissions only.
+  records; the release manifest declares read permissions plus `WRITE_EXERCISE`.
 - The rationale activity (`HealthRationaleActivity`) shows the privacy text and is also the target of the Android 14
   `ViewPermissionUsageActivity` alias.
 

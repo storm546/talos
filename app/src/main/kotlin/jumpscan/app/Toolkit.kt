@@ -28,10 +28,10 @@ internal object Tools {
         Tool("records", R.string.records_title, R.string.tool_records_note, "trophy") { records() },
         Tool("load", R.string.rd_sessions_title, R.string.rd_load_chart, "insights") { sessionsScreen() })
     val trainingTools = listOf(
-        Tool("timer", R.string.timer_title, R.string.tool_timer_note, "timer", local = true) { intervalTimer() },
-        Tool("calculators", R.string.calc_title, R.string.tool_calc_note, "plates", local = true) { calculators() },
         Tool("yoga", R.string.yoga_title, R.string.yoga_tool_note, "hinge", local = true) { yogaHome() },
-        Tool("cardio", R.string.ft_cardio, R.string.tool_cardio_note, "route", local = true) { cardioHome() })
+        Tool("cardio", R.string.ft_cardio, R.string.tool_cardio_note, "route", local = true) { cardioHome() },
+        Tool("timer", R.string.timer_title, R.string.tool_timer_note, "timer", local = true) { intervalTimer() },
+        Tool("calculators", R.string.calc_title, R.string.tool_calc_note, "plates", local = true) { calculators() })
     val you = listOf(
         Tool("checkin", R.string.checkin_title, R.string.tool_checkin_note, "checkin") { checkin() },
         Tool("body", R.string.body_title, R.string.tool_body_note, "insights") { body() },
