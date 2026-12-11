@@ -279,8 +279,20 @@ struct TodayView: View {
         }
     }
 
+    /// Carries this week's yoga once there is any, like Android's Today entry.
     private var personalYogaLink: some View {
-        NavigationLink { YogaPracticeView() } label: { Label("everyday.mobility", systemImage: "figure.mind.and.body") }
+        let week = YogaWeek(history: YogaStore.load(owner: account.session?.owner).history, today: Date())
+        return NavigationLink { YogaPracticeView() } label: {
+            if week.sessions == 0 {
+                Label("everyday.mobility", systemImage: "figure.mind.and.body")
+            } else {
+                Label {
+                    Text("yoga.today.week \(week.sessions) \(week.minutes)", tableName: "Yoga")
+                } icon: {
+                    Image(systemName: "figure.mind.and.body")
+                }
+            }
+        }
     }
 
     private func personalWellbeing(owner: String?) -> some View {

@@ -436,6 +436,15 @@ private struct ProfileView: View {
                     }
                 } else {
                     Button("profile.signIn", action: requestSignIn)
+#if !TALOS_PERSONAL_TEAM_BETA
+                    // Apple Health reads stay on the phone, so guests can link it without a club.
+                    NavigationLink {
+                        HealthReviewView()
+                    } label: {
+                        Label("profile.health", systemImage: "heart.text.square")
+                    }
+                    .accessibilityIdentifier("profile-health")
+#endif
                 }
             }
 

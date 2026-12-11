@@ -1,4 +1,5 @@
 import SwiftUI
+import TalosCore
 import UIKit
 
 // Talos's own two-pose exercise diagrams. Each pose lists head, shoulder, elbow,
@@ -98,5 +99,54 @@ struct ExerciseGuideDiagram: View {
             let hand = point(3)
             line(CGPoint(x: hand.x - 5, y: hand.y), CGPoint(x: hand.x + 5, y: hand.y), accent, 5)
         }
+    }
+}
+
+/// Side view of a yoga pose, with the chair, support or wall it uses. Hidden from VoiceOver;
+/// the written instructions carry the pose.
+struct YogaFigure: View {
+    let points: [Int]
+    let prop: YogaProp
+
+    var body: some View {
+        Canvas { context, size in draw(&context, size: size) }
+            .background(paper, in: RoundedRectangle(cornerRadius: 12))
+            .accessibilityHidden(true)
+    }
+
+    private func draw(_ context: inout GraphicsContext, size: CGSize) {
+        let factor = min(size.width / 112, size.height / 112)
+        context.translateBy(x: (size.width - 100 * factor) / 2, y: (size.height - 110 * factor) / 2)
+        context.scaleBy(x: factor, y: factor)
+
+        func point(_ i: Int) -> CGPoint { CGPoint(x: points[2 * i], y: points[2 * i + 1]) }
+        func line(_ a: CGPoint, _ b: CGPoint, _ colour: Color, _ width: CGFloat = 4) {
+            var path = Path()
+            path.move(to: a)
+            path.addLine(to: b)
+            context.stroke(path, with: .color(colour), style: StrokeStyle(lineWidth: width, lineCap: .round))
+        }
+        func prop(_ x: CGFloat, _ y: CGFloat, _ x2: CGFloat, _ y2: CGFloat) { line(CGPoint(x: x, y: y), CGPoint(x: x2, y: y2), muted, 3) }
+        func link(_ i: Int, _ j: Int, _ colour: Color = ink) { line(point(i), point(j), colour) }
+
+        line(CGPoint(x: 4, y: 102), CGPoint(x: 98, y: 102), muted, 1)
+        switch self.prop {
+        case .seat: prop(26, 74, 50, 74); prop(26, 40, 26, 102); prop(48, 74, 48, 102)
+        case .support: prop(26, 44, 26, 102); prop(10, 72, 26, 72); prop(10, 72, 10, 102)
+        case .wall: prop(78, 30, 78, 102)
+        case .none, .lying: break
+        }
+        if points.count == 18 {
+            link(4, 7, muted)
+            link(7, 8, muted)
+        }
+        link(1, 4, accent)
+        link(1, 2)
+        link(2, 3)
+        link(4, 5)
+        link(5, 6)
+        if self.prop != .lying && self.prop != .wall { line(point(6), CGPoint(x: point(6).x + 8, y: point(6).y), ink) }
+        let head = point(0)
+        context.stroke(Path(ellipseIn: CGRect(x: head.x - 6, y: head.y - 6, width: 12, height: 12)), with: .color(ink), lineWidth: 3)
     }
 }
